@@ -101,6 +101,7 @@ impl MainWindow {
 				if let Some(index) =
 					main_window.follow_select_event(SelectId::Input, event, window, cx)
 				{
+					main_window.is_custom_mix = false;
 					main_window.controller.select_input(inputs[index].id.clone());
 				}
 			},

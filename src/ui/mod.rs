@@ -114,6 +114,7 @@ enum SelectId {
 	BlockSize,
 	Monitor,
 	AddEffect,
+	ChannelMix,
 	Parameter(ParameterId),
 }
 
@@ -166,6 +167,8 @@ struct MainWindow {
 	content_scroll: ScrollHandle,
 	/// The input channel whose mix slider the user drags.
 	dragged_channel: Option<usize>,
+	/// The user selected Custom, so every channel shows.
+	is_custom_mix: bool,
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
 	expanded_effects: HashSet<EffectKey>,
 	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
@@ -235,6 +238,7 @@ impl MainWindow {
 			focus_before_menu: None,
 			content_scroll,
 			dragged_channel: None,
+			is_custom_mix: false,
 			channel_track_bounds: Vec::new(),
 			expanded_effects: HashSet::new(),
 			displayed_effects: HashMap::new(),

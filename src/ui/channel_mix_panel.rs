@@ -1,19 +1,19 @@
 //! The channel mix, the first stage of the chain: the share of each input channel
-//! in the mono signal.
+//! in the mono signal. A preset takes one row, and Custom shows every channel.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{Bounds, Context, Div, Window, div, prelude::*};
+use gpui::{AnyElement, Bounds, Context, Div, Window, div, prelude::*};
 use mic_processor::engine::ChannelMix;
 
 use super::controls::{
-	SliderSetup, Tone, badge, button, card_header, chain_stage, muted_text, notice,
-	segmented, slider,
+	SelectOption, SelectSetup, SliderSetup, Tone, badge, card_header, chain_stage,
+	muted_text, notice, segmented, select, slider,
 };
-use super::{MainWindow, icons, theme};
+use super::{MainWindow, SelectId, icons, theme};
 
-const STEREO_PRESETS: [&str; 3] = ["Left", "Right", "Equal"];
+const STEREO_PRESETS: [&str; 4] = ["Equal", "Left", "Right", "Custom"];
 
 impl MainWindow {
 	pub(super) fn render_channel_mix(
@@ -22,46 +22,44 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let Some(mix) = self.controller.channel_mix() else {
-			return chain_stage()
-				.child(card_header(
-					&self.icon_font,
-					icons::EQUALIZER,
-					"Channel mix",
-					div(),
-				))
-				.child(muted_text("The channels of the input device appear here."));
+			return chain_stage().child(card_header(
+				&self.icon_font,
+				icons::EQUALIZER,
+				"Channel mix",
+				muted_text("The channels of the input device appear here."),
+			));
 		};
 		let channel_count = mix.channel_count();
 		self.channel_track_bounds
 			.resize_with(channel_count, || Rc::new(Cell::new(Bounds::default())));
-		let effective_percentages = mix.effective_percentages();
+		let custom_index = channel_count + 1;
+		let selected =
+			preset_index(&mix).filter(|_| !self.is_custom_mix).unwrap_or(custom_index);
 		let trailing = match channel_count {
 			1 => badge("Mono input", Tone::Neutral).into_any_element(),
 			2 => segmented(
 				"mix-preset",
 				&STEREO_PRESETS,
-				stereo_preset_index(&mix),
+				Some(selected),
 				|main_window: &mut Self, index, cx| {
-					let preset = match index {
-						0 => ChannelMix::single_channel(0, 2),
-						1 => ChannelMix::single_channel(1, 2),
-						_ => ChannelMix::equal(2),
-					};
-					main_window.controller.set_channel_mix(preset, true);
+					main_window.select_mix_preset(index, 2);
 					cx.notify();
 				},
 				cx,
 			)
 			.into_any_element(),
-			_ => button("equal-mix", "Equal mix")
-				.on_click(cx.listener(move |main_window, _, _, cx| {
-					main_window
-						.controller
-						.set_channel_mix(ChannelMix::equal(channel_count), true);
-					cx.notify();
-				}))
-				.into_any_element(),
+			_ => self.render_mix_select(selected, channel_count, window, cx),
 		};
+		let stage = chain_stage().child(card_header(
+			&self.icon_font,
+			icons::EQUALIZER,
+			"Channel mix",
+			trailing,
+		));
+		if selected != custom_index || channel_count == 1 {
+			return stage;
+		}
+		let effective_percentages = mix.effective_percentages();
 		let mut rows = div().flex().flex_wrap().gap_x_6().gap_y_2();
 		for (channel, (weight, effective_percentage)) in
 			mix.weights().iter().zip(&effective_percentages).enumerate()
@@ -75,26 +73,79 @@ impl MainWindow {
 				cx,
 			));
 		}
-		chain_stage()
-			.child(card_header(
-				&self.icon_font,
-				icons::EQUALIZER,
-				"Channel mix",
-				trailing,
-			))
+		stage
 			.child(rows)
 			.when(
 				effective_percentages.iter().all(|percentage| *percentage == 0.0),
-				|card| {
-					card.child(notice(
+				|stage| {
+					stage.child(notice(
 						&self.icon_font,
 						"Every weight is 0, so the mix is silent.",
 					))
 				},
 			)
-			.child(muted_text(format!(
-				"{channel_count} channels to mono, also while processing is off. Nonzero weights scale to 100%."
-			)))
+			.child(muted_text("Nonzero weights scale to 100%."))
+	}
+
+	/// The presets of a device with more than 2 channels.
+	fn render_mix_select(
+		&self,
+		selected: usize,
+		channel_count: usize,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let option =
+			|label: String| SelectOption { label: label.into(), detail: "".into() };
+		let options: Vec<SelectOption> = std::iter::once(option("Equal".to_owned()))
+			.chain(
+				(1..=channel_count).map(|number| option(format!("Channel {number}"))),
+			)
+			.chain(std::iter::once(option("Custom".to_owned())))
+			.collect();
+		let setup = SelectSetup {
+			id: "mix-select".into(),
+			selected_label: options[selected].label.clone(),
+			selected_detail: None,
+			selected_index: Some(selected),
+			options,
+			empty_text: "No channels.",
+			open_menu: self.open_menu_of(SelectId::ChannelMix),
+			opens_upward: false,
+			icon_font: self.icon_font.clone(),
+		};
+		div()
+			.w(theme::PICKER_MIN_WIDTH)
+			.child(select(
+				setup,
+				move |main_window: &mut Self, event, window, cx| {
+					if let Some(index) = main_window.follow_select_event(
+						SelectId::ChannelMix,
+						event,
+						window,
+						cx,
+					) {
+						main_window.select_mix_preset(index, channel_count);
+					}
+				},
+				window,
+				cx,
+			))
+			.into_any_element()
+	}
+
+	/// Index 0 is an equal mix, then each channel alone, and then a custom mix, which
+	/// starts from the current weights.
+	fn select_mix_preset(&mut self, index: usize, channel_count: usize) {
+		self.is_custom_mix = index > channel_count;
+		if self.is_custom_mix {
+			return;
+		}
+		let mix = match index.checked_sub(1) {
+			Some(channel) => ChannelMix::single_channel(channel, channel_count),
+			None => ChannelMix::equal(channel_count),
+		};
+		self.controller.set_channel_mix(mix, true);
 	}
 
 	fn render_channel_row(
@@ -177,30 +228,23 @@ impl MainWindow {
 					.text_color(theme::text_muted())
 					.child(format!("{effective_percentage:.1}%")),
 			)
-			.when(channel_count > 2, |row| {
-				row.child(button(("channel-only", channel), "Only").on_click(
-					cx.listener(move |main_window, _, _, cx| {
-						let mix = ChannelMix::single_channel(channel, channel_count);
-						main_window.controller.set_channel_mix(mix, true);
-						cx.notify();
-					}),
-				))
-			})
 	}
 }
 
-/// The stereo preset that the mix equals, if any.
-fn stereo_preset_index(mix: &ChannelMix) -> Option<usize> {
-	match mix.effective_percentages().as_slice() {
-		[left, _] if (*left - 100.0).abs() < 0.05 => Some(0),
-		[_, right] if (*right - 100.0).abs() < 0.05 => Some(1),
-		[left, right]
-			if (*left - 50.0).abs() < 0.05 && (*right - 50.0).abs() < 0.05 =>
-		{
-			Some(2)
-		},
-		_ => None,
+/// The preset that the mix equals, if any: 0 for an equal mix, and otherwise the
+/// number of the only channel.
+fn preset_index(mix: &ChannelMix) -> Option<usize> {
+	let percentages = mix.effective_percentages();
+	let equal_percentage = 100.0 / percentages.len() as f32;
+	let is_close =
+		|percentage: f32, expected: f32| (percentage - expected).abs() < 0.05;
+	if percentages.iter().all(|percentage| is_close(*percentage, equal_percentage)) {
+		return Some(0);
 	}
+	percentages
+		.iter()
+		.position(|percentage| is_close(*percentage, 100.0))
+		.map(|channel| channel + 1)
 }
 
 fn channel_short_name(channel: usize, channel_count: usize) -> String {

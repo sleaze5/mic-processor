@@ -96,7 +96,7 @@ Each effect gets measurement tests with independent expected values. The control
 - [ ] Write the design system in `docs/DESIGN.md` and the theme module: colors, type, spacing, and states
 - [x] Device controls: input device, capture mode with its active mode, output device, default microphone of Windows, and block size with its duration
 - [x] Selection of any output device, with a feedback warning for an output that is no VB-Audio cable. The app detects the virtual microphone of a VB-Audio cable on its own.
-- [x] Channel mix controls, as the first stage of the chain: a weight slider per channel, the effective percentages, Left only, Right only, Equal mix, and Only for each channel of a multichannel device, applied live with a 20 ms ramp
+- [x] Channel mix controls, as the first stage of the chain: Equal, each channel alone, and Custom with a weight slider per channel and the effective percentages, applied live with a 20 ms ramp
 - [x] Signal dock: the formats before and after the mono mix, the total latency with its parts in a tooltip, and dropouts when they happen
 - [x] Live waveforms of the mixed input and the processed output: about 30 updates per second, minimum and maximum per 10 ms, on a decibel scale
 - [x] Peak, held peak, and RMS meters on a decibel scale with clip lights, in the signal dock at the bottom of the window
