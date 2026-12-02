@@ -1,6 +1,10 @@
 //! The built-in effects and the interface that they share. This module is pure
 //! signal processing: it imports nothing from Windows, GPUI, or the engine.
 
+mod parameter;
+
+pub use parameter::{Parameter, ParameterKind, ParameterValues, Scale, Unit};
+
 /// One effect of the chain. It processes mono blocks at 48 kHz in place.
 pub trait Effect: Send {
 	/// Allocates every buffer for blocks of up to `max_block_size` samples. The
