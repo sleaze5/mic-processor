@@ -78,8 +78,10 @@ impl MainWindow {
 		if !is_expanded {
 			return card;
 		}
-		card.child(self.render_effect_meters(view.key))
-			.child(self.render_parameters(view, window, cx))
+		card.when(has_meters(view.state.kind()), |card| {
+			card.child(self.render_effect_meters(view.key))
+		})
+		.child(self.render_parameters(view, window, cx))
 	}
 
 	fn render_effect_header(
@@ -228,6 +230,11 @@ impl MainWindow {
 			cx,
 		)
 	}
+}
+
+/// A plain gain needs no meters. The dock shows its result.
+fn has_meters(kind: EffectKind) -> bool {
+	kind != EffectKind::Preamp
 }
 
 /// The first values of an effect, such as "Gain 6.0 dB".
