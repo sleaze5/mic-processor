@@ -798,12 +798,12 @@ pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
 
 /// A transparent layer over the whole window, so that a menu closes on any
 /// click, and a slider follows the pointer outside of its track.
-fn pointer_layer(window: &Window) -> Stateful<Div> {
+pub fn pointer_layer(window: &Window) -> Stateful<Div> {
 	let viewport = window.viewport_size();
 	div().id("pointer-layer").w(viewport.width).h(viewport.height).occlude()
 }
 
-fn float_over_window(layer: Stateful<Div>) -> AnyElement {
+pub fn float_over_window(layer: Stateful<Div>) -> AnyElement {
 	deferred(anchored().position(point(px(0.0), px(0.0))).child(layer))
 		.with_priority(POINTER_LAYER_PRIORITY)
 		.into_any_element()

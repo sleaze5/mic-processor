@@ -8,6 +8,7 @@ use super::controls::{
 	SelectOption, SelectSetup, chain_stage, icon, icon_button, muted_text, select,
 	switch,
 };
+use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
 use super::meter::{level_bar, level_scale, reduction_bar, voice_bar};
 use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
@@ -91,6 +92,9 @@ impl MainWindow {
 			chain_stage().child(self.render_effect_header(view, is_expanded, cx));
 		if !is_expanded {
 			return card;
+		}
+		if view.state.kind() == EffectKind::ParametricEq {
+			return card.child(self.render_equalizer(view, window, cx));
 		}
 		card.when(has_meters(view.state.kind()), |card| {
 			card.child(self.render_effect_meters(view.key, view.state.kind()))
@@ -284,6 +288,9 @@ fn has_gain_reduction(kind: EffectKind) -> bool {
 /// The first values of an effect, such as "Gain 6.0 dB".
 fn summary(state: &EffectState) -> String {
 	let values = state.values();
+	if state.kind() == EffectKind::ParametricEq {
+		return format!("{} bands", used_bands(values).len());
+	}
 	let texts: Vec<String> = values
 		.parameters()
 		.iter()

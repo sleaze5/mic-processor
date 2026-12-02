@@ -57,6 +57,12 @@ impl MainWindow {
 					cx,
 				));
 			}
+			// An odd last parameter keeps the width of its column.
+			if group.len() % 2 == 1 {
+				rows = rows.child(
+					div().flex_grow().flex_basis(theme::PARAMETER_MIN_WIDTH).h_0(),
+				);
+			}
 			sections = sections.child(
 				div()
 					.flex()

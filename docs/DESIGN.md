@@ -43,6 +43,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/controls.rs`: `card` and `card_header` for each part of the route, `chain_stage` for one step of the chain, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `icon_button` with a tooltip that names its action, `switch`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
 - `src/ui/effect_card.rs`: one effect of the chain, with its header, meters, and parameters.
+- `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
 - `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.

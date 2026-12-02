@@ -6,6 +6,7 @@ mod channel_mix_panel;
 mod controls;
 mod diagnostics_panel;
 mod effect_card;
+mod equalizer_editor;
 mod formats;
 mod icons;
 mod input_panel;
@@ -37,6 +38,7 @@ use crate::app::{RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
+use equalizer_editor::BandId;
 use keyboard::KeyboardNavigation;
 use parameter_controls::{ParameterId, ValueEdit};
 use title_bar::{TitleBarStatus, title_bar};
@@ -176,6 +178,10 @@ struct MainWindow {
 	dragged_parameter: Option<ParameterId>,
 	parameter_track_bounds: HashMap<ParameterId, Rc<Cell<Bounds<Pixels>>>>,
 	value_edit: Option<ValueEdit>,
+	selected_bands: HashMap<EffectKey, usize>,
+	/// The equalizer band whose node the user drags.
+	dragged_band: Option<BandId>,
+	equalizer_bounds: HashMap<EffectKey, Rc<Cell<Bounds<Pixels>>>>,
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
 	_refresh: Task<()>,
@@ -245,6 +251,9 @@ impl MainWindow {
 			dragged_parameter: None,
 			parameter_track_bounds: HashMap::new(),
 			value_edit: None,
+			selected_bands: HashMap::new(),
+			dragged_band: None,
+			equalizer_bounds: HashMap::new(),
 			is_diagnostics_open: false,
 			icon_font: icon_font.into(),
 			_refresh: refresh,
