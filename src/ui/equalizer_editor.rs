@@ -16,11 +16,11 @@ use mic_processor::dsp::parametric_eq::{
 use mic_processor::dsp::{EffectState, ParameterValues, octaves_to_q, q_to_octaves};
 
 use super::controls::{
-	button, float_over_window, icon_button, muted_text, pointer_layer, text_tooltip,
+	button, card, float_over_window, icon_button, muted_text, pointer_layer,
+	text_tooltip,
 };
 use super::effect_card::EffectView;
 use super::keyboard::Control;
-use super::parameter_controls::group_grid;
 use super::{MainWindow, icons, theme};
 use crate::chain_editor::EffectKey;
 
@@ -64,29 +64,28 @@ impl MainWindow {
 			.filter(|band| used_bands.contains(band))
 			.or_else(|| used_bands.first().copied());
 		let graph = self.render_response(view, &used_bands, selected, window, cx);
-		let tabs = render_band_tabs(view, &used_bands, selected, cx);
-		let output_gain = self.render_parameter(view, OUTPUT_GAIN, window, cx);
-		let output = ("Output", div().child(output_gain));
-		let groups = match selected {
+		let header = self.render_band_header(view, &used_bands, selected, window, cx);
+		let band_panel = match selected {
 			Some(band) => {
-				let mut groups = self.render_band_groups(view, band, window, cx);
-				groups.push(output);
-				groups
+				card(header).child(self.render_band_shape(view, band, window, cx))
 			},
-			None => vec![output],
+			None => {
+				card(header).child(muted_text("Add a band, or double-click the graph."))
+			},
 		};
-		let band_header = selected.map(|band| self.render_band_header(view, band, cx));
-		div()
-			.flex()
-			.flex_col()
-			.gap_3()
-			.child(graph)
-			.child(tabs)
-			.children(band_header)
-			.when(selected.is_none(), |editor| {
-				editor.child(muted_text("Add a band, or double-click the graph."))
-			})
-			.child(group_grid(groups))
+		let output_gain = self.render_parameter(view, OUTPUT_GAIN, window, cx);
+		div().flex().flex_col().gap_3().child(graph).child(band_panel).child(
+			// The strip ends the panel of the effect, because it acts on all bands.
+			div()
+				.mx(-theme::PANEL_PADDING)
+				.mb(-theme::PANEL_PADDING)
+				.px(theme::PANEL_PADDING)
+				.py_2()
+				.bg(theme::panel_header())
+				.border_t_1()
+				.border_color(theme::border())
+				.child(output_gain),
+		)
 	}
 
 	fn render_response(
@@ -142,64 +141,82 @@ impl MainWindow {
 		container
 	}
 
-	/// The type and the bandwidth unit beside the values that shape the band.
-	fn render_band_groups(
+	/// The band selection, and beside it the switch and the type of the selected
+	/// band.
+	fn render_band_header(
+		&mut self,
+		view: &EffectView,
+		used_bands: &[usize],
+		selected: Option<usize>,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let band_filter =
+			selected.map(|band| self.render_band_filter(view, band, window, cx));
+		let band_actions =
+			selected.map(|band| self.render_band_actions(view, band, cx));
+		let key = view.key;
+		div()
+			.flex()
+			.flex_wrap()
+			.items_center()
+			.justify_between()
+			.gap_x_4()
+			.gap_y_2()
+			.py_2()
+			.child(render_band_tabs(view, used_bands, selected, cx))
+			.children(band_filter)
+			.child(div().flex().items_center().gap_2().children(band_actions).child(
+				button(key.element_id("reset-bands"), "Reset bands").on_click(
+					cx.listener(move |main_window, _, _, cx| {
+						main_window.reset_bands(key);
+						cx.notify();
+					}),
+				),
+			))
+	}
+
+	fn render_band_filter(
 		&mut self,
 		view: &EffectView,
 		band: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
-	) -> Vec<(&'static str, Div)> {
-		let values = view.state.values();
-		let band_type = band_type(values, band);
-		let bandwidth = if is_in_octaves(values, band) {
-			BandParameter::Octaves
-		} else {
-			BandParameter::Q
+	) -> Div {
+		let mut control = |parameter| {
+			self.render_parameter_control(
+				view,
+				band_parameter(band, parameter),
+				window,
+				cx,
+			)
 		};
-		let mut filter = vec![BandParameter::IsOn, BandParameter::Type];
-		if has_slope(band_type) {
-			filter.push(BandParameter::Slope);
-		}
-		let mut shape = vec![BandParameter::Frequency];
-		if has_gain(band_type) {
-			shape.push(BandParameter::Gain);
-		}
-		shape.push(bandwidth);
-		[("Filter", filter), ("Shape", shape)]
-			.into_iter()
-			.map(|(title, parameters)| {
-				let indices = parameters
-					.into_iter()
-					.map(|parameter| band_parameter(band, parameter));
-				(title, self.render_parameter_rows(view, indices, window, cx))
-			})
-			.collect()
+		let (is_on, band_type) =
+			(control(BandParameter::IsOn), control(BandParameter::Type));
+		div()
+			.flex()
+			.items_center()
+			.gap_3()
+			.child(is_on)
+			.child(div().flex().w(theme::FILTER_TYPE_WIDTH).child(band_type))
 	}
 
-	fn render_band_header(
+	fn render_band_actions(
 		&self,
 		view: &EffectView,
 		band: usize,
 		cx: &Context<Self>,
 	) -> Div {
 		let key = view.key;
-		let values = view.state.values();
-		let frequency = values.get(band_parameter(band, BandParameter::Frequency));
-		let unit_label =
-			if is_in_octaves(values, band) { "Show Q" } else { "Show octaves" };
+		let unit_label = if is_in_octaves(view.state.values(), band) {
+			"Show Q"
+		} else {
+			"Show octaves"
+		};
 		div()
 			.flex()
 			.items_center()
 			.gap_2()
-			.child(
-				div()
-					.text_sm()
-					.font_weight(gpui::FontWeight::SEMIBOLD)
-					.child(format!("Band {}", band + 1)),
-			)
-			.child(muted_text(note_name(frequency)).font_family(theme::MONOSPACE_FONT))
-			.child(div().flex_1())
 			.child(button(key.element_id("bandwidth-unit"), unit_label).on_click(
 				cx.listener(move |main_window, _, _, cx| {
 					main_window.switch_bandwidth_unit((key, band));
@@ -223,6 +240,42 @@ impl MainWindow {
 					cx.notify();
 				})),
 			)
+	}
+
+	/// The values that shape the selected band, over the full width.
+	fn render_band_shape(
+		&mut self,
+		view: &EffectView,
+		band: usize,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let values = view.state.values();
+		let band_type = band_type(values, band);
+		let frequency = values.get(band_parameter(band, BandParameter::Frequency));
+		let mut shape = vec![BandParameter::Frequency];
+		if has_gain(band_type) {
+			shape.push(BandParameter::Gain);
+		}
+		shape.push(if is_in_octaves(values, band) {
+			BandParameter::Octaves
+		} else {
+			BandParameter::Q
+		});
+		if has_slope(band_type) {
+			shape.push(BandParameter::Slope);
+		}
+		let indices =
+			shape.into_iter().map(|parameter| band_parameter(band, parameter));
+		div()
+			.flex()
+			.flex_col()
+			.gap_2()
+			.child(
+				muted_text(format!("Band {} · {}", band + 1, note_name(frequency)))
+					.font_family(theme::MONOSPACE_FONT),
+			)
+			.child(self.render_parameter_rows(view, indices, window, cx))
 	}
 
 	fn change_band(
@@ -448,13 +501,6 @@ fn render_band_tabs(
 			},
 		)))
 	})
-	.child(div().flex_1())
-	.child(button(key.element_id("reset-bands"), "Reset bands").on_click(
-		cx.listener(move |main_window, _, _, cx| {
-			main_window.reset_bands(key);
-			cx.notify();
-		}),
-	))
 }
 
 /// Follows the pointer over the whole window while the user drags a band.

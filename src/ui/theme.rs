@@ -41,6 +41,7 @@ pub const DROP_LINE_OFFSET: Pixels = px(5.0);
 pub const TRANSFER_CURVE_SIZE: Rems = Rems(8.0);
 pub const CURVE_MARK_SIZE: Pixels = px(6.0);
 pub const EQUALIZER_HEIGHT: Rems = Rems(15.0);
+pub const FILTER_TYPE_WIDTH: Rems = Rems(9.0);
 pub const EQUALIZER_NODE_SIZE: Pixels = px(20.0);
 pub const METER_TEXT_WIDTH: Rems = Rems(3.5);
 pub const METER_NAME_WIDTH: Rems = Rems(2.5);

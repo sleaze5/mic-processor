@@ -80,29 +80,8 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let parameter = &view.state.values().parameters()[index];
-		let value = view.state.values().get(index);
 		let id = (view.key, index);
-		let control = match parameter.kind {
-			ParameterKind::Number { unit, .. } => {
-				self.render_number(id, parameter, value, unit, window, cx)
-			},
-			ParameterKind::Choice(options) => self.render_choice(
-				id,
-				options,
-				view.state.values().choice(index),
-				window,
-				cx,
-			),
-			ParameterKind::Switch => {
-				let is_on = view.state.values().is_on(index);
-				switch(element_id(id, "switch"), "", is_on)
-					.on_click(cx.listener(move |main_window, _, _, cx| {
-						main_window.change_parameter(id, f32::from(!is_on), true);
-						cx.notify();
-					}))
-					.into_any_element()
-			},
-		};
+		let control = self.render_parameter_control(view, index, window, cx);
 		let label = div()
 			.id(element_id(id, "label"))
 			.w(theme::PARAMETER_LABEL_WIDTH)
@@ -124,6 +103,40 @@ impl MainWindow {
 			})
 			.child(label)
 			.child(control)
+	}
+
+	/// The control of a parameter without its label.
+	pub(super) fn render_parameter_control(
+		&mut self,
+		view: &EffectView,
+		index: usize,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let parameter = &view.state.values().parameters()[index];
+		let value = view.state.values().get(index);
+		let id = (view.key, index);
+		match parameter.kind {
+			ParameterKind::Number { unit, .. } => {
+				self.render_number(id, parameter, value, unit, window, cx)
+			},
+			ParameterKind::Choice(options) => self.render_choice(
+				id,
+				options,
+				view.state.values().choice(index),
+				window,
+				cx,
+			),
+			ParameterKind::Switch => {
+				let is_on = view.state.values().is_on(index);
+				switch(element_id(id, "switch"), "", is_on)
+					.on_click(cx.listener(move |main_window, _, _, cx| {
+						main_window.change_parameter(id, f32::from(!is_on), true);
+						cx.notify();
+					}))
+					.into_any_element()
+			},
+		}
 	}
 
 	fn render_number(
@@ -400,7 +413,7 @@ impl MainWindow {
 }
 
 /// Panels of related parameters, 2 in a row where they fit.
-pub(super) fn group_grid(groups: Vec<(&'static str, Div)>) -> Div {
+fn group_grid(groups: Vec<(&'static str, Div)>) -> Div {
 	let has_odd_count = groups.len() % 2 == 1;
 	let cell = || {
 		div().flex().flex_col().flex_grow().flex_basis(theme::GROUP_MIN_WIDTH).min_w_0()
