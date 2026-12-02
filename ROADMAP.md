@@ -93,7 +93,7 @@ Each effect gets measurement tests with independent expected values. The control
 - [x] Decide how to build the controls: they are building blocks in `src/ui/controls.rs`, on official GPUI `0.2.2`, without `gpui-component`
 - [x] Draw the title bar in GPUI, with the window controls of Windows 11, snap layouts, and resize edges
 - [x] Keyboard access for the select, slider, and switch, with visible focus
-- [ ] Write the design system in `docs/DESIGN.md` and the theme module: colors, type, spacing, and states
+- [x] Write the design system in `docs/DESIGN.md` and the theme module: colors, type, spacing, and states
 - [x] Device controls: input device, capture mode with its active mode, output device, default microphone of Windows, and block size with its duration
 - [x] Selection of any output device, with a feedback warning for an output that is no VB-Audio cable. The app detects the virtual microphone of a VB-Audio cable on its own.
 - [x] Channel mix controls, as the first stage of the chain: Equal, each channel alone, and Custom with a weight slider per channel and the effective percentages, applied live with a 20 ms ramp

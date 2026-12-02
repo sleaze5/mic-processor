@@ -1,8 +1,8 @@
 # Design
 
-This file gives the core ideas of the UI: visual design, interaction, accessibility, and motion. The visual design comes later, so this file gives only principles and rules. The details come with the UI. Write UI text as [WRITING.md](./WRITING.md#ui-text) describes. [ARCHITECTURE.md](./ARCHITECTURE.md#modules) says where UI code goes.
+This file gives the core ideas and the conventions of the UI: visual design, interaction, accessibility, and motion. Write UI text as [WRITING.md](./WRITING.md#ui-text) describes. [ARCHITECTURE.md](./ARCHITECTURE.md#modules) says where UI code goes.
 
-The interface is compact, modern, dark, quiet, and native, inspired by Zed, LightHost, and Equalizer APO. It uses restrained colors, clear typography, compact spacing, and minimal animation. It never has the complexity of a DAW.
+The interface is compact, sharp, technical, dark, quiet, and native, inspired by Zed, LightHost, and Equalizer APO. It uses restrained colors, clear typography, compact spacing, and minimal animation. It never has the complexity of a DAW.
 
 When this file does not cover a case, copy the closest existing pattern in the app. If no pattern fits, follow the description above and the [Design principles](#design-principles), and name the new pattern in the change summary.
 
@@ -10,9 +10,9 @@ When this file does not cover a case, copy the closest existing pattern in the a
 
 Design the interface as one system. Take every value from the theme, and judge every change against the full window. These principles tell you how to apply the rules and how to decide cases that the rules do not cover. If a principle and a rule conflict, obey the rule.
 
-1. Geometric harmony: Derive each radius, inset, border width, and proportion from adjacent elements. Keep nested corners concentric: inner radius = outer radius − padding − border width. Use one radius for each component family.
+1. Geometric harmony: Derive each inset, border width, and proportion from adjacent elements, and use one radius for everything.
 2. Optical precision: Align to perceived edges and visual weight, not to bounding boxes. Center asymmetric glyphs optically. Align adjacent text on one baseline. Balance icon size and stroke against adjacent text.
-3. System-wide consistency: Use one spacing scale, type scale, set of color roles, elevation order, radius scale, and motion set. A one-off value is a defect. Give a role the same appearance and behavior everywhere.
+3. System-wide consistency: Use one spacing scale, type scale, set of color roles, elevation order, radius, and motion set. A one-off value is a defect. Give a role the same appearance and behavior everywhere.
 4. Intentional microdetails: Hairlines, separators, icon stroke, focus rings, and interaction states are part of the design. Fix each small inconsistency, because they accumulate.
 5. Desktop environmental harmony: Make the interface feel like a native Windows tool, with desktop density, window chrome, and pointer and keyboard conventions. Do not use web page patterns, such as hero sections, oversized cards, gradients, or glass surfaces.
 6. Refinement over decoration: Give each element a function. Do not add gradients, glows, blur, decorative illustration, or decorative shadows. Make hierarchy with weight, color step, spacing, and grouping.
@@ -23,8 +23,55 @@ Each component extends the system. Do not optimize one component at the cost of 
 
 ## Theme
 
-- Take every value from one theme module in `src/ui/`, once it exists: colors, fonts, text sizes, spacing, radii, borders, and durations. Do not write a literal value in a component.
+- Take every value from `src/ui/theme.rs`: colors, fonts, text sizes, spacing, radii, borders, and durations. Do not write a literal value in a component.
 - Name each theme value by its role.
+
+## UI conventions
+
+### Shape and space
+
+- Use `RADIUS` for every corner. No other radius exists, and nothing is a pill or a circle.
+- Keep controls low and text tight, and give the saved space to the parts around them. Dense never means crowded.
+- Separate parts with a border and a gap. Do not use shadows.
+- Use the panel for every part: a title strip above its content. A panel without content is only its strip.
+- Do not nest panels deeper than chain, effect, and parameter group.
+
+### Color
+
+- Use the accent for the selected option, the active state, and the signal. Do not use it for decoration.
+- Use the warning color only for a state that the user should act on or know.
+- Use `control_border` for the boundary of every control, and `border` for the boundary of a panel.
+- Show the input signal in gray and the processed signal in green.
+- Use the green, yellow, and red zones only in level meters.
+
+### Type and size
+
+- Use the monospace font for measured or technical values, such as levels, formats, and IDs. Use the UI font for everything else.
+- Give sizes that hold text in rems, so that they follow the text size of Windows. Give hairlines, marks, and tracks in pixels.
+
+### Layout
+
+- Put the route at the top, the chain below it, Diagnostics last, and the signals in the dock.
+- Parts that share a row stack when one is narrower than its minimum width in the theme.
+- The content stops at its maximum width, and the dock keeps its place.
+
+### Effects
+
+- Give each effect its own panel with a drag strip, its name, its first values, Bypass, its order, and Remove.
+- Put the parameters that act on the same thing in one group, with the same group names and order in every effect: Curve or Level, Timing, Detection, Output.
+- Show meters and graphs only for an effect that needs them to be adjusted. The preamp shows only its controls.
+- Dim a parameter that has no meaning with the current choices. Keep it usable.
+- Show every parameter that the effect has. Hide detail behind a choice, such as Custom for the channel mix, only when a preset covers the usual case.
+
+### Controls
+
+- A number has a slider, a value that the user types, and Reset when it differs from its default.
+- A choice with up to 4 options is a segmented control. A choice with more options is a select.
+- A select opens on Enter, Space, or an arrow. Arrows, Home, and End move in its menu, Enter selects, and Escape closes it. A click on the selected option changes nothing.
+- A slider moves by 1% with an arrow, by 10% with Page Up and Page Down, and to its ends with Home and End.
+- Show the focus ring only after the user pressed a key, and scroll the focused control into view.
+- Drag shows a preview under the pointer and a line where the part lands. Move up and Move down do the same from the keyboard.
+- A notice says what happened, and has a button for its recovery. The user can dismiss the result of an action.
 
 ## Native UI
 
@@ -84,7 +131,7 @@ Review the full window, then each component in each state, at the real window si
 
 - [ ] Each screen is compact, dark, quiet, and native, and reads as one system with no DAW-style complexity.
 - [ ] All values come from the theme module. A new pattern has a name and a reason.
-- [ ] Each radius matches its role, and nested corners are concentric. Edges share axes, and adjacent text shares a baseline.
+- [ ] The change follows the [UI conventions](#ui-conventions). Edges share axes, and adjacent text shares a baseline.
 - [ ] Waveforms, meters, and statuses show the real state of the engine. Nothing shows simulated data.
 - [ ] Advanced diagnostics are compact and separate from normal operation.
 - [ ] Contrast meets [Accessibility](#accessibility), and no meaning depends on color alone.
