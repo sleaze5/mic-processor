@@ -84,24 +84,15 @@ impl ChainController {
 	pub fn insert(
 		&mut self,
 		index: usize,
-		mut effect: Box<dyn Effect>,
+		effect: Box<dyn Effect>,
 	) -> Result<EffectId, ChainError> {
 		if self.entries.len() == MAX_EFFECTS {
 			return Err(ChainError::Full);
 		}
-		effect.prepare(self.max_block_size);
-		let latency_samples = effect.latency_samples();
-		if self.latency_samples() + latency_samples > MAX_CHAIN_LATENCY_SAMPLES {
-			return Err(ChainError::LatencyTooLong);
-		}
 		let id = EffectId(self.next_id);
+		let slot = self.prepare_slot(id, effect, self.latency_samples(), false)?;
+		let latency_samples = slot.latency_samples();
 		let index = index.min(self.entries.len());
-		let slot = Slot {
-			id,
-			effect,
-			dry_delay: DelayLine::with_length(latency_samples, latency_samples),
-			wet: Crossfade::settled(true),
-		};
 		self.send(ChainCommand::Insert { index, slot })?;
 		self.next_id += 1;
 		self.entries
@@ -114,22 +105,14 @@ impl ChainController {
 	pub fn replace(
 		&mut self,
 		id: EffectId,
-		mut effect: Box<dyn Effect>,
+		effect: Box<dyn Effect>,
 	) -> Result<(), ChainError> {
 		let index = self.index_of(id)?;
-		effect.prepare(self.max_block_size);
-		let latency_samples = effect.latency_samples();
 		let entry = self.entries[index];
-		let chain_latency = self.latency_samples() - entry.latency_samples;
-		if chain_latency + latency_samples > MAX_CHAIN_LATENCY_SAMPLES {
-			return Err(ChainError::LatencyTooLong);
-		}
-		let slot = Slot {
-			id,
-			effect,
-			dry_delay: DelayLine::with_length(latency_samples, latency_samples),
-			wet: Crossfade::settled(!entry.is_bypassed),
-		};
+		let other_latency_samples = self.latency_samples() - entry.latency_samples;
+		let slot =
+			self.prepare_slot(id, effect, other_latency_samples, entry.is_bypassed)?;
+		let latency_samples = slot.latency_samples();
 		self.send(ChainCommand::Replace(slot))?;
 		self.entries[index].latency_samples = latency_samples;
 		Ok(())
@@ -180,6 +163,28 @@ impl ChainController {
 		while self.retired.pop().is_ok() {}
 	}
 
+	/// Prepares an effect for a chain whose other effects delay the signal by
+	/// `other_latency_samples`.
+	fn prepare_slot(
+		&self,
+		id: EffectId,
+		mut effect: Box<dyn Effect>,
+		other_latency_samples: usize,
+		is_bypassed: bool,
+	) -> Result<Slot, ChainError> {
+		effect.prepare(self.max_block_size);
+		let latency_samples = effect.latency_samples();
+		if other_latency_samples + latency_samples > MAX_CHAIN_LATENCY_SAMPLES {
+			return Err(ChainError::LatencyTooLong);
+		}
+		Ok(Slot {
+			id,
+			effect,
+			dry_delay: DelayLine::with_length(latency_samples, latency_samples),
+			wet: Crossfade::settled(!is_bypassed),
+		})
+	}
+
 	fn index_of(&self, id: EffectId) -> Result<usize, ChainError> {
 		self.entries
 			.iter()
@@ -224,30 +229,15 @@ impl ChainProcessor {
 	/// for the chain to fade out.
 	fn apply_switches(&mut self) {
 		while let Ok(command) = self.commands.peek() {
-			match command {
-				ChainCommand::SetBypassed { id, is_bypassed } => {
-					let (id, is_bypassed) = (*id, *is_bypassed);
-					if let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id)
-					{
-						slot.wet.set_target(!is_bypassed);
-					}
-				},
-				ChainCommand::SetProcessing(is_processing) => {
-					let is_processing = *is_processing;
-					self.processing.set_target(is_processing);
-				},
-				ChainCommand::Insert { .. }
-				| ChainCommand::Replace(_)
-				| ChainCommand::Remove(_)
-				| ChainCommand::Move { .. } => {
-					if self.fade == Fade::Open {
-						self.fade = Fade::Closing(FADE_SAMPLES);
-					}
-					return;
-				},
+			if command.changes_effects() {
+				if self.fade == Fade::Open {
+					self.fade = Fade::Closing(FADE_SAMPLES);
+				}
+				return;
 			}
-			// The peek above proved that the command is there.
-			let _ = self.commands.pop();
+			if let Ok(command) = self.commands.pop() {
+				self.apply(command);
+			}
 		}
 	}
 
@@ -284,51 +274,52 @@ impl ChainProcessor {
 	/// chain is silent.
 	fn apply_changes(&mut self) {
 		while let Ok(command) = self.commands.pop() {
-			match command {
-				ChainCommand::Insert { index, slot } => {
-					self.slots.insert(index.min(self.slots.len()), slot);
-				},
-				ChainCommand::Replace(slot) => {
-					if let Some(current) =
-						self.slots.iter_mut().find(|current| current.id == slot.id)
-					{
-						let replaced = std::mem::replace(current, slot);
-						// The push succeeds for the same reason as below.
-						let _ = self.retired.push(replaced);
-					}
-				},
-				ChainCommand::Remove(id) => {
-					if let Some(index) =
-						self.slots.iter().position(|slot| slot.id == id)
-					{
-						let slot = self.slots.remove(index);
-						// The controller drains the queue before each command, and the queue
-						// holds more entries than the chain, so the push always succeeds.
-						let _ = self.retired.push(slot);
-					}
-				},
-				ChainCommand::Move { id, index } => {
-					if let Some(current_index) =
-						self.slots.iter().position(|slot| slot.id == id)
-					{
-						let mut slot = self.slots.remove(current_index);
-						slot.effect.reset();
-						self.slots.insert(index.min(self.slots.len()), slot);
-					}
-				},
-				ChainCommand::SetBypassed { id, is_bypassed } => {
-					if let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id)
-					{
-						slot.wet.set_target(!is_bypassed);
-					}
-				},
-				ChainCommand::SetProcessing(is_processing) => {
-					self.processing.set_target(is_processing);
-				},
-			}
+			self.apply(command);
 		}
-		let latency_samples = self.slots.iter().map(|slot| slot.dry_delay.length).sum();
+		let latency_samples = self.slots.iter().map(Slot::latency_samples).sum();
 		self.dry_delay.reset_with_length(latency_samples);
+	}
+
+	fn apply(&mut self, command: ChainCommand) {
+		match command {
+			ChainCommand::Insert { index, slot } => {
+				self.slots.insert(index.min(self.slots.len()), slot);
+			},
+			ChainCommand::Replace(slot) => {
+				if let Some(current) =
+					self.slots.iter_mut().find(|current| current.id == slot.id)
+				{
+					let replaced = std::mem::replace(current, slot);
+					// The push succeeds for the same reason as below.
+					let _ = self.retired.push(replaced);
+				}
+			},
+			ChainCommand::Remove(id) => {
+				if let Some(index) = self.slots.iter().position(|slot| slot.id == id) {
+					let slot = self.slots.remove(index);
+					// The controller drains the queue before each command, and the queue
+					// holds more entries than the chain, so the push always succeeds.
+					let _ = self.retired.push(slot);
+				}
+			},
+			ChainCommand::Move { id, index } => {
+				if let Some(current_index) =
+					self.slots.iter().position(|slot| slot.id == id)
+				{
+					let mut slot = self.slots.remove(current_index);
+					slot.effect.reset();
+					self.slots.insert(index.min(self.slots.len()), slot);
+				}
+			},
+			ChainCommand::SetBypassed { id, is_bypassed } => {
+				if let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id) {
+					slot.wet.set_target(!is_bypassed);
+				}
+			},
+			ChainCommand::SetProcessing(is_processing) => {
+				self.processing.set_target(is_processing);
+			},
+		}
 	}
 }
 
@@ -341,6 +332,14 @@ enum ChainCommand {
 	SetProcessing(bool),
 }
 
+impl ChainCommand {
+	/// Whether the command changes the effects or their order, which changes the
+	/// timing of the output.
+	fn changes_effects(&self) -> bool {
+		!matches!(self, Self::SetBypassed { .. } | Self::SetProcessing(_))
+	}
+}
+
 struct Slot {
 	id: EffectId,
 	effect: Box<dyn Effect>,
@@ -350,6 +349,10 @@ struct Slot {
 }
 
 impl Slot {
+	fn latency_samples(&self) -> usize {
+		self.dry_delay.length
+	}
+
 	fn process(&mut self, block: &mut [f32], dry: &mut [f32]) {
 		dry.copy_from_slice(block);
 		self.dry_delay.process(dry);
