@@ -33,9 +33,9 @@ application:
 - UI: GPUI `0.2.2`, the official crate of Zed, with no WebView
 - Audio: `wasapi` `0.28` and `windows` `0.62` for WASAPI streams and Core Audio, `rtrb` for lock-free bounded queues, and `rubato` `5` for resampling
 - Settings: `serde` and `serde_json`
-- Build: `winresource`, which embeds the Windows version resource from `src/metadata.rs`
+- Build: `winresource`, which embeds the Windows version resource from `src/metadata.rs` and the icon
 - Noise suppression: `nnnoiseless` `0.5`, a Rust port of RNNoise with its model
-- Planned: a tray icon through `tray-icon` or the native APIs. Evaluate it before you add it.
+- Window handle: `raw-window-handle` `0.6`, the traits through which GPUI gives the handle of its window. The tray icon uses the native APIs through `windows`.
 
 Use this stack. Do not add a dependency when the stack can solve the problem. Justify a necessary addition in the change summary, and check its license as [CI_CD.md](./docs/CI_CD.md#dependencies) describes.
 

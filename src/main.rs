@@ -2,8 +2,11 @@
 
 mod app;
 mod chain_editor;
+mod tray;
 mod ui;
 
 fn main() {
-	ui::run();
+	if !tray::open_running_instance() {
+		ui::run();
+	}
 }

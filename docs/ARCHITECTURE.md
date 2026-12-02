@@ -16,8 +16,8 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
     - `storage`: versioned JSON files with migrations, backups, and atomic writes, for `settings` and `profiles`.
     - `metadata`: the identity constants of the project.
     - `dsp`: the effects, their parameters and meters, and the common effect interface, in pure Rust with no Windows or GPUI imports.
-- `src/main.rs`, `src/app.rs`, `src/chain_editor.rs`, and `src/ui/`: the binary. `app.rs` owns the lifecycle of the route and every user action. `chain_editor.rs` owns the effects that the user chose. `src/ui/` holds the GPUI window, its building blocks, and one file for each panel. Later also the tray icon, startup, and the single instance.
-- `build.rs`: embeds the Windows version resource from `src/metadata.rs`.
+- `src/main.rs`, `src/app.rs`, `src/chain_editor.rs`, `src/tray.rs`, and `src/ui/`: the binary. `app.rs` owns the lifecycle of the route and every user action. `chain_editor.rs` owns the effects that the user chose. `src/ui/` holds the GPUI window, its building blocks, and one file for each panel. `tray.rs` owns the tray icon and the single instance. Later also startup.
+- `build.rs`: embeds the Windows version resource from `src/metadata.rs` and the icon from `resources/`.
 - `tests/`: integration tests through the public interface of the library. `tests/route/` runs the route on simulated device clocks, `tests/chain.rs` runs the effect chain with test effects, and `tests/effects/` measures the built-in effects.
 - `xtask/`: the task runner.
 

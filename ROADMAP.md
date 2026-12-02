@@ -128,10 +128,12 @@ The groundwork in section 4 saves one profile. This section adds more of them.
 - [ ] Optional restore of the previous default microphone on exit, only for roles that still point to the virtual microphone
 - [ ] Endpoint volume and mute of the input device and the virtual microphone, apart from preamp and monitoring gain
 - [ ] Keep recording volume at 100%, through volume change notifications, without loops, and with respect for mute
-- [ ] Tray icon: double click opens the window. The menu has Open window, processing, monitoring, a Profiles submenu, Start with Windows, and Exit.
-- [ ] Close to tray by default, while the route runs
+- [x] Tray icon: a click opens the window. The menu has Open window and Exit.
+- [ ] Tray menu: processing, monitoring, a Profiles submenu, and Start with Windows
+- [x] Close to tray, while the route runs
 - [ ] Start with Windows through the per-user Run value, and start minimized
-- [ ] Single instance and clean shutdown
+- [x] Single instance: a second start opens the window of the first
+- [ ] Clean shutdown
 
 ## 10. Alpha release
 

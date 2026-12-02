@@ -1,0 +1,346 @@
+//! The tray icon, which keeps the app running after its window closes, and the
+//! single instance of the app.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+use mic_processor::metadata;
+use windows::Win32::Foundation::{
+	ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::Shell::{
+	NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION,
+	NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+	AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
+	DefWindowProcW, DestroyMenu, DispatchMessageW, FindWindowW, GetCursorPos,
+	GetMessageW, GetSystemMetrics, GetWindowThreadProcessId, HICON, IMAGE_ICON,
+	IsIconic, IsWindowVisible, LR_SHARED, LoadImageW, MF_SEPARATOR, MF_STRING, MSG,
+	PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
+	SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindowAsync,
+	TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, WINDOW_EX_STYLE, WM_APP,
+	WM_CONTEXTMENU, WM_NULL, WM_USER, WNDCLASSW, WS_OVERLAPPED,
+};
+use windows::core::{HSTRING, PCWSTR, w};
+
+const CLASS_NAME: PCWSTR = w!("MicProcessorTray");
+const ICON_ID: u32 = 1;
+/// The resource of the icon in the executable, as `build.rs` embeds it.
+const ICON_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(1));
+const ICON_MESSAGE: u32 = WM_APP + 1;
+/// Another instance sends this message when the user starts the app again.
+const OPEN_MESSAGE: u32 = WM_APP + 2;
+/// Windows sends this event when the user selects the icon with the keyboard.
+const NIN_KEYSELECT: u32 = WM_USER + 1;
+const OPEN_COMMAND: usize = 1;
+const EXIT_COMMAND: usize = 2;
+/// A running instance that still starts has no tray window yet.
+const FIND_ATTEMPTS: u32 = 20;
+const FIND_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The window of the app, as Windows identifies it.
+#[derive(Clone, Copy)]
+pub struct MainWindowHandle(pub isize);
+
+impl MainWindowHandle {
+	pub fn hide(self) {
+		// SAFETY: A stale handle only makes the call fail. The result is whether the
+		// window was visible.
+		let _ = unsafe { ShowWindowAsync(self.hwnd(), SW_HIDE) };
+	}
+
+	pub fn is_visible(self) -> bool {
+		// SAFETY: A stale handle only gives false.
+		unsafe { IsWindowVisible(self.hwnd()).as_bool() }
+	}
+
+	fn show(self) {
+		// SAFETY: A stale handle only makes the calls fail. Windows may refuse the
+		// foreground, and then the window flashes in the taskbar.
+		unsafe {
+			let command =
+				if IsIconic(self.hwnd()).as_bool() { SW_RESTORE } else { SW_SHOW };
+			let _ = ShowWindowAsync(self.hwnd(), command);
+			let _ = SetForegroundWindow(self.hwnd());
+		}
+	}
+
+	fn hwnd(self) -> HWND {
+		HWND(std::ptr::with_exposed_provenance_mut(self.0.cast_unsigned()))
+	}
+}
+
+pub struct Tray {
+	exit_requested: Arc<AtomicBool>,
+}
+
+impl Tray {
+	/// Adds the tray icon. Returns `None` when Windows refuses it, so that the
+	/// window must not hide.
+	pub fn start(main_window: MainWindowHandle) -> Option<Self> {
+		let exit_requested = Arc::new(AtomicBool::new(false));
+		let (started_sender, started) = mpsc::channel();
+		thread::Builder::new()
+			.name("tray".to_owned())
+			.spawn({
+				let exit_requested = Arc::clone(&exit_requested);
+				move || run_tray_thread(main_window, exit_requested, &started_sender)
+			})
+			.ok()?;
+		started.recv().ok()?.then_some(Self { exit_requested })
+	}
+
+	/// Whether the user selected Exit.
+	pub fn is_exit_requested(&self) -> bool {
+		self.exit_requested.load(Relaxed)
+	}
+}
+
+/// Opens the window of an instance that already runs. Returns `false` when this is
+/// the only instance, which it stays until the process ends.
+pub fn open_running_instance() -> bool {
+	let name = HSTRING::from(format!("Local\\{}", metadata::IDENTIFIER));
+	// SAFETY: The name is a valid string. Windows closes the handle with the process.
+	let is_running = unsafe {
+		CreateMutexW(None, false, &name).is_ok()
+			&& GetLastError() == ERROR_ALREADY_EXISTS
+	};
+	if !is_running {
+		return false;
+	}
+	for _ in 0..FIND_ATTEMPTS {
+		// SAFETY: The class name is a valid string, and the calls fail on a window that
+		// closed in between.
+		unsafe {
+			if let Ok(tray_window) = FindWindowW(CLASS_NAME, None) {
+				let mut process_id = 0;
+				GetWindowThreadProcessId(tray_window, Some(&raw mut process_id));
+				// Without the foreground right, the window flashes in the taskbar.
+				let _ = AllowSetForegroundWindow(process_id);
+				let _ = PostMessageW(
+					Some(tray_window),
+					OPEN_MESSAGE,
+					WPARAM::default(),
+					LPARAM::default(),
+				);
+				break;
+			}
+		}
+		thread::sleep(FIND_INTERVAL);
+	}
+	true
+}
+
+struct TrayState {
+	main_window: MainWindowHandle,
+	exit_requested: Arc<AtomicBool>,
+	/// Windows sends this message after Explorer restarted, without the icons.
+	taskbar_created_message: u32,
+}
+
+thread_local! {
+	static STATE: RefCell<Option<TrayState>> = const { RefCell::new(None) };
+}
+
+fn run_tray_thread(
+	main_window: MainWindowHandle,
+	exit_requested: Arc<AtomicBool>,
+	started: &mpsc::Sender<bool>,
+) {
+	// SAFETY: The message name is a valid string.
+	let taskbar_created_message =
+		unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+	STATE.set(Some(TrayState { main_window, exit_requested, taskbar_created_message }));
+	let has_started =
+		create_tray_window().is_ok_and(|tray_window| add_icon(tray_window).is_ok());
+	// The window that waits for the result may already be closed.
+	let _ = started.send(has_started);
+	if !has_started {
+		return;
+	}
+	let mut message = MSG::default();
+	// SAFETY: The message outlives each call. The loop ends with the thread.
+	unsafe {
+		while GetMessageW(&raw mut message, None, 0, 0).as_bool() {
+			DispatchMessageW(&raw const message);
+		}
+	}
+}
+
+/// The window is never shown. A message-only window would miss the restart of
+/// Explorer.
+fn create_tray_window() -> windows::core::Result<HWND> {
+	// SAFETY: The class and its name live as long as the process, and the window
+	// belongs to this thread.
+	unsafe {
+		let module = GetModuleHandleW(None)?;
+		let class = WNDCLASSW {
+			lpfnWndProc: Some(follow_message),
+			hInstance: module.into(),
+			lpszClassName: CLASS_NAME,
+			..WNDCLASSW::default()
+		};
+		RegisterClassW(&raw const class);
+		CreateWindowExW(
+			WINDOW_EX_STYLE::default(),
+			CLASS_NAME,
+			PCWSTR::null(),
+			WS_OVERLAPPED,
+			0,
+			0,
+			0,
+			0,
+			None,
+			None,
+			Some(module.into()),
+			None,
+		)
+	}
+}
+
+extern "system" fn follow_message(
+	tray_window: HWND,
+	message: u32,
+	wparam: WPARAM,
+	lparam: LPARAM,
+) -> LRESULT {
+	let (main_window, taskbar_created_message) = STATE.with_borrow(|state| {
+		state.as_ref().map_or((None, 0), |state| {
+			(Some(state.main_window), state.taskbar_created_message)
+		})
+	});
+	if message == taskbar_created_message && message != 0 {
+		// The app stays reachable by a second start if the icon is refused.
+		let _ = add_icon(tray_window);
+		return LRESULT(0);
+	}
+	match (message, main_window) {
+		(ICON_MESSAGE, Some(main_window)) => {
+			match low_word(lparam) {
+				NIN_SELECT | NIN_KEYSELECT => main_window.show(),
+				WM_CONTEXTMENU => show_menu(tray_window, main_window),
+				_ => {},
+			}
+			LRESULT(0)
+		},
+		(OPEN_MESSAGE, Some(main_window)) => {
+			main_window.show();
+			LRESULT(0)
+		},
+		// SAFETY: The arguments are those that Windows passed.
+		_ => unsafe { DefWindowProcW(tray_window, message, wparam, lparam) },
+	}
+}
+
+/// The event of the icon is the low word.
+#[expect(clippy::cast_sign_loss, reason = "The mask keeps 16 bits.")]
+#[expect(clippy::cast_possible_truncation, reason = "The mask keeps 16 bits.")]
+fn low_word(lparam: LPARAM) -> u32 {
+	(lparam.0 & 0xFFFF) as u32
+}
+
+fn show_menu(tray_window: HWND, main_window: MainWindowHandle) {
+	// SAFETY: The menu lives until its end here, and the tray window belongs to this
+	// thread. Windows needs the foreground window and the empty message so that a
+	// click outside closes the menu.
+	let command = unsafe {
+		let Ok(menu) = CreatePopupMenu() else {
+			return;
+		};
+		let mut position = POINT::default();
+		let _ = AppendMenuW(menu, MF_STRING, OPEN_COMMAND, w!("Open window"));
+		let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+		let _ = AppendMenuW(menu, MF_STRING, EXIT_COMMAND, w!("Exit"));
+		let _ = GetCursorPos(&raw mut position);
+		let _ = SetForegroundWindow(tray_window);
+		let command = TrackPopupMenu(
+			menu,
+			TPM_RETURNCMD | TPM_NONOTIFY,
+			position.x,
+			position.y,
+			None,
+			tray_window,
+			None,
+		);
+		let _ = PostMessageW(
+			Some(tray_window),
+			WM_NULL,
+			WPARAM::default(),
+			LPARAM::default(),
+		);
+		let _ = DestroyMenu(menu);
+		usize::try_from(command.0).unwrap_or(0)
+	};
+	match command {
+		OPEN_COMMAND => main_window.show(),
+		EXIT_COMMAND => exit(tray_window),
+		_ => {},
+	}
+}
+
+fn exit(tray_window: HWND) {
+	let icon = icon_of(tray_window);
+	// SAFETY: The icon data outlives the call. Without the removal, the icon would
+	// stay until the pointer moves over it.
+	unsafe {
+		let _ = Shell_NotifyIconW(NIM_DELETE, &raw const icon);
+		PostQuitMessage(0);
+	}
+	STATE.with_borrow(|state| {
+		if let Some(state) = state {
+			state.exit_requested.store(true, Relaxed);
+		}
+	});
+}
+
+fn add_icon(tray_window: HWND) -> windows::core::Result<()> {
+	let mut icon = icon_of(tray_window);
+	icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+	icon.uCallbackMessage = ICON_MESSAGE;
+	icon.hIcon = load_icon()?;
+	// The last element stays 0, which ends the text.
+	let capacity = icon.szTip.len() - 1;
+	for (target, unit) in
+		icon.szTip[..capacity].iter_mut().zip(metadata::DISPLAY_NAME.encode_utf16())
+	{
+		*target = unit;
+	}
+	icon.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+	// SAFETY: The icon data outlives both calls.
+	unsafe {
+		Shell_NotifyIconW(NIM_ADD, &raw const icon).ok()?;
+		Shell_NotifyIconW(NIM_SETVERSION, &raw const icon).ok()
+	}
+}
+
+fn icon_of(tray_window: HWND) -> NOTIFYICONDATAW {
+	NOTIFYICONDATAW {
+		cbSize: u32::try_from(size_of::<NOTIFYICONDATAW>()).unwrap_or(0),
+		hWnd: tray_window,
+		uID: ICON_ID,
+		..NOTIFYICONDATAW::default()
+	}
+}
+
+fn load_icon() -> windows::core::Result<HICON> {
+	// SAFETY: The resource belongs to the executable, and a shared icon lives as long
+	// as the process.
+	let icon = unsafe {
+		LoadImageW(
+			Some(GetModuleHandleW(None)?.into()),
+			ICON_RESOURCE,
+			IMAGE_ICON,
+			GetSystemMetrics(SM_CXSMICON),
+			GetSystemMetrics(SM_CYSMICON),
+			LR_SHARED,
+		)?
+	};
+	Ok(HICON(icon.0))
+}

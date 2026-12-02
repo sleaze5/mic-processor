@@ -3195,6 +3195,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "nnnoiseless",
+ "raw-window-handle",
  "rtrb",
  "rubato",
  "serde",

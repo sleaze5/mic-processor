@@ -5,8 +5,10 @@ mod metadata;
 fn main() {
 	println!("cargo:rerun-if-changed=src/metadata.rs");
 	println!("cargo:rerun-if-changed=Cargo.toml");
+	println!("cargo:rerun-if-changed=resources/icon.ico");
 
 	winresource::WindowsResource::new()
+		.set_icon("resources/icon.ico")
 		.set("ProductName", metadata::DISPLAY_NAME)
 		.set("FileDescription", metadata::DISPLAY_NAME)
 		.set("InternalName", metadata::NAME)

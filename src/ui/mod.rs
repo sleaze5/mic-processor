@@ -34,10 +34,12 @@ use gpui::{
 	point, prelude::*, px, relative, size,
 };
 use mic_processor::engine::{SignalLevel, WaveformSpan};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
 use crate::app::{RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
+use crate::tray::{MainWindowHandle, Tray};
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
 use equalizer_editor::BandId;
@@ -107,6 +109,14 @@ fn windows_text_scale() -> f32 {
 	UISettings::new()
 		.and_then(|settings| settings.TextScaleFactor())
 		.map_or(1.0, |scale| scale as f32)
+}
+
+/// The handle for the tray icon, or `None` when Windows gives none.
+fn main_window_handle(window: &Window) -> Option<MainWindowHandle> {
+	match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+		RawWindowHandle::Win32(handle) => Some(MainWindowHandle(handle.hwnd.get())),
+		_ => None,
+	}
 }
 
 /// The select that shows its menu. At most one is open.
@@ -188,19 +198,38 @@ struct MainWindow {
 	equalizer_bounds: HashMap<EffectKey, Rc<Cell<Bounds<Pixels>>>>,
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
+	/// With a tray icon, the window hides instead of closing.
+	tray: Option<Tray>,
 	_refresh: Task<()>,
 	_tab_navigation: Subscription,
 }
 
 impl MainWindow {
 	fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+		let main_window_handle = main_window_handle(window);
+		let tray = main_window_handle.and_then(Tray::start);
+		if tray.is_some()
+			&& let Some(handle) = main_window_handle
+		{
+			window.on_window_should_close(cx, move |_, _| {
+				handle.hide();
+				false
+			});
+		}
 		let refresh = cx.spawn(async move |this, cx| {
 			loop {
 				cx.background_executor().timer(REFRESH_INTERVAL).await;
 				let update = this.update(cx, |main_window, cx| {
+					if main_window.tray.as_ref().is_some_and(Tray::is_exit_requested) {
+						cx.quit();
+						return;
+					}
 					if main_window.controller.poll() {
 						main_window.update_signals();
-						cx.notify();
+						// A hidden window draws nothing.
+						if main_window_handle.is_none_or(MainWindowHandle::is_visible) {
+							cx.notify();
+						}
 					}
 				});
 				if update.is_err() {
@@ -261,6 +290,7 @@ impl MainWindow {
 			equalizer_bounds: HashMap::new(),
 			is_diagnostics_open: false,
 			icon_font: icon_font.into(),
+			tray,
 			_refresh: refresh,
 			_tab_navigation: tab_navigation,
 		}
