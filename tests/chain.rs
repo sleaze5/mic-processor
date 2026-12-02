@@ -214,6 +214,28 @@ fn changing_the_effects_fades_out_and_back_in() {
 }
 
 #[test]
+fn replaced_effect_takes_its_place_with_its_new_latency() {
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let delay = controller.insert(0, Box::new(ScaledDelay::new(10, 0.5))).unwrap();
+	controller.insert(1, Box::new(Gain(2.0))).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+
+	controller.replace(delay, Box::new(ScaledDelay::new(25, 0.5))).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let replaced = process_impulse(&mut processor);
+	controller.set_bypassed(delay, true).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let bypassed = process_impulse(&mut processor);
+
+	let mut expected = vec![0.0; BLOCK_SIZE];
+	expected[25] = 1.0;
+	assert_eq!(replaced, expected);
+	expected[25] = 2.0;
+	assert_eq!(bypassed, expected);
+	assert_eq!(controller.latency_samples(), 25);
+}
+
+#[test]
 fn removed_effect_is_released_on_the_ui_thread() {
 	let is_dropped = Arc::new(AtomicBool::new(false));
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);

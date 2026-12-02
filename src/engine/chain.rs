@@ -108,6 +108,32 @@ impl ChainController {
 		Ok(id)
 	}
 
+	/// Puts a newly prepared effect in the place of a running one, such as after a
+	/// change of its latency. Its bypass state stays.
+	pub fn replace(
+		&mut self,
+		id: EffectId,
+		mut effect: Box<dyn Effect>,
+	) -> Result<(), ChainError> {
+		let index = self.index_of(id)?;
+		effect.prepare(self.max_block_size);
+		let latency_samples = effect.latency_samples();
+		let entry = self.entries[index];
+		let chain_latency = self.latency_samples() - entry.latency_samples;
+		if chain_latency + latency_samples > MAX_CHAIN_LATENCY_SAMPLES {
+			return Err(ChainError::LatencyTooLong);
+		}
+		let slot = Slot {
+			id,
+			effect,
+			dry_delay: DelayLine::with_length(latency_samples, latency_samples),
+			wet: Crossfade::settled(!entry.is_bypassed),
+		};
+		self.send(ChainCommand::Replace(slot))?;
+		self.entries[index].latency_samples = latency_samples;
+		Ok(())
+	}
+
 	pub fn remove(&mut self, id: EffectId) -> Result<(), ChainError> {
 		let index = self.index_of(id)?;
 		self.send(ChainCommand::Remove(id))?;
@@ -210,6 +236,7 @@ impl ChainProcessor {
 					self.processing.set_target(is_processing);
 				},
 				ChainCommand::Insert { .. }
+				| ChainCommand::Replace(_)
 				| ChainCommand::Remove(_)
 				| ChainCommand::Move { .. } => {
 					if self.fade == Fade::Open {
@@ -260,6 +287,15 @@ impl ChainProcessor {
 				ChainCommand::Insert { index, slot } => {
 					self.slots.insert(index.min(self.slots.len()), slot);
 				},
+				ChainCommand::Replace(slot) => {
+					if let Some(current) =
+						self.slots.iter_mut().find(|current| current.id == slot.id)
+					{
+						let replaced = std::mem::replace(current, slot);
+						// The push succeeds for the same reason as below.
+						let _ = self.retired.push(replaced);
+					}
+				},
 				ChainCommand::Remove(id) => {
 					if let Some(index) =
 						self.slots.iter().position(|slot| slot.id == id)
@@ -297,6 +333,7 @@ impl ChainProcessor {
 
 enum ChainCommand {
 	Insert { index: usize, slot: Slot },
+	Replace(Slot),
 	Remove(EffectId),
 	Move { id: EffectId, index: usize },
 	SetBypassed { id: EffectId, is_bypassed: bool },

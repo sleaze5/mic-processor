@@ -55,7 +55,7 @@ The effects need this groundwork first. Each item is one commit.
 
 - [x] Parameters that every effect shares: range, unit, linear or logarithmic scale, default, validation, text, and atomic values that the audio thread reads
 - [ ] Smoothing of parameter changes, and effect meters: input peak, output peak, gain reduction, and voice probability
-- [ ] Replace a running effect, because a lookahead change also changes the latency
+- [x] Replace a running effect, because a lookahead change also changes the latency
 - [ ] Save the effects, their order, parameters, and bypass states in a versioned profile file, and rebuild the chain from it after each restart of the route
 - [ ] Effect cards: expand, bypass, Move up, Move down, Remove, and the Add effect menu
 - [ ] Parameter controls: a slider, a typed value, Reset, choices, and switches, with meters in the card
