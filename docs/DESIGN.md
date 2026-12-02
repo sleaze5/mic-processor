@@ -57,7 +57,7 @@ Each component extends the system. Do not optimize one component at the cost of 
 
 ### Effects
 
-- Give each effect its own panel with a drag strip, its name, its first values, Bypass, its order, and Remove.
+- Give each effect its own panel with a drag strip, its name, its first values, its On switch, its order, and Remove. On means that the effect is not bypassed.
 - Put the parameters that act on the same thing in one group, with the same group names and order in every effect: Curve or Level, Timing, Detection, Output.
 - Show meters and graphs only for an effect that needs them to be adjusted. The preamp shows only its controls.
 - Dim a parameter that has no meaning with the current choices. Keep it usable.

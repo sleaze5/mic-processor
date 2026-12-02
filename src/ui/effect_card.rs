@@ -158,7 +158,7 @@ impl MainWindow {
 			.min_h(theme::PANEL_HEADER_HEIGHT)
 			.child(drag_strip(view))
 			.child(title)
-			.child(switch(key.element_id("bypass"), "Bypass", is_bypassed).on_click(
+			.child(switch(key.element_id("bypass"), "", !is_bypassed).on_click(
 				cx.listener(move |main_window, _, _, cx| {
 					main_window.controller.set_effect_bypassed(key, !is_bypassed);
 					cx.notify();
