@@ -1,6 +1,7 @@
 //! The built-in effects and the interface that they share. This module is pure
 //! signal processing: it imports nothing from Windows, GPUI, or the engine.
 
+mod biquad;
 mod compressor;
 mod dynamics;
 mod effect_meters;
@@ -8,10 +9,12 @@ mod effect_state;
 mod noise_gate;
 mod noise_suppression;
 mod parameter;
+pub mod parametric_eq;
 mod preamp;
 mod smoothing;
 mod true_peak_limiter;
 
+pub use biquad::{octaves_to_q, q_to_octaves};
 pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};
 pub use noise_suppression::warm_up_audio_thread;

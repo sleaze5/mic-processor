@@ -40,6 +40,11 @@ impl SmoothedValue {
 		self.current
 	}
 
+	#[expect(clippy::float_cmp, reason = "A ramp ends exactly at its target.")]
+	pub fn is_settled_at(&self, value: f32) -> bool {
+		self.remaining_samples == 0 && self.current == value
+	}
+
 	/// Ends the ramp at its target.
 	pub fn finish(&mut self) {
 		self.current = self.target;

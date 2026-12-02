@@ -84,8 +84,8 @@ Each effect gets measurement tests with independent expected values. The control
 - [x] RNNoise: expose every control: the voice activity threshold, the grace period after voice ends, the retroactive grace period with its added latency, the maximum attenuation, the dry and wet mix with aligned latency, and the voice activity indicator
 - [x] Add the license notices of the RNNoise model and code
 - [ ] Parametric EQ: bands that the user adds and removes, each with a switch, a filter type, a frequency with its note name, a gain, and a bandwidth in Q or octaves. A global output gain follows the bands. Reset restores the default bands.
-- [ ] Parametric EQ: peaking, low shelf, high shelf, high pass, low pass, notch, and band-pass filters from the Audio EQ Cookbook, with slopes of 12, 24, 36, or 48 dB per octave for high pass and low pass, and frequencies below Nyquist
-- [ ] Parametric EQ: Q and octave bandwidth that convert without a change of the response, with a test that compares both
+- [x] Parametric EQ: peaking, low shelf, high shelf, high pass, low pass, notch, and band-pass filters from the Audio EQ Cookbook, with slopes of 12, 24, 36, or 48 dB per octave for high pass and low pass, and frequencies below Nyquist
+- [x] Parametric EQ: Q and octave bandwidth that convert without a change of the response, with a test that compares both
 - [ ] Parametric EQ editor like ReaEQ: a logarithmic response graph with a grid and numbered band nodes that the user drags, and a control for each value of the selected band
 
 ## 6. Interface

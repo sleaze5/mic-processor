@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, compressor, noise_gate,
-	noise_suppression, preamp, true_peak_limiter,
+	noise_suppression, parametric_eq, preamp, true_peak_limiter,
 };
 
 /// The built-in effects, in the order of the Add effect menu.
@@ -17,15 +17,17 @@ pub enum EffectKind {
 	NoiseGate,
 	TruePeakLimiter,
 	NoiseSuppression,
+	ParametricEq,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 5] = [
+	pub const ALL: [Self; 6] = [
 		Self::Preamp,
+		Self::ParametricEq,
 		Self::Compressor,
 		Self::NoiseGate,
-		Self::TruePeakLimiter,
 		Self::NoiseSuppression,
+		Self::TruePeakLimiter,
 	];
 
 	pub fn name(self) -> &'static str {
@@ -35,6 +37,7 @@ impl EffectKind {
 			Self::NoiseGate => "Noise Gate / Expander",
 			Self::TruePeakLimiter => "True Peak Limiter",
 			Self::NoiseSuppression => "RNNoise Suppression",
+			Self::ParametricEq => "Parametric EQ",
 		}
 	}
 
@@ -45,6 +48,7 @@ impl EffectKind {
 			Self::NoiseGate => &noise_gate::PARAMETERS,
 			Self::TruePeakLimiter => &true_peak_limiter::PARAMETERS,
 			Self::NoiseSuppression => &noise_suppression::PARAMETERS,
+			Self::ParametricEq => &parametric_eq::PARAMETERS,
 		}
 	}
 }
@@ -97,6 +101,9 @@ impl EffectState {
 			},
 			EffectKind::NoiseSuppression => {
 				Box::new(noise_suppression::NoiseSuppression::new(values, meters))
+			},
+			EffectKind::ParametricEq => {
+				Box::new(parametric_eq::ParametricEq::new(values))
 			},
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })
