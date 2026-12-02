@@ -32,6 +32,8 @@ pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
 /// Below this width, monitoring moves above the waveforms.
 pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
+pub const TRANSFER_CURVE_SIZE: Rems = Rems(8.0);
+pub const CURVE_MARK_SIZE: Pixels = px(6.0);
 pub const EQUALIZER_HEIGHT: Rems = Rems(15.0);
 pub const EQUALIZER_NODE_SIZE: Pixels = px(20.0);
 pub const METER_TEXT_WIDTH: Rems = Rems(3.5);

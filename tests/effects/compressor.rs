@@ -153,3 +153,15 @@ fn lookahead_delays_the_signal_and_catches_the_first_peak() {
 	assert_eq!(latency, 480);
 	assert!(peak < -19.0, "{peak}");
 }
+
+#[test]
+fn transfer_curve_is_the_response_of_the_audio() {
+	let parameters = [("threshold", -30.0), ("ratio", 3.0), ("knee", 10.0)];
+	let compressor = effect_with(EffectKind::Compressor, &parameters);
+	for input in [-50.0, -33.0, -30.0, -27.0, -10.0] {
+		let curve = compressor.transfer_decibels(input).expect("it has a curve");
+
+		let measured = steady_output_decibels(&parameters, f64::from(input));
+		assert_decibels(f64::from(curve), measured, 0.02);
+	}
+}

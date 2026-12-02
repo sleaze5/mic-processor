@@ -121,6 +121,44 @@ impl NoiseGate {
 	}
 }
 
+/// What a closed gate does.
+struct Curve {
+	is_expander: bool,
+	threshold: f32,
+	ratio: f32,
+	range: f32,
+}
+
+impl Curve {
+	fn read(values: &ParameterValues) -> Self {
+		Self {
+			is_expander: values.choice(MODE) == EXPANDER,
+			threshold: values.get(THRESHOLD),
+			ratio: values.get(RATIO),
+			range: values.get(RANGE),
+		}
+	}
+}
+
+fn closed_attenuation(level: f32, curve: &Curve) -> f32 {
+	if curve.is_expander {
+		((curve.threshold - level) * (curve.ratio - 1.0)).clamp(0.0, curve.range)
+	} else {
+		curve.range
+	}
+}
+
+/// The output level for a steady input level that rises from silence, without the
+/// output levels.
+pub(super) fn transfer_decibels(values: &ParameterValues, input: f32) -> f32 {
+	let curve = Curve::read(values);
+	if input >= curve.threshold {
+		input
+	} else {
+		input - closed_attenuation(input, &curve)
+	}
+}
+
 impl Effect for NoiseGate {
 	fn prepare(&mut self, _: usize) {
 		self.lookahead.prepare(self.lookahead_samples);
@@ -129,9 +167,8 @@ impl Effect for NoiseGate {
 	fn process(&mut self, block: &mut [f32]) {
 		let values = Arc::clone(&self.values);
 		let settings = detector_settings(&values, DETECTOR, RMS_WINDOW);
-		let is_expander = values.choice(MODE) == EXPANDER;
 		let (threshold, hysteresis) = (values.get(THRESHOLD), values.get(HYSTERESIS));
-		let (ratio, range) = (values.get(RATIO), values.get(RANGE));
+		let curve = Curve::read(&values);
 		let hold_samples = to_samples(values.get(HOLD));
 		let attack = decay(values.get(ATTACK));
 		let release = decay(values.get(RELEASE));
@@ -140,13 +177,8 @@ impl Effect for NoiseGate {
 		for sample in block {
 			let level = self.detector.next_decibels(*sample, settings);
 			self.follow_level(level, threshold, hysteresis, hold_samples);
-			let target = if self.is_open {
-				0.0
-			} else if is_expander {
-				((threshold - level) * (ratio - 1.0)).clamp(0.0, range)
-			} else {
-				range
-			};
+			let target =
+				if self.is_open { 0.0 } else { closed_attenuation(level, &curve) };
 			let factor = if target < self.attenuation { attack } else { release };
 			self.attenuation = target + (self.attenuation - target) * factor;
 			largest_attenuation = largest_attenuation.max(self.attenuation);

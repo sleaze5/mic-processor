@@ -11,6 +11,7 @@ use super::controls::{
 use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
 use super::meter::{level_bar, level_scale, reduction_bar, voice_bar};
+use super::transfer_curve::transfer_curve;
 use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
@@ -96,7 +97,19 @@ impl MainWindow {
 			return card.child(self.render_equalizer(view, window, cx));
 		}
 		card.when(has_meters(view.state.kind()), |card| {
-			card.child(self.render_effect_meters(view.key, view.state.kind()))
+			let levels =
+				self.displayed_effects.get(&view.key).copied().unwrap_or_default();
+			let has_curve = view.state.transfer_decibels(0.0).is_some();
+			card.child(
+				div()
+					.flex()
+					.items_center()
+					.gap_4()
+					.when(has_curve, |row| {
+						row.child(transfer_curve(view.state.clone(), levels.input.peak))
+					})
+					.child(render_effect_meters(levels, view.state.kind()).flex_1()),
+			)
 		})
 		.child(self.render_parameters(view, window, cx))
 	}
@@ -188,39 +201,6 @@ impl MainWindow {
 			)
 	}
 
-	fn render_effect_meters(&self, key: EffectKey, kind: EffectKind) -> Div {
-		let levels = self.displayed_effects.get(&key).copied().unwrap_or_default();
-		let row = |label: &'static str, bar: Div| {
-			div()
-				.flex()
-				.items_center()
-				.gap_2()
-				.child(muted_text(label).w(theme::METER_NAME_WIDTH).flex_none())
-				.child(bar.flex_1())
-		};
-		div()
-			.flex()
-			.flex_col()
-			.gap(px(2.0))
-			.child(row("In", level_bar(levels.input)))
-			.child(row("Out", level_bar(levels.output)))
-			.child(row("", level_scale()))
-			.when(has_gain_reduction(kind), |meters| {
-				let text = format!("{:.1} dB", levels.gain_reduction_decibels);
-				meters.child(
-					row("GR", reduction_bar(levels.gain_reduction_decibels))
-						.child(meter_text(text)),
-				)
-			})
-			.when(kind == EffectKind::NoiseSuppression, |meters| {
-				let text = format!("{:.0} %", levels.voice_probability * 100.0);
-				meters.child(
-					row("Voice", voice_bar(levels.voice_probability))
-						.child(meter_text(text)),
-				)
-			})
-	}
-
 	/// The menu that adds an effect at the end of the chain.
 	pub(super) fn render_add_effect(
 		&self,
@@ -262,6 +242,38 @@ impl MainWindow {
 			cx,
 		)
 	}
+}
+
+fn render_effect_meters(levels: DisplayedEffect, kind: EffectKind) -> Div {
+	let row = |label: &'static str, bar: Div| {
+		div()
+			.flex()
+			.items_center()
+			.gap_2()
+			.child(muted_text(label).w(theme::METER_NAME_WIDTH).flex_none())
+			.child(bar.flex_1())
+	};
+	div()
+		.flex()
+		.flex_col()
+		.gap(px(2.0))
+		.child(row("In", level_bar(levels.input)))
+		.child(row("Out", level_bar(levels.output)))
+		.child(row("", level_scale()))
+		.when(has_gain_reduction(kind), |meters| {
+			let text = format!("{:.1} dB", levels.gain_reduction_decibels);
+			meters.child(
+				row("GR", reduction_bar(levels.gain_reduction_decibels))
+					.child(meter_text(text)),
+			)
+		})
+		.when(kind == EffectKind::NoiseSuppression, |meters| {
+			let text = format!("{:.0} %", levels.voice_probability * 100.0);
+			meters.child(
+				row("Voice", voice_bar(levels.voice_probability))
+					.child(meter_text(text)),
+			)
+		})
 }
 
 fn meter_text(text: String) -> Div {

@@ -83,6 +83,20 @@ impl EffectState {
 		&self.meters
 	}
 
+	/// The output level in dBFS for a steady input level, or `None` for an effect
+	/// that does not depend on the level alone.
+	pub fn transfer_decibels(&self, input: f32) -> Option<f32> {
+		match self.kind {
+			EffectKind::Compressor => {
+				Some(compressor::transfer_decibels(&self.values, input))
+			},
+			EffectKind::NoiseGate => {
+				Some(noise_gate::transfer_decibels(&self.values, input))
+			},
+			_ => None,
+		}
+	}
+
 	/// Creates the effect that the chain runs. It follows these parameters and
 	/// publishes to these meters.
 	pub fn create_effect(&self) -> Box<dyn Effect> {

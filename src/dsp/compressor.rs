@@ -117,6 +117,17 @@ fn static_reduction(level: f32, threshold: f32, ratio: f32, knee: f32) -> f32 {
 	}
 }
 
+/// The output level for a steady input level, without the output levels.
+pub(super) fn transfer_decibels(values: &ParameterValues, input: f32) -> f32 {
+	input
+		- static_reduction(
+			input,
+			values.get(THRESHOLD),
+			values.get(RATIO),
+			values.get(KNEE),
+		)
+}
+
 fn makeup_gain(values: &ParameterValues) -> f32 {
 	let automatic = if values.is_on(AUTOMATIC_MAKEUP) {
 		static_reduction(

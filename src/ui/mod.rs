@@ -19,6 +19,7 @@ mod route_notice;
 mod signal_dock;
 mod theme;
 mod title_bar;
+mod transfer_curve;
 mod waveform;
 
 use std::cell::Cell;

@@ -44,6 +44,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
 - `src/ui/effect_card.rs`: one effect of the chain, with its header, meters, and parameters.
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
+- `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
 - `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.

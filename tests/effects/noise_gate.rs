@@ -101,3 +101,18 @@ fn lookahead_passes_the_first_peak() {
 	assert!(first_peak(0.0) < -40.0);
 	assert!(first_peak(10.0) > -0.1);
 }
+
+#[test]
+fn transfer_curve_is_the_response_of_the_audio() {
+	for mode in [0.0, 1.0] {
+		let parameters =
+			[("mode", mode), ("threshold", -40.0), ("ratio", 2.5), ("range", 30.0)];
+		let gate = effect_with(EffectKind::NoiseGate, &parameters);
+		for input in [-70.0, -50.0, -41.0, -39.0, -10.0] {
+			let curve = gate.transfer_decibels(input).expect("it has a curve");
+
+			let output = gated(&parameters, &[(f64::from(input), 3.0)]);
+			assert_decibels(f64::from(curve), level_at(&output, 2.9), 0.05);
+		}
+	}
+}
