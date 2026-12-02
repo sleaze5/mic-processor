@@ -50,17 +50,30 @@ A checked item builds, and its tests pass. An item that needs real devices is ch
 - [x] Turn processing off with a crossfade, while capture, mixing, resampling, and output continue
 - [x] Report the latency of the chain, and delay the bypass paths by it, so that bypass never changes the timing
 - [x] Simulation tests of the chain with test effects: order, bypass timing, click-free switches, processing off, and release of removed effects off the audio thread
-- [ ] Rebuild the chain after a restart of the route, from the profile
-- [ ] Smooth every parameter change, and validate every parameter at the interface of each effect
+
+The effects need this groundwork first. Each item is one commit.
+
+- [ ] Parameters that every effect shares: range, unit, linear or logarithmic scale, default, validation, text, and atomic values that the audio thread reads
+- [ ] Smoothing of parameter changes, and effect meters: input peak, output peak, gain reduction, and voice probability
+- [ ] Replace a running effect, because a lookahead change also changes the latency
+- [ ] Save the effects, their order, parameters, and bypass states in a versioned profile file, and rebuild the chain from it after each restart of the route
+- [ ] Effect cards: expand, bypass, Move up, Move down, Remove, and the Add effect menu
+- [ ] Parameter controls: a slider, a typed value, Reset, choices, and switches, with meters in the card
 
 ## 5. Effects
 
+The order goes from the easiest effect to the hardest. The preamp proves the groundwork. The compressor and the gate share one detector. The limiter needs the true peak detector, RNNoise needs the frame adapter, and the Parametric EQ needs its own editor.
+
 Each effect gets measurement tests with independent expected values. The controls follow ReaPlugs, such as ReaEQ, ReaComp, and ReaGate, in the UI of this app. Each effect exposes every direct control that microphone processing needs. No effect has a sidechain input, sidechain filters, or MIDI.
 
+1. Preamp
+2. Compressor
+3. Noise Gate / Expander
+4. True Peak Limiter
+5. RNNoise Suppression
+6. Parametric EQ
+
 - [ ] Preamp: gain in dB from a slider or a typed value, smoothing, reset to 0 dB, and polarity inversion
-- [ ] Parametric EQ: bands that the user adds and removes, each with a switch, a filter type, a frequency with its note name, a gain, and a bandwidth in Q or octaves. A global output gain follows the bands. Reset restores the default bands.
-- [ ] Parametric EQ: peaking, low shelf, high shelf, high pass, low pass, notch, and band-pass filters from the Audio EQ Cookbook, with slopes of 12, 24, 36, or 48 dB per octave for high pass and low pass, and frequencies below Nyquist
-- [ ] Parametric EQ: Q and octave bandwidth that convert without a change of the response, with a test that compares both
 - [ ] Compressor: threshold, ratio, knee, attack, release, automatic release, lookahead, peak detection or RMS detection with an RMS window in ms, makeup gain, automatic makeup gain, dry and wet levels, an output limit, and gain reduction
 - [ ] Noise gate and downward expander: gate or expander mode, threshold, hysteresis, ratio for the expander, range, attack, hold, release, lookahead, peak detection or RMS detection with an RMS window in ms, dry and wet levels, and gain reduction
 - [ ] True Peak Limiter: port `../true-peak-limiter`: lookahead, release, input gain, ceiling in dBTP, gain reduction, and reported latency
@@ -69,34 +82,32 @@ Each effect gets measurement tests with independent expected values. The control
 - [ ] RNNoise: evaluate `nnnoiseless` and its model license, adapt its 480-sample frames to every block size, and scale the samples to the 16-bit range that the model expects
 - [ ] RNNoise: expose every control: the voice activity threshold, the grace period after voice ends, the retroactive grace period with its added latency, the maximum attenuation, the dry and wet mix with aligned latency, and the voice activity indicator
 - [ ] Add the license notices of the RNNoise model and code
+- [ ] Parametric EQ: bands that the user adds and removes, each with a switch, a filter type, a frequency with its note name, a gain, and a bandwidth in Q or octaves. A global output gain follows the bands. Reset restores the default bands.
+- [ ] Parametric EQ: peaking, low shelf, high shelf, high pass, low pass, notch, and band-pass filters from the Audio EQ Cookbook, with slopes of 12, 24, 36, or 48 dB per octave for high pass and low pass, and frequencies below Nyquist
+- [ ] Parametric EQ: Q and octave bandwidth that convert without a change of the response, with a test that compares both
+- [ ] Parametric EQ editor like ReaEQ: a logarithmic response graph with a grid and numbered band nodes that the user drags, and a control for each value of the selected band
 
 ## 6. Interface
 
 - [x] Decide how to build the controls: they are building blocks in `src/ui/controls.rs`, on official GPUI `0.2.2`, without `gpui-component`
 - [x] Draw the title bar in GPUI, with the window controls of Windows 11, snap layouts, and resize edges
 - [x] Keyboard access for the select, slider, and switch, with visible focus
-- [ ] A text field for typed values, such as channel weights and effect parameters
 - [ ] Write the design system in `docs/DESIGN.md` and the theme module: colors, type, spacing, and states
 - [x] Device controls: input device, capture mode with its active mode, output device, default microphone of Windows, and block size with its duration
 - [x] Selection of any output device, with a feedback warning for an output that is no VB-Audio cable. The app detects the virtual microphone of a VB-Audio cable on its own.
 - [x] Channel mix controls, as the first stage of the chain: a weight slider per channel, the effective percentages, Left only, Right only, Equal mix, and Only for each channel of a multichannel device, applied live with a 20 ms ramp
 - [x] Signal dock: the formats before and after the mono mix, the total latency with its parts in a tooltip, and dropouts when they happen
-- [ ] Effect cards: a parameter summary, an expandable editor, the bypass switch, reorder with an accessible alternative to dragging, and Remove
-- [ ] Add effect menu with exactly the six effect types
-- [ ] Parametric EQ editor like ReaEQ: a logarithmic response graph with a grid and numbered band nodes that the user drags, a tab for each band, a slider and a typed value for frequency, gain, and bandwidth, and Add band, Remove band, and Reset
-- [ ] Effect editors for the compressor, gate, limiter, and RNNoise like ReaComp and ReaGate: a slider and a typed value for each control, with input, output, and gain reduction meters beside them
-- [ ] Gain reduction meters for the limiter, gate, and compressor
 - [x] Live waveforms of the mixed input and the processed output: about 30 updates per second, minimum and maximum per 10 ms, on a decibel scale
-- [x] Peak and RMS meters in dBFS with clip lights, in the signal dock at the bottom of the window
+- [x] Peak, held peak, and RMS meters on a decibel scale with clip lights, in the signal dock at the bottom of the window
 - [ ] Compact diagnostics: processing load. The active capture mode, engine status, effect latency, block duration, and underrun and overrun counts show already.
 
 ## 7. Profiles
 
-- [ ] Versioned profile files with migrations, in the data directory
+The groundwork in section 4 saves one profile. This section adds more of them.
+
 - [ ] Move the channel mix from the settings to the profiles, with a settings migration
 - [ ] Create, save, duplicate, rename, delete, and switch profiles
-- [ ] Save the effect order, parameters, bypass states, channel mix, and EQ bandwidth units
-- [ ] Restore the last profile at startup
+- [ ] Save the EQ bandwidth units
 - [ ] Handle a channel mix for another channel count, and unsaved edits before a switch
 - [ ] Switch profiles without a restart of the route
 
