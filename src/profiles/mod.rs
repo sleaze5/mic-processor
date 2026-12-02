@@ -12,7 +12,7 @@ use crate::dsp::{EffectKind, EffectState};
 use crate::engine::ChannelMix;
 use crate::storage::{Migration, default_on_error};
 
-pub use library::{DEFAULT_PROFILE_NAME, ProfileError, ProfileLibrary};
+pub use library::{DEFAULT_PROFILE_NAME, ProfileError, ProfileLibrary, is_default};
 
 const PROFILE_VERSION: u32 = 3;
 const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] =

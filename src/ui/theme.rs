@@ -52,7 +52,7 @@ pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.25);
 /// its part of the padding.
 pub const GROUP_MIN_WIDTH: Rems = Rems(21.0);
 pub const GROUP_HEADER_HEIGHT: Rems = Rems(1.625);
-/// A parameter that has no meaning with the current choices is dimmed.
+/// A parameter without meaning and a disabled button are dimmed.
 pub const INACTIVE_OPACITY: f32 = 0.4;
 pub const VALUE_FIELD_WIDTH: Rems = Rems(5.75);
 pub const FACT_MIN_WIDTH: Rems = Rems(11.25);

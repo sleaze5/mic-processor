@@ -1,31 +1,31 @@
-//! The profile strip of the chain: the selection of the profile, and the forms that
-//! create, duplicate, rename, copy, and delete profiles.
+//! The profile strip of the chain: the selection of the profile, its actions, and
+//! the forms of the actions that need a name or a confirmation.
 
 use gpui::{AnyElement, Context, Div, Entity, Subscription, Window, div, prelude::*};
-use mic_processor::profiles::ProfileError;
+use mic_processor::profiles::is_default;
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, button, chain_stage, icon, muted_text, select,
+	Panel, SelectOption, SelectSetup, button, chain_stage, disabled_button, icon,
+	muted_text, select,
 };
 use super::text_field::{TextField, TextFieldEvent};
+use crate::app::RouteController;
+
 use super::{MainWindow, SelectId, icons, theme};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// An action that the user completes in a form.
+#[derive(Clone, Copy)]
 enum ProfileAction {
-	Create,
-	Duplicate,
 	Rename,
-	CopyTo,
+	Reset,
 	Delete,
 }
 
-/// What the user still fills in before a profile changes.
+/// What the user still fills in or confirms before a profile changes.
 pub(super) struct ProfileForm {
 	action: ProfileAction,
 	/// The name, for an action that needs one.
 	name: Option<(Entity<TextField>, Subscription)>,
-	/// The profile whose sound a copy replaces.
-	target: Option<String>,
 	error: Option<String>,
 }
 
@@ -35,7 +35,7 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Panel {
-		let action_button =
+		let form_button =
 			|id: &'static str, label: &'static str, action: ProfileAction| {
 				button(id, label).on_click(cx.listener(
 					move |main_window, _, window, cx| {
@@ -43,30 +43,44 @@ impl MainWindow {
 					},
 				))
 			};
-		let has_others = self.controller.profile_names().len() > 1;
+		let is_default = is_default(self.controller.profile_name());
 		let actions = div()
 			.flex()
 			.flex_wrap()
 			.items_center()
 			.gap_2()
-			.child(action_button("profile-create", "Create", ProfileAction::Create))
-			.child(action_button(
-				"profile-duplicate",
-				"Duplicate",
-				ProfileAction::Duplicate,
-			))
-			.child(action_button("profile-rename", "Rename", ProfileAction::Rename))
-			.when(has_others, |row| {
-				row.child(action_button(
-					"profile-copy",
-					"Copy to",
-					ProfileAction::CopyTo,
-				))
-				.child(action_button(
-					"profile-delete",
+			.child(button("profile-create", "Create").on_click(cx.listener(
+				|main_window, _, _, cx| {
+					main_window.add_profile(RouteController::create_profile, cx);
+				},
+			)))
+			.child(button("profile-duplicate", "Duplicate").on_click(cx.listener(
+				|main_window, _, _, cx| {
+					main_window.add_profile(RouteController::duplicate_profile, cx);
+				},
+			)))
+			.child(if is_default {
+				disabled_button(
+					"profile-rename-disabled",
+					"Rename",
+					"The default profile keeps its name",
+				)
+				.into_any_element()
+			} else {
+				form_button("profile-rename", "Rename", ProfileAction::Rename)
+					.into_any_element()
+			})
+			.child(form_button("profile-reset", "Reset", ProfileAction::Reset))
+			.child(if is_default {
+				disabled_button(
+					"profile-delete-disabled",
 					"Delete",
-					ProfileAction::Delete,
-				))
+					"The default profile cannot be deleted",
+				)
+				.into_any_element()
+			} else {
+				form_button("profile-delete", "Delete", ProfileAction::Delete)
+					.into_any_element()
 			});
 		let header = div()
 			.flex()
@@ -99,7 +113,7 @@ impl MainWindow {
 			.child(actions);
 		let panel = chain_stage(header);
 		match &self.profile_form {
-			Some(form) => panel.child(self.render_profile_form(form, window, cx)),
+			Some(form) => panel.child(self.render_profile_form(form, cx)),
 			None => panel,
 		}
 	}
@@ -155,20 +169,27 @@ impl MainWindow {
 		self.equalizer_bounds.clear();
 	}
 
+	/// Adds a profile at once.
+	fn add_profile(
+		&mut self,
+		add: impl FnOnce(&mut RouteController),
+		cx: &mut Context<Self>,
+	) {
+		self.value_edit = None;
+		self.profile_form = None;
+		add(&mut self.controller);
+		self.forget_effects();
+		cx.notify();
+	}
+
 	fn open_profile_form(
 		&mut self,
 		action: ProfileAction,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
-		let current = self.controller.profile_name().to_owned();
-		let name = match action {
-			ProfileAction::Create => Some(String::new()),
-			ProfileAction::Duplicate => Some(format!("{current} copy")),
-			ProfileAction::Rename => Some(current.clone()),
-			ProfileAction::CopyTo | ProfileAction::Delete => None,
-		};
-		let name = name.map(|name| {
+		let name = matches!(action, ProfileAction::Rename).then(|| {
+			let name = self.controller.profile_name().to_owned();
 			let field = cx.new(|cx| TextField::new(name, window, cx));
 			let subscription =
 				cx.subscribe(&field, |main_window, _, event: &TextFieldEvent, cx| {
@@ -180,13 +201,7 @@ impl MainWindow {
 				});
 			(field, subscription)
 		});
-		let target = self
-			.controller
-			.profile_names()
-			.iter()
-			.find(|name| **name != current)
-			.cloned();
-		self.profile_form = Some(ProfileForm { action, name, target, error: None });
+		self.profile_form = Some(ProfileForm { action, name, error: None });
 		cx.notify();
 	}
 
@@ -200,21 +215,16 @@ impl MainWindow {
 			.as_ref()
 			.map(|(field, _)| field.read(cx).text().to_owned())
 			.unwrap_or_default();
-		let (action, target) = (form.action, form.target.clone());
-		let outcome: Result<(), ProfileError> = match action {
-			ProfileAction::Create => self.controller.create_profile(&name),
-			ProfileAction::Duplicate => self.controller.duplicate_profile(&name),
+		let action = form.action;
+		let outcome = match action {
 			ProfileAction::Rename => self.controller.rename_profile(&name),
+			ProfileAction::Reset => self.controller.reset_profile(),
 			ProfileAction::Delete => self.controller.delete_profile(),
-			ProfileAction::CopyTo => match target {
-				Some(target) => self.controller.copy_profile_to(&target),
-				None => Ok(()),
-			},
 		};
 		match outcome {
 			Ok(()) => {
 				self.profile_form = None;
-				if !matches!(action, ProfileAction::Rename | ProfileAction::CopyTo) {
+				if !matches!(action, ProfileAction::Rename) {
 					self.forget_effects();
 				}
 			},
@@ -227,38 +237,21 @@ impl MainWindow {
 		cx.notify();
 	}
 
-	fn render_profile_form(
-		&self,
-		form: &ProfileForm,
-		window: &Window,
-		cx: &mut Context<Self>,
-	) -> Div {
+	fn render_profile_form(&self, form: &ProfileForm, cx: &mut Context<Self>) -> Div {
 		let current = self.controller.profile_name();
 		let (explanation, submit_label) = match form.action {
-			ProfileAction::Create => {
-				("The new profile starts without effects.".to_owned(), "Create profile")
-			},
-			ProfileAction::Duplicate => {
-				(format!("Copies the sound of {current}."), "Duplicate profile")
-			},
 			ProfileAction::Rename => (String::new(), "Rename profile"),
-			ProfileAction::CopyTo => (
+			ProfileAction::Reset => (
 				format!(
-					"Replaces the sound of this profile with that of {current}. You cannot undo it."
+					"Removes every effect and the channel mix of {current}. You cannot undo it."
 				),
-				"Copy to profile",
+				"Reset profile",
 			),
 			ProfileAction::Delete => {
 				(format!("Deletes {current}. You cannot undo it."), "Delete profile")
 			},
 		};
-		let input = match (form.action, &form.name) {
-			(ProfileAction::CopyTo, _) => {
-				Some(self.render_copy_target(form.target.as_deref(), window, cx))
-			},
-			(_, Some((field, _))) => Some(field.clone().into_any_element()),
-			(_, None) => None,
-		};
+		let input = form.name.as_ref().map(|(field, _)| field.clone());
 		div()
 			.flex()
 			.flex_col()
@@ -292,49 +285,6 @@ impl MainWindow {
 					.clone()
 					.map(|error| muted_text(error).text_color(theme::warning())),
 			)
-	}
-
-	fn render_copy_target(
-		&self,
-		target: Option<&str>,
-		window: &Window,
-		cx: &mut Context<Self>,
-	) -> AnyElement {
-		let current = self.controller.profile_name();
-		let names: Vec<String> = self
-			.controller
-			.profile_names()
-			.iter()
-			.filter(|name| *name != current)
-			.cloned()
-			.collect();
-		let setup = SelectSetup {
-			id: "copy-target".into(),
-			selected_label: target.unwrap_or_default().to_owned().into(),
-			selected_detail: None,
-			selected_index: names.iter().position(|name| Some(name.as_str()) == target),
-			options: names.iter().map(|name| name_option(name)).collect(),
-			empty_text: "No other profiles.",
-			open_menu: self.open_menu_of(SelectId::CopyTarget),
-			opens_upward: false,
-			icon_font: self.icon_font.clone(),
-		};
-		select(
-			setup,
-			move |main_window: &mut Self, event, window, cx| {
-				if let Some(index) = main_window.follow_select_event(
-					SelectId::CopyTarget,
-					event,
-					window,
-					cx,
-				) && let Some(form) = &mut main_window.profile_form
-				{
-					form.target = Some(names[index].clone());
-				}
-			},
-			window,
-			cx,
-		)
 	}
 }
 

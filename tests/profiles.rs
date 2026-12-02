@@ -115,16 +115,41 @@ fn profiles_are_created_renamed_and_deleted_by_name() {
 
 	library.create("  Voice chat ", &profile_with(EffectKind::Preamp)).unwrap();
 	library.create("Stream", &profile_with(EffectKind::Compressor)).unwrap();
-	assert_eq!(library.names(), ["Stream", "Voice chat"]);
+	assert_eq!(library.names(), ["Default", "Stream", "Voice chat"]);
 
 	library.rename("Voice chat", "Discord").unwrap();
-	assert_eq!(library.names(), ["Discord", "Stream"]);
+	assert_eq!(library.names(), ["Default", "Discord", "Stream"]);
 	assert_eq!(library.load("Discord"), profile_with(EffectKind::Preamp));
 
 	library.delete("Discord").unwrap();
-	assert_eq!(library.names(), ["Stream"]);
-	assert!(matches!(library.delete("Stream"), Err(ProfileError::LastProfile)));
+	assert_eq!(library.names(), ["Default", "Stream"]);
 	assert_eq!(library.load("Stream"), profile_with(EffectKind::Compressor));
+}
+
+#[test]
+fn default_profile_stays() {
+	let directory = TestDirectory::new("default");
+	let library = ProfileLibrary::in_directory(&directory.0);
+	library.save("Default", &profile_with(EffectKind::Preamp)).unwrap();
+
+	assert!(matches!(library.delete("Default"), Err(ProfileError::DefaultProfile)));
+	let renamed = library.rename("Default", "Stream");
+	assert!(matches!(renamed, Err(ProfileError::DefaultProfile)));
+
+	assert_eq!(library.load("Default"), profile_with(EffectKind::Preamp));
+}
+
+#[test]
+fn unused_names_are_valid_and_free() {
+	let directory = TestDirectory::new("unused");
+	let library = ProfileLibrary::in_directory(&directory.0);
+	for base in ["Profile", &"x".repeat(45)] {
+		for _ in 0..12 {
+			let name = library.unused_name(base);
+			library.create(&name, &Profile::default()).unwrap();
+		}
+	}
+	assert_eq!(library.names().len(), 25);
 }
 
 #[test]
@@ -151,7 +176,7 @@ fn names_never_overwrite_a_profile_or_leave_the_directory() {
 	// A change of the case alone is no other profile.
 	library.rename("Stream", "STREAM").unwrap();
 
-	assert_eq!(library.names(), ["STREAM", "Voice"]);
+	assert_eq!(library.names(), ["Default", "STREAM", "Voice"]);
 	assert_eq!(library.load("STREAM"), profile_with(EffectKind::Preamp));
 	assert_eq!(library.load("Voice"), profile_with(EffectKind::Compressor));
 }

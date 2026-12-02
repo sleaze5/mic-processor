@@ -105,7 +105,7 @@ Each effect gets measurement tests with independent expected values. The control
 ## 7. Profiles
 
 - [x] Move the channel mix from the settings to the profiles
-- [x] Create, duplicate, rename, copy, delete, and switch profiles. Every change saves at once.
+- [x] Create, duplicate, rename, reset, delete, and switch profiles. Every change saves at once.
 - [ ] Save the EQ bandwidth units
 - [x] Switch profiles without a restart of the route
 

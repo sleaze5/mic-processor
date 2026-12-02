@@ -134,7 +134,6 @@ enum SelectId {
 	AddEffect,
 	ChannelMix,
 	Profile,
-	CopyTarget,
 	Parameter(ParameterId),
 }
 

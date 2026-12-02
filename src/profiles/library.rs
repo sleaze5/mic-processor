@@ -29,8 +29,8 @@ impl ProfileLibrary {
 		Some(Self::in_directory(data_directory()?.join(DIRECTORY_NAME)))
 	}
 
-	/// The names in alphabetical order. Without a file, the default profile is the
-	/// only one.
+	/// The names in alphabetical order. The default profile always exists, also
+	/// without a file.
 	pub fn names(&self) -> Vec<String> {
 		let mut names: Vec<String> = fs::read_dir(&self.directory)
 			.into_iter()
@@ -43,7 +43,7 @@ impl ProfileLibrary {
 				(is_profile && validate_name(&name).is_ok()).then_some(name)
 			})
 			.collect();
-		if names.is_empty() {
+		if !names.iter().any(|name| is_default(name)) {
 			names.push(DEFAULT_PROFILE_NAME.to_owned());
 		}
 		names.sort_by_key(|name| name.to_lowercase());
@@ -59,6 +59,17 @@ impl ProfileLibrary {
 	/// Writes a profile, in place of the one with this name.
 	pub fn save(&self, name: &str, profile: &Profile) -> io::Result<()> {
 		self.file(name).save(profile)
+	}
+
+	/// The base, or the base with the first number that makes the name unused.
+	pub fn unused_name(&self, base: &str) -> String {
+		let mut name = shorten(base, "");
+		let mut number = 2;
+		while self.contains(&name) {
+			name = shorten(base, &format!(" {number}"));
+			number += 1;
+		}
+		name
 	}
 
 	/// Creates a profile and returns its name without outer spaces.
@@ -77,6 +88,9 @@ impl ProfileLibrary {
 
 	/// Renames a profile and returns its new name without outer spaces.
 	pub fn rename(&self, from: &str, to: &str) -> Result<String, ProfileError> {
+		if is_default(from) {
+			return Err(ProfileError::DefaultProfile);
+		}
 		let to = validate_name(to)?;
 		let is_other_case = from.to_lowercase() == to.to_lowercase();
 		if self.contains(to) && !is_other_case {
@@ -86,10 +100,10 @@ impl ProfileLibrary {
 		Ok(to.to_owned())
 	}
 
-	/// Deletes a profile. The last one stays.
+	/// Deletes a profile other than the default profile.
 	pub fn delete(&self, name: &str) -> Result<(), ProfileError> {
-		if self.names().len() <= 1 {
-			return Err(ProfileError::LastProfile);
+		if is_default(name) {
+			return Err(ProfileError::DefaultProfile);
 		}
 		fs::remove_file(self.path(name))?;
 		Ok(())
@@ -115,6 +129,17 @@ impl ProfileLibrary {
 	}
 }
 
+pub fn is_default(name: &str) -> bool {
+	name.eq_ignore_ascii_case(DEFAULT_PROFILE_NAME)
+}
+
+/// The text with the suffix, and only as much of the text as a name can hold.
+fn shorten(text: &str, suffix: &str) -> String {
+	let length = MAX_NAME_LENGTH - suffix.chars().count();
+	let start: String = text.chars().take(length).collect();
+	format!("{}{suffix}", start.trim_end())
+}
+
 /// The name without outer spaces, if Windows accepts it as a file name.
 fn validate_name(name: &str) -> Result<&str, ProfileError> {
 	let name = name.trim();
@@ -136,7 +161,7 @@ fn validate_name(name: &str) -> Result<&str, ProfileError> {
 pub enum ProfileError {
 	InvalidName,
 	NameTaken,
-	LastProfile,
+	DefaultProfile,
 	File(io::Error),
 }
 
@@ -156,9 +181,8 @@ impl fmt::Display for ProfileError {
 			Self::NameTaken => {
 				formatter.write_str("Another profile has this name. Use another name.")
 			},
-			Self::LastProfile => formatter.write_str(
-				"The last profile cannot be deleted. Create another one first.",
-			),
+			Self::DefaultProfile => formatter
+				.write_str("The default profile keeps its name and cannot be deleted."),
 			Self::File(error) => {
 				write!(formatter, "Could not change the profile file: {error}")
 			},

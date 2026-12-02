@@ -253,19 +253,28 @@ impl RouteController {
 	}
 
 	/// Creates an empty profile and selects it.
-	pub fn create_profile(&mut self, name: &str) -> Result<(), ProfileError> {
-		self.add_profile(name, &Profile::default())
+	pub fn create_profile(&mut self) {
+		let outcome = self.add_profile("Profile", &Profile::default());
+		self.show_profile_error(outcome);
 	}
 
 	/// Creates a copy of the current profile and selects it.
-	pub fn duplicate_profile(&mut self, name: &str) -> Result<(), ProfileError> {
+	pub fn duplicate_profile(&mut self) {
+		let base = format!("{} copy", self.chain_editor.profile_name());
 		let profile = self.chain_editor.profile();
-		self.add_profile(name, &profile)
+		let outcome = self.add_profile(&base, &profile);
+		self.show_profile_error(outcome);
+	}
+
+	fn show_profile_error(&mut self, outcome: Result<(), ProfileError>) {
+		if let Err(error) = outcome {
+			self.notice = Some(error.to_string());
+		}
 	}
 
 	fn add_profile(
 		&mut self,
-		name: &str,
+		base_name: &str,
 		profile: &Profile,
 	) -> Result<(), ProfileError> {
 		let Some(library) = self.chain_editor.library() else {
@@ -273,7 +282,7 @@ impl RouteController {
 		};
 		// The first profile has a file only after its first change.
 		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
-		let name = library.create(name, profile)?;
+		let name = library.create(&library.unused_name(base_name), profile)?;
 		self.select_profile(&name);
 		Ok(())
 	}
@@ -289,23 +298,21 @@ impl RouteController {
 		Ok(())
 	}
 
-	/// Deletes the current profile and selects the first other one.
-	pub fn delete_profile(&mut self) -> Result<(), ProfileError> {
-		let Some(library) = self.chain_editor.library() else {
-			return Ok(());
-		};
-		let deleted = self.chain_editor.profile_name().to_owned();
-		library.delete(&deleted)?;
-		if let Some(next) = library.names().into_iter().next() {
-			self.select_profile(&next);
+	/// Removes the sound of the current profile.
+	pub fn reset_profile(&mut self) -> Result<(), ProfileError> {
+		let name = self.chain_editor.profile_name().to_owned();
+		if let Some(library) = self.chain_editor.library() {
+			library.save(&name, &Profile::default())?;
 		}
+		self.select_profile(&name);
 		Ok(())
 	}
 
-	/// Replaces the sound of another profile with that of the current one.
-	pub fn copy_profile_to(&mut self, target: &str) -> Result<(), ProfileError> {
+	/// Deletes the current profile and selects the default profile.
+	pub fn delete_profile(&mut self) -> Result<(), ProfileError> {
 		if let Some(library) = self.chain_editor.library() {
-			library.save(target, &self.chain_editor.profile())?;
+			library.delete(self.chain_editor.profile_name())?;
+			self.select_profile(DEFAULT_PROFILE_NAME);
 		}
 		Ok(())
 	}

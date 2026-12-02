@@ -247,6 +247,31 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Contr
 	})
 }
 
+/// A button whose action is not available. The tooltip says why.
+pub fn disabled_button(
+	id: impl Into<ElementId>,
+	label: &'static str,
+	reason: &'static str,
+) -> Stateful<Div> {
+	div()
+		.id(id)
+		.flex()
+		.flex_none()
+		.items_center()
+		.justify_center()
+		.h(theme::CONTROL_HEIGHT)
+		.px_3()
+		.rounded(theme::RADIUS)
+		.border_1()
+		.text_xs()
+		.font_weight(gpui::FontWeight::MEDIUM)
+		.border_color(theme::control_border())
+		.text_color(theme::text())
+		.opacity(theme::INACTIVE_OPACITY)
+		.tooltip(text_tooltip(reason))
+		.child(label)
+}
+
 pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Control {
 	Control::new(id, |switch| {
 		switch
