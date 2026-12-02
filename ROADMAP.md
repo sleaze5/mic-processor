@@ -77,9 +77,9 @@ Each effect gets measurement tests with independent expected values. The control
 - [x] Preamp: gain in dB from a slider or a typed value, smoothing, reset to 0 dB, and polarity inversion
 - [x] Compressor: threshold, ratio, knee, attack, release, automatic release, lookahead, peak detection or RMS detection with an RMS window in ms, makeup gain, automatic makeup gain, dry and wet levels, and gain reduction. It has no output limit, because the chain keeps its headroom until the limiter.
 - [x] Noise gate and downward expander: gate or expander mode, threshold, hysteresis, ratio for the expander, range, attack, hold, release, lookahead, peak detection or RMS detection with an RMS window in ms, dry and wet levels, and gain reduction
-- [ ] True Peak Limiter: port `../true-peak-limiter`: lookahead, release, input gain, ceiling in dBTP, gain reduction, and reported latency
-- [ ] True Peak Limiter: replace its detection of 16x with 48 taps per phase, about 768 multiply-adds per sample and the same again for the output meter, with a 4x polyphase detector of 12 taps per phase, as BS.1770 describes. Measure the worst under-read of 4x, and cover it with a margin or 8x.
-- [ ] True Peak Limiter: verify the ceiling against ITU-R BS.1770 with an independent true peak meter, and record the tolerance
+- [x] True Peak Limiter: port `../true-peak-limiter`: lookahead, release, input gain, ceiling in dBTP, gain reduction, and reported latency
+- [x] True Peak Limiter: replace its detection of 16x with 48 taps per phase by 8x with 24 taps per phase, a quarter of the work, and skip it while no peak can reach the ceiling
+- [x] True Peak Limiter: verify the ceiling with an independent true peak meter of 32 points and 256 taps. The tolerance is 0.02 dB.
 - [ ] RNNoise: evaluate `nnnoiseless` and its model license, adapt its 480-sample frames to every block size, and scale the samples to the 16-bit range that the model expects
 - [ ] RNNoise: expose every control: the voice activity threshold, the grace period after voice ends, the retroactive grace period with its added latency, the maximum attenuation, the dry and wet mix with aligned latency, and the voice activity indicator
 - [ ] Add the license notices of the RNNoise model and code

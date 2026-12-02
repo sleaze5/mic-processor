@@ -44,7 +44,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			.described(
 				"Releases slower after long loud passages than after short peaks.",
 			),
-		lookahead_parameter(),
+		lookahead_parameter(0.0, 0.0),
 	];
 	parameters.extend(detector_parameters());
 	parameters.extend([

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, compressor, noise_gate, preamp,
+	true_peak_limiter,
 };
 
 /// The built-in effects, in the order of the Add effect menu.
@@ -14,16 +15,19 @@ pub enum EffectKind {
 	Preamp,
 	Compressor,
 	NoiseGate,
+	TruePeakLimiter,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 3] = [Self::Preamp, Self::Compressor, Self::NoiseGate];
+	pub const ALL: [Self; 4] =
+		[Self::Preamp, Self::Compressor, Self::NoiseGate, Self::TruePeakLimiter];
 
 	pub fn name(self) -> &'static str {
 		match self {
 			Self::Preamp => "Preamp",
 			Self::Compressor => "Compressor",
 			Self::NoiseGate => "Noise Gate / Expander",
+			Self::TruePeakLimiter => "True Peak Limiter",
 		}
 	}
 
@@ -32,6 +36,7 @@ impl EffectKind {
 			Self::Preamp => &preamp::PARAMETERS,
 			Self::Compressor => &compressor::PARAMETERS,
 			Self::NoiseGate => &noise_gate::PARAMETERS,
+			Self::TruePeakLimiter => &true_peak_limiter::PARAMETERS,
 		}
 	}
 }
@@ -78,6 +83,9 @@ impl EffectState {
 			},
 			EffectKind::NoiseGate => {
 				Box::new(noise_gate::NoiseGate::new(values, meters))
+			},
+			EffectKind::TruePeakLimiter => {
+				Box::new(true_peak_limiter::TruePeakLimiter::new(values, meters))
 			},
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })

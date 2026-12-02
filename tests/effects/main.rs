@@ -4,3 +4,4 @@ mod compressor;
 mod measurement;
 mod noise_gate;
 mod preamp;
+mod true_peak_limiter;

@@ -257,7 +257,10 @@ fn has_meters(kind: EffectKind) -> bool {
 }
 
 fn has_gain_reduction(kind: EffectKind) -> bool {
-	matches!(kind, EffectKind::Compressor | EffectKind::NoiseGate)
+	matches!(
+		kind,
+		EffectKind::Compressor | EffectKind::NoiseGate | EffectKind::TruePeakLimiter
+	)
 }
 
 /// The first values of an effect, such as "Gain 6.0 dB".

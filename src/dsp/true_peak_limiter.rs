@@ -1,0 +1,254 @@
+use std::collections::VecDeque;
+use std::f64::consts::PI;
+use std::sync::{Arc, LazyLock};
+
+use super::dynamics::{LookaheadDelay, decay, lookahead_parameter, to_samples};
+use super::smoothing::SmoothedValue;
+use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
+
+pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
+	vec![
+		Parameter::number(
+			"input_gain",
+			"Input gain",
+			Unit::Decibels,
+			(-24.0, 36.0),
+			0.0,
+		)
+		.in_group("Level")
+		.described("Raises the signal into the ceiling."),
+		Parameter::number(
+			"ceiling",
+			"Ceiling",
+			Unit::DecibelsTruePeak,
+			(-30.0, 0.0),
+			-1.0,
+		)
+		.in_group("Level")
+		.described("No true peak leaves the limiter above this level."),
+		Parameter::number(
+			"release",
+			"Release",
+			Unit::Milliseconds,
+			(1.0, 5000.0),
+			100.0,
+		)
+		.logarithmic()
+		.in_group("Timing")
+		.described("How fast the gain returns after a peak."),
+		lookahead_parameter(1.0, DEFAULT_LOOKAHEAD_MILLISECONDS),
+	]
+});
+const INPUT_GAIN: usize = 0;
+const CEILING: usize = 1;
+const RELEASE: usize = 2;
+const LOOKAHEAD: usize = 3;
+const DEFAULT_LOOKAHEAD_MILLISECONDS: f32 = 5.0;
+
+const OVERSAMPLING: usize = 8;
+const TAPS: usize = 24;
+/// The newest interval that the detector measures ends this many samples late.
+const DETECTOR_DELAY: usize = TAPS / 2 - 1;
+/// Covers what the detector can miss between its 8 points per sample.
+const DETECTOR_MARGIN: f32 = 1.02;
+
+type DetectorTaps = [[f32; TAPS]; OVERSAMPLING];
+
+pub(super) struct TruePeakLimiter {
+	values: Arc<ParameterValues>,
+	meters: Arc<EffectMeters>,
+	lookahead_samples: usize,
+	detector: TruePeakDetector,
+	delay: LookaheadDelay,
+	/// The candidates for the lowest required gain in the lookahead window: the
+	/// position and the gain, in increasing order of both.
+	held_gains: VecDeque<(usize, f32)>,
+	released_gain: f32,
+	/// The released gains in the lookahead window, for their average.
+	window: Vec<f32>,
+	window_sum: f64,
+	position: usize,
+	input_gain: SmoothedValue,
+	ceiling: SmoothedValue,
+}
+
+impl TruePeakLimiter {
+	pub fn new(values: Arc<ParameterValues>, meters: Arc<EffectMeters>) -> Self {
+		Self {
+			lookahead_samples: to_samples(values.get(LOOKAHEAD)).max(1),
+			detector: TruePeakDetector::new(),
+			delay: LookaheadDelay::default(),
+			held_gains: VecDeque::new(),
+			released_gain: 1.0,
+			window: Vec::new(),
+			window_sum: 0.0,
+			position: 0,
+			input_gain: SmoothedValue::new(decibels_to_gain(values.get(INPUT_GAIN))),
+			ceiling: SmoothedValue::new(decibels_to_gain(values.get(CEILING))),
+			values,
+			meters,
+		}
+	}
+
+	/// The lowest required gain in the window that ends at this sample.
+	fn hold(&mut self, required_gain: f32) -> f32 {
+		while self.held_gains.back().is_some_and(|(_, gain)| *gain >= required_gain) {
+			self.held_gains.pop_back();
+		}
+		self.held_gains.push_back((self.position, required_gain));
+		while self.held_gains.front().is_some_and(|(position, _)| {
+			position + self.lookahead_samples <= self.position
+		}) {
+			self.held_gains.pop_front();
+		}
+		self.held_gains.front().map_or(1.0, |(_, gain)| *gain)
+	}
+
+	/// The average over the window reaches a held gain exactly when its peak leaves
+	/// the delay.
+	fn average(&mut self, gain: f32) -> f32 {
+		let slot = self.position % self.lookahead_samples;
+		self.window_sum += f64::from(gain) - f64::from(self.window[slot]);
+		self.window[slot] = gain;
+		#[expect(clippy::cast_possible_truncation, reason = "A gain fits in f32.")]
+		let average = (self.window_sum / self.lookahead_samples as f64) as f32;
+		average
+	}
+}
+
+impl Effect for TruePeakLimiter {
+	fn prepare(&mut self, _: usize) {
+		self.delay.prepare(self.latency_samples());
+		self.held_gains = VecDeque::with_capacity(self.lookahead_samples + 1);
+		self.window = vec![1.0; self.lookahead_samples];
+		self.reset();
+	}
+
+	fn process(&mut self, block: &mut [f32]) {
+		self.input_gain.set_target(decibels_to_gain(self.values.get(INPUT_GAIN)));
+		self.ceiling.set_target(decibels_to_gain(self.values.get(CEILING)));
+		let release = decay(self.values.get(RELEASE));
+		let mut lowest_gain = 1.0_f32;
+		for sample in block {
+			let input = *sample * self.input_gain.next();
+			let ceiling = self.ceiling.next();
+			let peak = self.detector.next_peak(input, ceiling) * DETECTOR_MARGIN;
+			let required_gain = if peak > ceiling { ceiling / peak } else { 1.0 };
+			let held_gain = self.hold(required_gain);
+			self.released_gain = if held_gain < self.released_gain {
+				held_gain
+			} else {
+				held_gain + (self.released_gain - held_gain) * release
+			};
+			let gain = self.average(self.released_gain);
+			lowest_gain = lowest_gain.min(gain);
+			*sample = self.delay.next(input) * gain;
+			self.position += 1;
+		}
+		self.meters.record_gain_reduction(-20.0 * lowest_gain.max(1e-6).log10());
+	}
+
+	fn reset(&mut self) {
+		self.detector.reset();
+		self.delay.reset();
+		self.held_gains.clear();
+		self.released_gain = 1.0;
+		self.window.fill(1.0);
+		self.window_sum = self.lookahead_samples as f64;
+		self.position = 0;
+		self.input_gain.finish();
+		self.ceiling.finish();
+	}
+
+	fn latency_samples(&self) -> usize {
+		self.lookahead_samples - 1 + DETECTOR_DELAY
+	}
+}
+
+/// Finds the peaks between the samples, with the interpolation that ITU-R
+/// BS.1770 describes, at 8 points per sample.
+struct TruePeakDetector {
+	taps: Box<DetectorTaps>,
+	/// Every sample is written twice, so that the last ones are contiguous.
+	history: [f32; 2 * TAPS],
+	position: usize,
+	previous_peak: f32,
+	/// The largest factor by which a point can exceed the largest sample.
+	largest_overshoot: f32,
+}
+
+impl TruePeakDetector {
+	fn new() -> Self {
+		let taps = Box::new(interpolation_taps());
+		let largest_overshoot = taps
+			.iter()
+			.map(|phase| phase.iter().map(|tap| tap.abs()).sum::<f32>())
+			.fold(1.0, f32::max);
+		Self {
+			taps,
+			history: [0.0; 2 * TAPS],
+			position: 0,
+			previous_peak: 0.0,
+			largest_overshoot,
+		}
+	}
+
+	fn reset(&mut self) {
+		self.history.fill(0.0);
+		self.previous_peak = 0.0;
+	}
+
+	/// The true peak around one delayed sample, or a smaller value when no point
+	/// can reach the ceiling. The second case skips the interpolation.
+	fn next_peak(&mut self, sample: f32, ceiling: f32) -> f32 {
+		self.history[self.position] = sample;
+		self.history[self.position + TAPS] = sample;
+		self.position = (self.position + 1) % TAPS;
+		let history = &self.history[self.position..self.position + TAPS];
+		let sample_peak =
+			history.iter().fold(0.0_f32, |peak, past| peak.max(past.abs()));
+		let peak = if sample_peak * self.largest_overshoot * DETECTOR_MARGIN <= ceiling
+		{
+			0.0
+		} else {
+			self.taps
+				.iter()
+				.map(|phase| {
+					phase
+						.iter()
+						.zip(history)
+						.map(|(tap, past)| tap * past)
+						.sum::<f32>()
+						.abs()
+				})
+				.fold(0.0, f32::max)
+		};
+		// A sample takes part in the intervals on both of its sides.
+		let surrounding_peak = peak.max(self.previous_peak);
+		self.previous_peak = peak;
+		surrounding_peak
+	}
+}
+
+/// Hann-windowed sinc taps for each point between two samples.
+fn interpolation_taps() -> DetectorTaps {
+	let half_width = (TAPS / 2 + 1) as f64;
+	let mut taps = [[0.0; TAPS]; OVERSAMPLING];
+	for (phase, phase_taps) in taps.iter_mut().enumerate() {
+		let mut exact = [0.0_f64; TAPS];
+		for (index, tap) in exact.iter_mut().enumerate() {
+			let distance = (TAPS - 1 - DETECTOR_DELAY) as f64 - index as f64
+				+ phase as f64 / OVERSAMPLING as f64;
+			let angle = PI * distance;
+			let sinc = if distance == 0.0 { 1.0 } else { angle.sin() / angle };
+			*tap = sinc * 0.5 * (1.0 + (angle / half_width).cos());
+		}
+		let sum: f64 = exact.iter().sum();
+		for (tap, exact_tap) in phase_taps.iter_mut().zip(exact) {
+			#[expect(clippy::cast_possible_truncation, reason = "A tap fits in f32.")]
+			let rounded = (exact_tap / sum) as f32;
+			*tap = rounded;
+		}
+	}
+	taps
+}

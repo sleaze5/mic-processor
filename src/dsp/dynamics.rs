@@ -7,6 +7,7 @@ use super::{Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_gain};
 /// The peak detector falls to 37% in 10 ms, so that it does not follow the zero
 /// crossings of a voice.
 const PEAK_FALL_MILLISECONDS: f32 = 10.0;
+const MAX_LOOKAHEAD_MILLISECONDS: f32 = 20.0;
 /// A dry or wet level at its minimum is silent.
 const SILENT_DECIBELS: f32 = -60.0;
 /// The level of silence, so that its logarithm stays finite.
@@ -32,8 +33,9 @@ pub(super) fn detector_parameters() -> [Parameter; 2] {
 	]
 }
 
-pub(super) fn lookahead_parameter() -> Parameter {
-	Parameter::number("lookahead", "Lookahead", Unit::Milliseconds, (0.0, 20.0), 0.0)
+pub(super) fn lookahead_parameter(minimum: f32, default: f32) -> Parameter {
+	let range = (minimum, MAX_LOOKAHEAD_MILLISECONDS);
+	Parameter::number("lookahead", "Lookahead", Unit::Milliseconds, range, default)
 		.in_group("Timing")
 		.described("Reacts this long before the sound. It adds the same latency.")
 		.changing_latency()

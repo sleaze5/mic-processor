@@ -9,6 +9,7 @@ mod noise_gate;
 mod parameter;
 mod preamp;
 mod smoothing;
+mod true_peak_limiter;
 
 pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};

@@ -51,7 +51,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.logarithmic()
 		.in_group("Timing")
 		.described("How fast the gate closes."),
-		lookahead_parameter(),
+		lookahead_parameter(0.0, 0.0),
 	];
 	parameters.extend(detector_parameters());
 	parameters.extend(level_parameters());
