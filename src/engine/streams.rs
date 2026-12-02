@@ -29,6 +29,7 @@ use super::{
 };
 use super::PROCESSING_SAMPLE_RATE;
 use super::route::RESAMPLER_DELAY_FRAMES;
+use crate::dsp::warm_up_audio_thread;
 use crate::endpoints::EndpointId;
 
 /// A stream thread wakes at least this often to see a stop request, because a
@@ -346,6 +347,7 @@ fn run_capture_thread(
 	if opened.send(Ok(stream.describe())).is_err() {
 		return;
 	}
+	warm_up_audio_thread();
 	let Ok(processor) = processor.recv() else {
 		return;
 	};

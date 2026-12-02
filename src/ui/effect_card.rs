@@ -9,7 +9,7 @@ use super::controls::{
 	switch,
 };
 use super::keyboard::Control;
-use super::meter::{level_bar, level_scale, reduction_bar};
+use super::meter::{level_bar, level_scale, reduction_bar, voice_bar};
 use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
@@ -19,12 +19,16 @@ const SUMMARY_VALUE_COUNT: usize = 3;
 /// A displayed gain reduction falls by 30 dB per second.
 const REDUCTION_FALL_PER_REFRESH: f32 = 1.0;
 
+/// A displayed voice probability falls from 1 to 0 in 0.5 seconds.
+const VOICE_FALL_PER_REFRESH: f32 = 0.067;
+
 /// The levels that the meters of one effect show.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DisplayedEffect {
 	pub input: DisplayedLevel,
 	pub output: DisplayedLevel,
 	pub gain_reduction_decibels: f32,
+	pub voice_probability: f32,
 }
 
 impl DisplayedEffect {
@@ -36,6 +40,9 @@ impl DisplayedEffect {
 			gain_reduction_decibels: measured
 				.gain_reduction_decibels
 				.max(self.gain_reduction_decibels - REDUCTION_FALL_PER_REFRESH),
+			voice_probability: measured
+				.voice_probability
+				.max(self.voice_probability - VOICE_FALL_PER_REFRESH),
 		}
 	}
 }
@@ -195,15 +202,17 @@ impl MainWindow {
 			.child(row("Out", level_bar(levels.output)))
 			.child(row("", level_scale()))
 			.when(has_gain_reduction(kind), |meters| {
+				let text = format!("{:.1} dB", levels.gain_reduction_decibels);
 				meters.child(
-					row("GR", reduction_bar(levels.gain_reduction_decibels)).child(
-						muted_text(format!("{:.1} dB", levels.gain_reduction_decibels))
-							.font_family(theme::MONOSPACE_FONT)
-							.w(theme::REDUCTION_TEXT_WIDTH)
-							.flex_none()
-							.flex()
-							.justify_end(),
-					),
+					row("GR", reduction_bar(levels.gain_reduction_decibels))
+						.child(meter_text(text)),
+				)
+			})
+			.when(kind == EffectKind::NoiseSuppression, |meters| {
+				let text = format!("{:.0} %", levels.voice_probability * 100.0);
+				meters.child(
+					row("Voice", voice_bar(levels.voice_probability))
+						.child(meter_text(text)),
 				)
 			})
 	}
@@ -249,6 +258,15 @@ impl MainWindow {
 			cx,
 		)
 	}
+}
+
+fn meter_text(text: String) -> Div {
+	muted_text(text)
+		.font_family(theme::MONOSPACE_FONT)
+		.w(theme::METER_TEXT_WIDTH)
+		.flex_none()
+		.flex()
+		.justify_end()
 }
 
 /// A plain gain needs no meters. The dock shows its result.

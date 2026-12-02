@@ -6,6 +6,7 @@ mod dynamics;
 mod effect_meters;
 mod effect_state;
 mod noise_gate;
+mod noise_suppression;
 mod parameter;
 mod preamp;
 mod smoothing;
@@ -13,6 +14,7 @@ mod true_peak_limiter;
 
 pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};
+pub use noise_suppression::warm_up_audio_thread;
 pub use parameter::{Parameter, ParameterKind, ParameterValues, Scale, Unit};
 
 /// One effect of the chain. It processes mono blocks at 48 kHz in place.

@@ -54,6 +54,13 @@ pub fn reduction_bar(decibels: f32) -> Div {
 	)
 }
 
+/// A bar of the probability of a voice, from 0 to 1.
+pub fn voice_bar(probability: f32) -> Div {
+	div().relative().h(theme::METER_HEIGHT).bg(theme::meter_safe_dim()).child(
+		div().h_full().w(relative(probability.clamp(0.0, 1.0))).bg(theme::meter_safe()),
+	)
+}
+
 /// The decibel labels that line up with the bars above them.
 pub fn level_scale() -> Div {
 	let last = SCALE_DECIBELS.len() - 1;

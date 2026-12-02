@@ -7,6 +7,7 @@ pub struct EffectMeters {
 	input_peak: AtomicU32,
 	output_peak: AtomicU32,
 	gain_reduction_decibels: AtomicU32,
+	voice_probability: AtomicU32,
 }
 
 /// The largest values since the UI took them last. The peaks are linear, where 1
@@ -16,6 +17,7 @@ pub struct EffectLevels {
 	pub input_peak: f32,
 	pub output_peak: f32,
 	pub gain_reduction_decibels: f32,
+	pub voice_probability: f32,
 }
 
 impl EffectMeters {
@@ -26,6 +28,7 @@ impl EffectMeters {
 			input_peak: take(&self.input_peak),
 			output_peak: take(&self.output_peak),
 			gain_reduction_decibels: take(&self.gain_reduction_decibels),
+			voice_probability: take(&self.voice_probability),
 		}
 	}
 
@@ -39,6 +42,10 @@ impl EffectMeters {
 
 	pub(crate) fn record_gain_reduction(&self, decibels: f32) {
 		record(&self.gain_reduction_decibels, decibels);
+	}
+
+	pub(crate) fn record_voice_probability(&self, probability: f32) {
+		record(&self.voice_probability, probability);
 	}
 }
 

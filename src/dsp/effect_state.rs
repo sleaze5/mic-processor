@@ -3,8 +3,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::{
-	Effect, EffectMeters, Parameter, ParameterValues, compressor, noise_gate, preamp,
-	true_peak_limiter,
+	Effect, EffectMeters, Parameter, ParameterValues, compressor, noise_gate,
+	noise_suppression, preamp, true_peak_limiter,
 };
 
 /// The built-in effects, in the order of the Add effect menu.
@@ -16,11 +16,17 @@ pub enum EffectKind {
 	Compressor,
 	NoiseGate,
 	TruePeakLimiter,
+	NoiseSuppression,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 4] =
-		[Self::Preamp, Self::Compressor, Self::NoiseGate, Self::TruePeakLimiter];
+	pub const ALL: [Self; 5] = [
+		Self::Preamp,
+		Self::Compressor,
+		Self::NoiseGate,
+		Self::TruePeakLimiter,
+		Self::NoiseSuppression,
+	];
 
 	pub fn name(self) -> &'static str {
 		match self {
@@ -28,6 +34,7 @@ impl EffectKind {
 			Self::Compressor => "Compressor",
 			Self::NoiseGate => "Noise Gate / Expander",
 			Self::TruePeakLimiter => "True Peak Limiter",
+			Self::NoiseSuppression => "RNNoise Suppression",
 		}
 	}
 
@@ -37,6 +44,7 @@ impl EffectKind {
 			Self::Compressor => &compressor::PARAMETERS,
 			Self::NoiseGate => &noise_gate::PARAMETERS,
 			Self::TruePeakLimiter => &true_peak_limiter::PARAMETERS,
+			Self::NoiseSuppression => &noise_suppression::PARAMETERS,
 		}
 	}
 }
@@ -86,6 +94,9 @@ impl EffectState {
 			},
 			EffectKind::TruePeakLimiter => {
 				Box::new(true_peak_limiter::TruePeakLimiter::new(values, meters))
+			},
+			EffectKind::NoiseSuppression => {
+				Box::new(noise_suppression::NoiseSuppression::new(values, meters))
 			},
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })
