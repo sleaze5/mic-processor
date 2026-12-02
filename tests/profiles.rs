@@ -180,3 +180,17 @@ fn names_never_overwrite_a_profile_or_leave_the_directory() {
 	assert_eq!(library.load("STREAM"), profile_with(EffectKind::Preamp));
 	assert_eq!(library.load("Voice"), profile_with(EffectKind::Compressor));
 }
+
+#[test]
+fn saved_or_loaded_names_never_touch_files_outside_the_directory() {
+	let directory = TestDirectory::new("outside");
+	let library = ProfileLibrary::in_directory(directory.0.join("profiles"));
+	let settings_path = directory.0.join("settings.json");
+	fs::write(&settings_path, r#"{ "version": 3 }"#).unwrap();
+
+	let saved = library.save(r"..\settings", &profile_with(EffectKind::Preamp));
+
+	assert!(matches!(saved, Err(ProfileError::InvalidName)));
+	assert_eq!(library.load(r"..\settings"), Profile::default());
+	assert_eq!(fs::read_to_string(&settings_path).unwrap(), r#"{ "version": 3 }"#);
+}

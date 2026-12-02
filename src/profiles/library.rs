@@ -51,14 +51,20 @@ impl ProfileLibrary {
 	}
 
 	/// Reads a profile. An effect that this version does not know is left out, and a
-	/// missing profile is empty.
+	/// missing profile or an invalid name gives an empty profile.
 	pub fn load(&self, name: &str) -> Profile {
-		self.file(name).load()
+		self.file(name).map(|file| file.load()).unwrap_or_default()
 	}
 
 	/// Writes a profile, in place of the one with this name.
-	pub fn save(&self, name: &str, profile: &Profile) -> io::Result<()> {
-		self.file(name).save(profile)
+	pub fn save(&self, name: &str, profile: &Profile) -> Result<(), ProfileError> {
+		Ok(self.file(name)?.save(profile)?)
+	}
+
+	/// The existing profile with this name, in the spelling of its file.
+	pub fn find(&self, name: &str) -> Option<String> {
+		let name = name.to_lowercase();
+		self.names().into_iter().find(|existing| existing.to_lowercase() == name)
 	}
 
 	/// The base, or the base with the first number that makes the name unused.
@@ -96,7 +102,7 @@ impl ProfileLibrary {
 		if self.contains(to) && !is_other_case {
 			return Err(ProfileError::NameTaken);
 		}
-		fs::rename(self.path(from), self.path(to))?;
+		fs::rename(self.path(from)?, self.path(to)?)?;
 		Ok(to.to_owned())
 	}
 
@@ -105,27 +111,27 @@ impl ProfileLibrary {
 		if is_default(name) {
 			return Err(ProfileError::DefaultProfile);
 		}
-		fs::remove_file(self.path(name))?;
+		fs::remove_file(self.path(name)?)?;
 		Ok(())
 	}
 
 	/// Windows compares file names without their case.
 	fn contains(&self, name: &str) -> bool {
-		let name = name.to_lowercase();
-		self.names().iter().any(|existing| existing.to_lowercase() == name)
+		self.find(name).is_some()
 	}
 
-	fn path(&self, name: &str) -> PathBuf {
-		self.directory.join(format!("{name}.{EXTENSION}"))
+	/// The validation keeps every path inside the directory.
+	fn path(&self, name: &str) -> Result<PathBuf, ProfileError> {
+		Ok(self.directory.join(format!("{}.{EXTENSION}", validate_name(name)?)))
 	}
 
-	fn file(&self, name: &str) -> VersionedFile {
-		VersionedFile {
+	fn file(&self, name: &str) -> Result<VersionedFile, ProfileError> {
+		Ok(VersionedFile {
 			directory: self.directory.clone(),
-			name: name.to_owned(),
+			name: validate_name(name)?.to_owned(),
 			version: PROFILE_VERSION,
 			migrations: &MIGRATIONS,
-		}
+		})
 	}
 }
 

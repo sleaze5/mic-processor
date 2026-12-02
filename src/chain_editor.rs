@@ -4,7 +4,9 @@
 
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::{ChainController, ChainError, ChannelMix, EffectId};
-use mic_processor::profiles::{Profile, ProfileEffect, ProfileLibrary};
+use mic_processor::profiles::{
+	DEFAULT_PROFILE_NAME, Profile, ProfileEffect, ProfileError, ProfileLibrary,
+};
 
 /// Identifies an effect in the UI while the app runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,15 +35,21 @@ pub struct ChainEditor {
 }
 
 impl ChainEditor {
-	pub fn load(profile_name: String) -> Self {
+	/// Loads the saved profile, or the default profile when that one no longer
+	/// exists.
+	pub fn load(saved_profile_name: Option<&str>) -> Self {
+		let library = ProfileLibrary::in_app_data();
+		let profile_name = saved_profile_name
+			.and_then(|name| library.as_ref()?.find(name))
+			.unwrap_or_else(|| DEFAULT_PROFILE_NAME.to_owned());
 		let mut editor = Self {
-			library: ProfileLibrary::in_app_data(),
+			library,
 			profile_name,
 			effects: Vec::new(),
 			channel_mix: None,
 			next_key: 0,
 		};
-		editor.read_profile();
+		editor.load_profile();
 		editor
 	}
 
@@ -78,7 +86,7 @@ impl ChainEditor {
 		let old_ids: Vec<EffectId> =
 			self.effects.iter().filter_map(|effect| effect.id).collect();
 		self.profile_name = profile_name;
-		self.read_profile();
+		self.load_profile();
 		let Some(chain) = chain else {
 			return Ok(());
 		};
@@ -88,7 +96,7 @@ impl ChainEditor {
 		self.rebuild(chain)
 	}
 
-	fn read_profile(&mut self) {
+	fn load_profile(&mut self) {
 		let profile = self
 			.library
 			.as_ref()
@@ -97,7 +105,9 @@ impl ChainEditor {
 		self.effects = profile
 			.effects
 			.iter()
-			.map(|effect| self.chained(effect.to_state(), effect.is_bypassed))
+			.map(|effect| {
+				self.create_chained_effect(effect.to_state(), effect.is_bypassed)
+			})
 			.collect();
 		self.channel_mix = profile.channel_mix;
 	}
@@ -136,7 +146,7 @@ impl ChainEditor {
 		kind: EffectKind,
 		chain: Option<&mut ChainController>,
 	) -> Result<EffectKey, ChainError> {
-		let mut chained = self.chained(EffectState::new(kind), false);
+		let mut chained = self.create_chained_effect(EffectState::new(kind), false);
 		if let Some(chain) = chain {
 			let index = chain.entries().len();
 			chained.id = Some(chain.insert(index, chained.state.create_effect())?);
@@ -214,7 +224,7 @@ impl ChainEditor {
 		}
 	}
 
-	pub fn save(&self) -> std::io::Result<()> {
+	pub fn save(&self) -> Result<(), ProfileError> {
 		match &self.library {
 			Some(library) => library.save(&self.profile_name, &self.profile()),
 			None => Ok(()),
@@ -225,7 +235,11 @@ impl ChainEditor {
 		self.effects.iter().position(|effect| effect.key == key)
 	}
 
-	fn chained(&mut self, state: EffectState, is_bypassed: bool) -> ChainedEffect {
+	fn create_chained_effect(
+		&mut self,
+		state: EffectState,
+		is_bypassed: bool,
+	) -> ChainedEffect {
 		let key = EffectKey(self.next_key);
 		self.next_key += 1;
 		ChainedEffect { key, state, is_bypassed, id: None }
