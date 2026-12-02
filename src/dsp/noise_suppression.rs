@@ -15,7 +15,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			0.0,
 		)
 		.with_decimals(0)
-		.in_group("Voice")
+		.in_group("Detection")
 		.described("Silences sound that is less probably a voice than this. At 0, nothing is silenced."),
 		Parameter::number(
 			"grace_period",
@@ -25,7 +25,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			200.0,
 		)
 		.with_decimals(0)
-		.in_group("Voice")
+		.in_group("Timing")
 		.described("How long sound passes after the voice ends."),
 		Parameter::number(
 			"retroactive_grace",
@@ -35,7 +35,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			0.0,
 		)
 		.with_decimals(0)
-		.in_group("Voice")
+		.in_group("Timing")
 		.described("How long sound passes before the voice starts. It adds the same latency, in steps of 10 ms.")
 		.changing_latency(),
 		Parameter::number(
@@ -45,11 +45,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			(0.0, 100.0),
 			100.0,
 		)
-		.in_group("Level")
+		.in_group("Output")
 		.described("The most that the noise is lowered. A lower value sounds more natural."),
 		Parameter::number("mix", "Mix", Unit::Percent, (0.0, 100.0), 100.0)
 			.with_decimals(0)
-			.in_group("Level")
+			.in_group("Output")
 			.described("The share of the suppressed signal. The rest is the unprocessed signal."),
 	]
 });

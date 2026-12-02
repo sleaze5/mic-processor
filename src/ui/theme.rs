@@ -36,9 +36,12 @@ pub const EQUALIZER_HEIGHT: Rems = Rems(15.0);
 pub const EQUALIZER_NODE_SIZE: Pixels = px(20.0);
 pub const METER_TEXT_WIDTH: Rems = Rems(3.5);
 pub const METER_NAME_WIDTH: Rems = Rems(2.5);
-pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.5);
-/// Two parameters share a row when each can be at least this wide.
-pub const PARAMETER_MIN_WIDTH: Rems = Rems(24.0);
+pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.25);
+/// Two groups of parameters share a row when each can be at least this wide.
+pub const GROUP_MIN_WIDTH: Rems = Rems(22.0);
+pub const GROUP_HEADER_HEIGHT: Rems = Rems(1.625);
+/// A parameter that has no meaning with the current choices is dimmed.
+pub const INACTIVE_OPACITY: f32 = 0.4;
 pub const VALUE_FIELD_WIDTH: Rems = Rems(5.75);
 pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
 pub const WEIGHT_WIDTH: Rems = Rems(2.125);

@@ -65,3 +65,20 @@ fn typed_texts_become_valid_values() {
 		assert_eq!(PARAMETERS[index].parse(text), expected, "{text}");
 	}
 }
+
+#[test]
+fn parameter_has_a_meaning_only_with_its_choice() {
+	static DEPENDENT: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
+		vec![
+			Parameter::choice("mode", "Mode", &["Gate", "Expander"], 0),
+			Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
+				.active_when("mode", 1),
+		]
+	});
+	let values = ParameterValues::new(&DEPENDENT);
+
+	assert!(!values.is_active(1));
+	values.set(0, 1.0);
+	assert!(values.is_active(1));
+	assert!(values.is_active(0));
+}

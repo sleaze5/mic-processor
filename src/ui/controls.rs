@@ -96,6 +96,16 @@ pub fn chain_stage(header: impl IntoElement) -> Panel {
 	Panel::new(header, theme::inset())
 }
 
+/// A panel for related parameters of an effect.
+pub fn group_panel(title: &'static str) -> Panel {
+	let header = div()
+		.flex()
+		.items_center()
+		.h(theme::GROUP_HEADER_HEIGHT)
+		.child(muted_text(title).font_weight(gpui::FontWeight::SEMIBOLD));
+	Panel::new(header, theme::surface())
+}
+
 /// The title strip of a panel: an icon, the title, and controls or a status on
 /// the right.
 pub fn card_header(

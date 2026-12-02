@@ -11,8 +11,8 @@ use gpui::{
 use mic_processor::dsp::{Parameter, ParameterKind, Unit};
 
 use super::controls::{
-	SelectOption, SelectSetup, SliderSetup, icon_button, muted_text, segmented, select,
-	slider, switch, text_tooltip,
+	SelectOption, SelectSetup, SliderSetup, group_panel, icon_button, segmented,
+	select, slider, switch, text_tooltip,
 };
 use super::effect_card::EffectView;
 use super::keyboard::Control;
@@ -34,7 +34,8 @@ pub(super) struct ValueEdit {
 }
 
 impl MainWindow {
-	/// Every parameter of an effect, below the heading of its group.
+	/// Every parameter of an effect, in a panel for each group. An effect with one
+	/// group needs no panel.
 	pub(super) fn render_parameters(
 		&mut self,
 		view: &EffectView,
@@ -42,42 +43,33 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let parameters = view.state.values().parameters();
-		let mut sections = div().flex().flex_col().gap_3();
+		let mut first_index = 0;
+		let mut groups = Vec::new();
 		for group in parameters.chunk_by(|first, second| first.group == second.group) {
-			let first_index = parameters
-				.iter()
-				.position(|parameter| parameter.key == group[0].key)
-				.unwrap_or(0);
-			let mut rows = div().flex().flex_wrap().gap_x_6().gap_y_2();
-			for offset in 0..group.len() {
-				rows = rows.child(self.render_parameter(
-					view,
-					first_index + offset,
-					window,
-					cx,
-				));
-			}
-			// An odd last parameter keeps the width of its column.
-			if group.len() % 2 == 1 {
-				rows = rows.child(
-					div().flex_grow().flex_basis(theme::PARAMETER_MIN_WIDTH).h_0(),
-				);
-			}
-			sections = sections.child(
-				div()
-					.flex()
-					.flex_col()
-					.gap_2()
-					.when(!group[0].group.is_empty(), |section| {
-						section.child(
-							muted_text(group[0].group)
-								.font_weight(gpui::FontWeight::SEMIBOLD),
-						)
-					})
-					.child(rows),
-			);
+			let indices = first_index..first_index + group.len();
+			first_index = indices.end;
+			let rows = self.render_parameter_rows(view, indices, window, cx);
+			groups.push((group[0].group, rows));
 		}
-		sections
+		if groups.len() == 1 {
+			return div().children(groups.into_iter().map(|(_, rows)| rows));
+		}
+		group_grid(groups)
+	}
+
+	/// The parameters below each other.
+	pub(super) fn render_parameter_rows(
+		&mut self,
+		view: &EffectView,
+		indices: impl IntoIterator<Item = usize>,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let mut rows = div().flex().flex_col().gap_2();
+		for index in indices {
+			rows = rows.child(self.render_parameter(view, index, window, cx));
+		}
+		rows
 	}
 
 	pub(super) fn render_parameter(
@@ -122,12 +114,14 @@ impl MainWindow {
 			});
 		div()
 			.flex()
-			.flex_grow()
-			.flex_basis(theme::PARAMETER_MIN_WIDTH)
+			.w_full()
 			.min_w_0()
 			.items_center()
 			.gap_2()
 			.min_h(theme::CONTROL_HEIGHT)
+			.when(!view.state.values().is_active(index), |row| {
+				row.opacity(theme::INACTIVE_OPACITY)
+			})
 			.child(label)
 			.child(control)
 	}
@@ -403,6 +397,25 @@ impl MainWindow {
 			);
 		}
 	}
+}
+
+/// Panels of related parameters, 2 in a row where they fit.
+pub(super) fn group_grid(groups: Vec<(&'static str, Div)>) -> Div {
+	let has_odd_count = groups.len() % 2 == 1;
+	let cell = || {
+		div().flex().flex_col().flex_grow().flex_basis(theme::GROUP_MIN_WIDTH).min_w_0()
+	};
+	div()
+		.flex()
+		.flex_wrap()
+		.gap_2()
+		.children(
+			groups
+				.into_iter()
+				.map(|(title, rows)| cell().child(group_panel(title).child(rows))),
+		)
+		// The last of an odd number of groups keeps the width of its column.
+		.when(has_odd_count, |grid| grid.child(cell().h_0()))
 }
 
 fn is_value_character(character: char) -> bool {

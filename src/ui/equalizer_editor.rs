@@ -20,6 +20,7 @@ use super::controls::{
 };
 use super::effect_card::EffectView;
 use super::keyboard::Control;
+use super::parameter_controls::group_grid;
 use super::{MainWindow, icons, theme};
 use crate::chain_editor::EffectKey;
 
@@ -64,26 +65,28 @@ impl MainWindow {
 			.or_else(|| used_bands.first().copied());
 		let graph = self.render_response(view, &used_bands, selected, window, cx);
 		let tabs = render_band_tabs(view, &used_bands, selected, cx);
-		let band_controls = match selected {
-			Some(band) => self.render_band_controls(view, band, window, cx),
-			None => muted_text("Add a band, or double-click the graph."),
-		};
 		let output_gain = self.render_parameter(view, OUTPUT_GAIN, window, cx);
+		let output = ("Output", div().child(output_gain));
+		let groups = match selected {
+			Some(band) => {
+				let mut groups = self.render_band_groups(view, band, window, cx);
+				groups.push(output);
+				groups
+			},
+			None => vec![output],
+		};
+		let band_header = selected.map(|band| self.render_band_header(view, band, cx));
 		div()
 			.flex()
 			.flex_col()
 			.gap_3()
 			.child(graph)
 			.child(tabs)
-			.child(band_controls)
-			.child(
-				div()
-					.flex()
-					.pt_2()
-					.border_t_1()
-					.border_color(theme::border())
-					.child(output_gain),
-			)
+			.children(band_header)
+			.when(selected.is_none(), |editor| {
+				editor.child(muted_text("Add a band, or double-click the graph."))
+			})
+			.child(group_grid(groups))
 	}
 
 	fn render_response(
@@ -139,90 +142,87 @@ impl MainWindow {
 		container
 	}
 
-	fn render_band_controls(
+	/// The type and the bandwidth unit beside the values that shape the band.
+	fn render_band_groups(
 		&mut self,
 		view: &EffectView,
 		band: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
+	) -> Vec<(&'static str, Div)> {
+		let values = view.state.values();
+		let band_type = band_type(values, band);
+		let bandwidth = if is_in_octaves(values, band) {
+			BandParameter::Octaves
+		} else {
+			BandParameter::Q
+		};
+		let mut filter = vec![BandParameter::IsOn, BandParameter::Type];
+		if has_slope(band_type) {
+			filter.push(BandParameter::Slope);
+		}
+		let mut shape = vec![BandParameter::Frequency];
+		if has_gain(band_type) {
+			shape.push(BandParameter::Gain);
+		}
+		shape.push(bandwidth);
+		[("Filter", filter), ("Shape", shape)]
+			.into_iter()
+			.map(|(title, parameters)| {
+				let indices = parameters
+					.into_iter()
+					.map(|parameter| band_parameter(band, parameter));
+				(title, self.render_parameter_rows(view, indices, window, cx))
+			})
+			.collect()
+	}
+
+	fn render_band_header(
+		&self,
+		view: &EffectView,
+		band: usize,
+		cx: &Context<Self>,
 	) -> Div {
 		let key = view.key;
 		let values = view.state.values();
 		let frequency = values.get(band_parameter(band, BandParameter::Frequency));
-		let band_type = band_type(values, band);
-		let is_in_octaves = values
-			.choice(band_parameter(band, BandParameter::BandwidthUnit))
-			== OCTAVES;
-		let mut shown =
-			vec![BandParameter::IsOn, BandParameter::Type, BandParameter::Frequency];
-		if has_gain(band_type) {
-			shown.push(BandParameter::Gain);
-		}
-		shown.push(if is_in_octaves {
-			BandParameter::Octaves
-		} else {
-			BandParameter::Q
-		});
-		if has_slope(band_type) {
-			shown.push(BandParameter::Slope);
-		}
-		let mut rows = div().flex().flex_wrap().gap_x_6().gap_y_2();
-		for parameter in shown {
-			rows = rows.child(self.render_parameter(
-				view,
-				band_parameter(band, parameter),
-				window,
-				cx,
-			));
-		}
-		let unit_label = if is_in_octaves { "Show Q" } else { "Show octaves" };
+		let unit_label =
+			if is_in_octaves(values, band) { "Show Q" } else { "Show octaves" };
 		div()
 			.flex()
-			.flex_col()
+			.items_center()
 			.gap_2()
 			.child(
 				div()
-					.flex()
-					.items_center()
-					.gap_2()
-					.child(
-						div()
-							.text_sm()
-							.font_weight(gpui::FontWeight::SEMIBOLD)
-							.child(format!("Band {}", band + 1)),
-					)
-					.child(
-						muted_text(note_name(frequency))
-							.font_family(theme::MONOSPACE_FONT),
-					)
-					.child(div().flex_1())
-					.child(
-						button(key.element_id("bandwidth-unit"), unit_label).on_click(
-							cx.listener(move |main_window, _, _, cx| {
-								main_window.switch_bandwidth_unit((key, band));
-								cx.notify();
-							}),
-						),
-					)
-					.child(
-						icon_button(
-							key.element_id("remove-band"),
-							&self.icon_font,
-							icons::REMOVE,
-							"Remove band",
-						)
-						.on_click(cx.listener(move |main_window, _, _, cx| {
-							main_window.change_band(
-								(key, band),
-								BandParameter::IsUsed,
-								0.0,
-								true,
-							);
-							cx.notify();
-						})),
-					),
+					.text_sm()
+					.font_weight(gpui::FontWeight::SEMIBOLD)
+					.child(format!("Band {}", band + 1)),
 			)
-			.child(rows)
+			.child(muted_text(note_name(frequency)).font_family(theme::MONOSPACE_FONT))
+			.child(div().flex_1())
+			.child(button(key.element_id("bandwidth-unit"), unit_label).on_click(
+				cx.listener(move |main_window, _, _, cx| {
+					main_window.switch_bandwidth_unit((key, band));
+					cx.notify();
+				}),
+			))
+			.child(
+				icon_button(
+					key.element_id("remove-band"),
+					&self.icon_font,
+					icons::REMOVE,
+					"Remove band",
+				)
+				.on_click(cx.listener(move |main_window, _, _, cx| {
+					main_window.change_band(
+						(key, band),
+						BandParameter::IsUsed,
+						0.0,
+						true,
+					);
+					cx.notify();
+				})),
+			)
 	}
 
 	fn change_band(
@@ -430,7 +430,7 @@ fn render_band_tabs(
 					.text_xs()
 					.cursor_pointer()
 					.text_color(if is_on { theme::text() } else { theme::text_faint() })
-					.when(is_selected, |tab| tab.bg(theme::selected()))
+					.when(is_selected, |tab| tab.bg(theme::accent_fill()))
 					.hover(|tab| tab.bg(theme::hover()))
 					.child((band + 1).to_string())
 			})
@@ -505,6 +505,10 @@ pub(super) fn used_bands(values: &ParameterValues) -> Vec<usize> {
 	(0..MAX_BANDS)
 		.filter(|band| values.is_on(band_parameter(*band, BandParameter::IsUsed)))
 		.collect()
+}
+
+fn is_in_octaves(values: &ParameterValues, band: usize) -> bool {
+	values.choice(band_parameter(band, BandParameter::BandwidthUnit)) == OCTAVES
 }
 
 fn band_type(values: &ParameterValues, band: usize) -> usize {

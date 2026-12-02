@@ -65,6 +65,9 @@ pub struct Parameter {
 	pub description: &'static str,
 	pub kind: ParameterKind,
 	pub default: f32,
+	/// The choice parameter, by its key, and the option that gives this one a
+	/// meaning. Otherwise it always has one.
+	pub active_when: Option<(&'static str, usize)>,
 	/// A change adds or removes delay, so the effect must be prepared again.
 	pub changes_latency: bool,
 }
@@ -117,6 +120,7 @@ impl Parameter {
 			description: "",
 			kind,
 			default,
+			active_when: None,
 			changes_latency: false,
 		}
 	}
@@ -146,6 +150,12 @@ impl Parameter {
 	#[must_use]
 	pub fn described(mut self, description: &'static str) -> Self {
 		self.description = description;
+		self
+	}
+
+	#[must_use]
+	pub fn active_when(mut self, choice_key: &'static str, option: usize) -> Self {
+		self.active_when = Some((choice_key, option));
 		self
 	}
 
@@ -257,6 +267,16 @@ impl ParameterValues {
 
 	pub fn is_on(&self, index: usize) -> bool {
 		self.get(index) >= 0.5
+	}
+
+	/// Whether the parameter has a meaning with the current choices.
+	pub fn is_active(&self, index: usize) -> bool {
+		self.parameters[index].active_when.is_none_or(|(choice_key, option)| {
+			self.parameters
+				.iter()
+				.position(|parameter| parameter.key == choice_key)
+				.is_some_and(|choice| self.choice(choice) == option)
+		})
 	}
 
 	/// The index of the selected option.

@@ -29,6 +29,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			),
 		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
 			.logarithmic()
+			.active_when("mode", EXPANDER)
 			.in_group("Curve")
 			.described("How steeply the expander lowers sound below the threshold."),
 		Parameter::number("range", "Range", Unit::Decibels, (0.0, 90.0), 40.0)

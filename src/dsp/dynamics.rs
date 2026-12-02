@@ -28,6 +28,7 @@ pub(super) fn detector_parameters() -> [Parameter; 2] {
 			10.0,
 		)
 		.logarithmic()
+		.active_when("detector", 1)
 		.in_group("Detection")
 		.described("The time that the RMS detector averages."),
 	]
