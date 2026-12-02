@@ -26,7 +26,7 @@ pub const MENU_MAX_WIDTH: Rems = Rems(30.0);
 pub const MENU_MAX_HEIGHT: Rems = Rems(21.25);
 pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
-/// Below this width, monitoring moves under the waveforms.
+/// Below this width, monitoring moves above the waveforms.
 pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
 pub const METER_NAME_WIDTH: Rems = Rems(1.75);
 pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.5);

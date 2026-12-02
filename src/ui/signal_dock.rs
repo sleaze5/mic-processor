@@ -24,17 +24,21 @@ impl MainWindow {
 				.flex()
 				.flex_col()
 				.gap_3()
+				.child(monitoring.pb_3().border_b_1().border_color(theme::border()))
 				.child(signals)
-				.child(monitoring.pt_3().border_t_1().border_color(theme::border()))
 		} else {
-			div().flex().gap_4().child(signals).child(
-				monitoring
-					.flex_none()
-					.w(theme::MONITORING_WIDTH)
-					.pl_4()
-					.border_l_1()
-					.border_color(theme::border()),
-			)
+			div()
+				.flex()
+				.gap_4()
+				.child(
+					monitoring
+						.flex_none()
+						.w(theme::MONITORING_WIDTH)
+						.pr_4()
+						.border_r_1()
+						.border_color(theme::border()),
+				)
+				.child(signals)
 		};
 		div()
 			.flex_none()
