@@ -5,6 +5,7 @@ mod chain_panel;
 mod channel_mix_panel;
 mod controls;
 mod diagnostics_panel;
+mod effect_card;
 mod formats;
 mod icons;
 mod input_panel;
@@ -12,6 +13,7 @@ mod keyboard;
 mod meter;
 mod monitoring_panel;
 mod output_panel;
+mod parameter_controls;
 mod route_notice;
 mod signal_dock;
 mod theme;
@@ -19,7 +21,7 @@ mod title_bar;
 mod waveform;
 
 use std::cell::Cell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -32,8 +34,11 @@ use mic_processor::engine::{SignalLevel, WaveformSpan};
 use windows::UI::ViewManagement::UISettings;
 
 use crate::app::{RouteController, RouteStatus};
+use crate::chain_editor::EffectKey;
 use controls::{OpenMenu, SelectEvent};
+use effect_card::DisplayedEffect;
 use keyboard::KeyboardNavigation;
+use parameter_controls::{ParameterId, ValueEdit};
 use title_bar::{TitleBarStatus, title_bar};
 
 /// About 30 updates per second keep the meters smooth without wasted redraws.
@@ -108,6 +113,8 @@ enum SelectId {
 	DefaultMicrophone,
 	BlockSize,
 	Monitor,
+	AddEffect,
+	Parameter(ParameterId),
 }
 
 /// The level that a meter shows, with the ballistics of the meter.
@@ -160,6 +167,12 @@ struct MainWindow {
 	/// The input channel whose mix slider the user drags.
 	dragged_channel: Option<usize>,
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
+	expanded_effects: HashSet<EffectKey>,
+	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
+	/// The parameter whose slider the user drags.
+	dragged_parameter: Option<ParameterId>,
+	parameter_track_bounds: HashMap<ParameterId, Rc<Cell<Bounds<Pixels>>>>,
+	value_edit: Option<ValueEdit>,
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
 	_refresh: Task<()>,
@@ -204,6 +217,7 @@ impl MainWindow {
 			// The main window may already be closed.
 			let _ = this.update(cx, |main_window, cx| {
 				main_window.close_menu(window);
+				main_window.commit_value_edit();
 				cx.notify();
 			});
 			if keystroke.modifiers.shift {
@@ -222,6 +236,11 @@ impl MainWindow {
 			content_scroll,
 			dragged_channel: None,
 			channel_track_bounds: Vec::new(),
+			expanded_effects: HashSet::new(),
+			displayed_effects: HashMap::new(),
+			dragged_parameter: None,
+			parameter_track_bounds: HashMap::new(),
+			value_edit: None,
 			is_diagnostics_open: false,
 			icon_font: icon_font.into(),
 			_refresh: refresh,
@@ -240,6 +259,19 @@ impl MainWindow {
 			mixed_input.follow(measured.mixed_input),
 			processed_output.follow(measured.processed_output),
 		];
+		self.displayed_effects = self
+			.controller
+			.effects()
+			.iter()
+			.map(|effect| {
+				let displayed = self
+					.displayed_effects
+					.get(&effect.key)
+					.copied()
+					.unwrap_or_default();
+				(effect.key, displayed.follow(effect.state.meters().take()))
+			})
+			.collect();
 		while let Some(span) = self.controller.take_waveform_span() {
 			if self.waveform_spans.len() == WAVEFORM_CAPACITY_SPANS {
 				self.waveform_spans.pop_front();
@@ -328,9 +360,11 @@ impl Render for MainWindow {
 	) -> impl IntoElement {
 		div()
 			.size_full()
-			.capture_any_mouse_down(|_, _, cx| {
+			.capture_any_mouse_down(cx.listener(|main_window, _, _, cx| {
 				cx.global_mut::<KeyboardNavigation>().hide_focus();
-			})
+				main_window.commit_value_edit();
+				cx.notify();
+			}))
 			.flex()
 			.flex_col()
 			.bg(theme::window_background())

@@ -208,7 +208,7 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 			.cursor_pointer()
 			.text_xs()
 			.text_color(theme::text())
-			.child(label)
+			.when(!label.is_empty(), |switch| switch.child(label))
 			.child(div().text_color(theme::text_muted()).child(if is_on {
 				"On"
 			} else {
@@ -235,10 +235,33 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 	})
 }
 
+/// A small button with one glyph and a tooltip that names its action.
+pub fn icon_button(
+	id: impl Into<ElementId>,
+	icon_font: &SharedString,
+	glyph: &'static str,
+	action: &'static str,
+) -> Control {
+	Control::new(id, |button| {
+		button
+			.flex()
+			.flex_none()
+			.items_center()
+			.justify_center()
+			.size(theme::CONTROL_HEIGHT)
+			.rounded_md()
+			.cursor_pointer()
+			.hover(|button| button.bg(theme::hover()))
+			.active(|button| button.bg(theme::selected()))
+			.tooltip(text_tooltip(action))
+			.child(icon(icon_font, glyph, theme::text_muted()))
+	})
+}
+
 /// A row of mutually exclusive options. `selected` is `None` when no option
 /// matches the current state, such as a custom channel mix.
 pub fn segmented<V: 'static>(
-	id: &'static str,
+	id: &str,
 	labels: &[&'static str],
 	selected: Option<usize>,
 	on_select: impl Fn(&mut V, usize, &mut Context<V>) + 'static,
@@ -257,7 +280,7 @@ pub fn segmented<V: 'static>(
 		.children(labels.iter().enumerate().map(|(index, label)| {
 			let on_select = Rc::clone(&on_select);
 			let is_selected = selected == Some(index);
-			Control::new((id, index), |segment| {
+			Control::new(SharedString::from(format!("{id}-{index}")), |segment| {
 				segment
 					.flex()
 					.items_center()
@@ -325,7 +348,7 @@ pub struct SelectOption {
 }
 
 pub struct SelectSetup {
-	pub id: &'static str,
+	pub id: SharedString,
 	pub selected_label: SharedString,
 	/// A second line under the selected label makes the select a picker, such
 	/// as the format of a device.
@@ -369,7 +392,7 @@ pub fn select<V: 'static>(
 	let on_event = Rc::new(on_event);
 	let is_open = setup.open_menu.is_some();
 	let first_highlighted = setup.selected_index.unwrap_or(0);
-	let trigger = Control::new(setup.id, |trigger| {
+	let trigger = Control::new(setup.id.clone(), |trigger| {
 		trigger
 			.flex()
 			.items_center()
@@ -477,7 +500,7 @@ fn select_label(label: SharedString, detail: Option<SharedString>) -> Div {
 }
 
 struct MenuSetup {
-	id: &'static str,
+	id: SharedString,
 	options: Vec<SelectOption>,
 	empty_text: &'static str,
 	selected_index: Option<usize>,

@@ -15,7 +15,6 @@ impl MainWindow {
 		let channel_mix = self.render_channel_mix(window, cx);
 		let is_processing = self.controller.is_processing();
 		let chain = self.controller.engine().map(|engine| engine.controls().chain());
-		let effect_count = chain.map_or(0, |chain| chain.entries().len());
 		let latency_milliseconds = chain.map(|chain| {
 			chain.latency_samples() as f64 * 1000.0 / f64::from(PROCESSING_SAMPLE_RATE)
 		});
@@ -32,7 +31,8 @@ impl MainWindow {
 					cx.notify();
 				}),
 			));
-		let body = if effect_count == 0 {
+		let views = self.effect_views();
+		let body = if views.is_empty() {
 			div()
 				.flex()
 				.flex_col()
@@ -48,8 +48,15 @@ impl MainWindow {
 					"Effects process the mono signal from top to bottom.",
 				))
 		} else {
-			div().child(muted_text(format!("{effect_count} effects")))
+			let mut cards = div().flex().flex_col().gap_2();
+			for view in &views {
+				cards = cards.child(self.render_effect(view, window, cx));
+			}
+			cards
 		};
+		let add_effect = div().flex().child(
+			div().w(theme::PICKER_MIN_WIDTH).child(self.render_add_effect(window, cx)),
+		);
 		card()
 			.child(card_header(
 				&self.icon_font,
@@ -65,5 +72,6 @@ impl MainWindow {
 			})
 			.child(channel_mix)
 			.child(body)
+			.child(add_effect)
 	}
 }

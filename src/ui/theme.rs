@@ -28,6 +28,11 @@ pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
 /// Below this width, monitoring moves under the waveforms.
 pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
+pub const METER_NAME_WIDTH: Rems = Rems(1.75);
+pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.5);
+/// Two parameters share a row when each can be at least this wide.
+pub const PARAMETER_MIN_WIDTH: Rems = Rems(24.0);
+pub const VALUE_FIELD_WIDTH: Rems = Rems(6.5);
 pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
 pub const WEIGHT_WIDTH: Rems = Rems(2.125);
 pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);

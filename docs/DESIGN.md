@@ -40,8 +40,10 @@ The user must never see UI that looks like a default Windows dialog or control. 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
 - `src/ui/title_bar.rs`: the title bar with the status dot, the drag area, and the window controls.
-- `src/ui/controls.rs`: `card` and `card_header` for each part of the route, `chain_stage` for one step of the chain, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `switch`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/controls.rs`: `card` and `card_header` for each part of the route, `chain_stage` for one step of the chain, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `icon_button` with a tooltip that names its action, `switch`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
+- `src/ui/effect_card.rs`: one effect of the chain, with its header, meters, and parameters.
+- `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.

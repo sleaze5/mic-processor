@@ -1,0 +1,252 @@
+//! One effect of the chain: its order, its bypass, its meters, and its parameters.
+
+use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
+use mic_processor::dsp::{EffectKind, EffectLevels, EffectState, ParameterKind};
+use mic_processor::engine::SignalLevel;
+
+use super::controls::{
+	SelectOption, SelectSetup, chain_stage, icon, icon_button, muted_text, select,
+	switch,
+};
+use super::keyboard::Control;
+use super::meter::{level_bar, level_scale};
+use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
+use crate::chain_editor::EffectKey;
+
+/// The card shows this many values while it is collapsed.
+const SUMMARY_VALUE_COUNT: usize = 3;
+
+/// The levels that the meters of one effect show.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct DisplayedEffect {
+	pub input: DisplayedLevel,
+	pub output: DisplayedLevel,
+}
+
+impl DisplayedEffect {
+	pub fn follow(self, measured: EffectLevels) -> Self {
+		let level = |peak| SignalLevel { peak, rms: 0.0 };
+		Self {
+			input: self.input.follow(level(measured.input_peak)),
+			output: self.output.follow(level(measured.output_peak)),
+		}
+	}
+}
+
+/// What one card needs, apart from the window.
+#[derive(Clone)]
+pub(super) struct EffectView {
+	pub key: EffectKey,
+	pub state: EffectState,
+	pub is_bypassed: bool,
+	pub index: usize,
+	pub is_last: bool,
+}
+
+impl EffectKey {
+	/// The ID of one part of the card of this effect.
+	pub(super) fn element_id(self, part: &str) -> ElementId {
+		SharedString::from(format!("effect-{}-{part}", self.number())).into()
+	}
+}
+
+impl MainWindow {
+	pub(super) fn effect_views(&self) -> Vec<EffectView> {
+		let effects = self.controller.effects();
+		effects
+			.iter()
+			.enumerate()
+			.map(|(index, effect)| EffectView {
+				key: effect.key,
+				state: effect.state.clone(),
+				is_bypassed: effect.is_bypassed,
+				index,
+				is_last: index + 1 == effects.len(),
+			})
+			.collect()
+	}
+
+	pub(super) fn render_effect(
+		&mut self,
+		view: &EffectView,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let is_expanded = self.expanded_effects.contains(&view.key);
+		let card =
+			chain_stage().child(self.render_effect_header(view, is_expanded, cx));
+		if !is_expanded {
+			return card;
+		}
+		card.child(self.render_effect_meters(view.key))
+			.child(self.render_parameters(view, window, cx))
+	}
+
+	fn render_effect_header(
+		&self,
+		view: &EffectView,
+		is_expanded: bool,
+		cx: &Context<Self>,
+	) -> Div {
+		let (key, index, is_bypassed) = (view.key, view.index, view.is_bypassed);
+		let chevron =
+			if is_expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
+		let name_color = if is_bypassed { theme::text_muted() } else { theme::text() };
+		let title = Control::new(key.element_id("expand"), |title| {
+			title
+				.flex()
+				.flex_1()
+				.min_w_0()
+				.items_center()
+				.gap_2()
+				.h(theme::CONTROL_HEIGHT)
+				.cursor_pointer()
+				.child(icon(&self.icon_font, chevron, theme::text_muted()))
+				.child(
+					div()
+						.flex_none()
+						.text_sm()
+						.font_weight(gpui::FontWeight::SEMIBOLD)
+						.text_color(name_color)
+						.child(view.state.kind().name()),
+				)
+				.child(muted_text(summary(&view.state)).min_w_0().truncate())
+		})
+		.on_click(cx.listener(move |main_window, _, _, cx| {
+			if !main_window.expanded_effects.remove(&key) {
+				main_window.expanded_effects.insert(key);
+			}
+			cx.notify();
+		}));
+		div()
+			.flex()
+			.items_center()
+			.gap_2()
+			.child(title)
+			.child(switch(key.element_id("bypass"), "Bypass", is_bypassed).on_click(
+				cx.listener(move |main_window, _, _, cx| {
+					main_window.controller.set_effect_bypassed(key, !is_bypassed);
+					cx.notify();
+				}),
+			))
+			.children((index > 0).then(|| {
+				icon_button(
+					key.element_id("move-up"),
+					&self.icon_font,
+					icons::MOVE_UP,
+					"Move up",
+				)
+				.on_click(cx.listener(move |main_window, _, _, cx| {
+					main_window.controller.move_effect(key, index - 1);
+					cx.notify();
+				}))
+			}))
+			.children((!view.is_last).then(|| {
+				icon_button(
+					key.element_id("move-down"),
+					&self.icon_font,
+					icons::MOVE_DOWN,
+					"Move down",
+				)
+				.on_click(cx.listener(move |main_window, _, _, cx| {
+					main_window.controller.move_effect(key, index + 1);
+					cx.notify();
+				}))
+			}))
+			.child(
+				icon_button(
+					key.element_id("remove"),
+					&self.icon_font,
+					icons::REMOVE,
+					"Remove effect",
+				)
+				.on_click(cx.listener(move |main_window, _, _, cx| {
+					main_window.controller.remove_effect(key);
+					main_window.expanded_effects.remove(&key);
+					cx.notify();
+				})),
+			)
+	}
+
+	fn render_effect_meters(&self, key: EffectKey) -> Div {
+		let levels = self.displayed_effects.get(&key).copied().unwrap_or_default();
+		let row = |label: &'static str, bar: Div| {
+			div()
+				.flex()
+				.items_center()
+				.gap_2()
+				.child(muted_text(label).w(theme::METER_NAME_WIDTH).flex_none())
+				.child(bar.flex_1())
+		};
+		div()
+			.flex()
+			.flex_col()
+			.gap(px(2.0))
+			.child(row("In", level_bar(levels.input)))
+			.child(row("Out", level_bar(levels.output)))
+			.child(row("", level_scale()))
+	}
+
+	/// The menu that adds an effect at the end of the chain.
+	pub(super) fn render_add_effect(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let setup = SelectSetup {
+			id: "add-effect".into(),
+			selected_label: "Add effect".into(),
+			selected_detail: None,
+			selected_index: None,
+			options: EffectKind::ALL
+				.iter()
+				.map(|kind| SelectOption {
+					label: kind.name().into(),
+					detail: "".into(),
+				})
+				.collect(),
+			empty_text: "No effects.",
+			open_menu: self.open_menu_of(SelectId::AddEffect),
+			opens_upward: false,
+			icon_font: self.icon_font.clone(),
+		};
+		select(
+			setup,
+			|main_window: &mut Self, event, window, cx| {
+				if let Some(index) = main_window.follow_select_event(
+					SelectId::AddEffect,
+					event,
+					window,
+					cx,
+				) && let Some(key) =
+					main_window.controller.add_effect(EffectKind::ALL[index])
+				{
+					main_window.expanded_effects.insert(key);
+				}
+			},
+			window,
+			cx,
+		)
+	}
+}
+
+/// The first values of an effect, such as "Gain 6.0 dB".
+fn summary(state: &EffectState) -> String {
+	let values = state.values();
+	let texts: Vec<String> = values
+		.parameters()
+		.iter()
+		.enumerate()
+		.filter_map(|(index, parameter)| match parameter.kind {
+			ParameterKind::Number { unit, .. } => Some(format!(
+				"{} {} {}",
+				parameter.label,
+				parameter.text(values.get(index)),
+				unit.symbol()
+			)),
+			_ => None,
+		})
+		.take(SUMMARY_VALUE_COUNT)
+		.collect();
+	texts.join(" · ")
+}

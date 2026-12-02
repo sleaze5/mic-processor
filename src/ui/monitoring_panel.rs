@@ -72,7 +72,7 @@ impl MainWindow {
 			detail: "".into(),
 		};
 		let setup = SelectSetup {
-			id: "monitor-select",
+			id: "monitor-select".into(),
 			selected_label: match &settings.monitor {
 				Some(monitor) => self.endpoint_label(Some(monitor), "Not connected"),
 				None => default_option.label.clone(),

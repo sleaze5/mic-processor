@@ -57,9 +57,9 @@ The effects need this groundwork first. Each item is one commit.
 - [x] Smoothing of parameter changes, and effect meters: input peak, output peak, gain reduction, and voice probability
 - [x] Replace a running effect, because a lookahead change also changes the latency
 - [x] Save the effects, their order, parameters, and bypass states in a versioned profile file
-- [ ] Rebuild the chain from the profile after each restart of the route
-- [ ] Effect cards: expand, bypass, Move up, Move down, Remove, and the Add effect menu
-- [ ] Parameter controls: a slider, a typed value, Reset, choices, and switches, with meters in the card
+- [x] Rebuild the chain from the profile after each restart of the route
+- [x] Effect cards: expand, bypass, Move up, Move down, Remove, and the Add effect menu
+- [x] Parameter controls: a slider, a typed value, Reset, choices, and switches, with meters in the card
 
 ## 5. Effects
 

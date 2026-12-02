@@ -1,6 +1,7 @@
 //! The lifecycle of the route: settings, endpoints, the engine, monitoring, and
 //! the default microphone of Windows.
 
+use mic_processor::dsp::EffectKind;
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
 	MonitorBlocker, RouteBlocker, RouteSelection, default_capture_endpoint,
@@ -8,9 +9,12 @@ use mic_processor::endpoints::{
 	list_endpoints, select_monitor, select_route, set_default_microphone,
 };
 use mic_processor::engine::{
-	BlockSize, CaptureMode, ChannelMix, Engine, EngineRoute, WaveformSpan,
+	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
+	EngineRoute, WaveformSpan,
 };
 use mic_processor::settings::{Settings, SettingsFile};
+
+use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
 
 pub enum RouteStatus {
 	Running,
@@ -23,6 +27,7 @@ pub struct RouteController {
 	settings: Settings,
 	endpoints: Vec<Endpoint>,
 	engine: Option<Engine>,
+	chain_editor: ChainEditor,
 	status: RouteStatus,
 	watcher: Option<EndpointWatcher>,
 	default_microphone: Option<EndpointId>,
@@ -48,6 +53,7 @@ impl RouteController {
 			settings,
 			endpoints: Vec::new(),
 			engine: None,
+			chain_editor: ChainEditor::load(),
 			status: RouteStatus::Running,
 			watcher: EndpointWatcher::start().ok(),
 			default_microphone: None,
@@ -213,6 +219,90 @@ impl RouteController {
 	pub fn set_processing(&mut self, is_processing: bool) {
 		self.is_processing = is_processing;
 		self.apply_processing();
+	}
+
+	pub fn effects(&self) -> &[ChainedEffect] {
+		self.chain_editor.effects()
+	}
+
+	/// Adds an effect at the end of the chain, and returns it unless the chain
+	/// refused it.
+	pub fn add_effect(&mut self, kind: EffectKind) -> Option<EffectKey> {
+		let outcome = self.edit_chain(|editor, chain| editor.add(kind, chain));
+		let key = outcome.as_ref().ok().copied();
+		self.finish_chain_edit(outcome.map(|_| ()));
+		key
+	}
+
+	pub fn remove_effect(&mut self, key: EffectKey) {
+		let outcome = self.edit_chain(|editor, chain| editor.remove(key, chain));
+		self.finish_chain_edit(outcome);
+	}
+
+	pub fn move_effect(&mut self, key: EffectKey, index: usize) {
+		let outcome =
+			self.edit_chain(|editor, chain| editor.move_to(key, index, chain));
+		self.finish_chain_edit(outcome);
+	}
+
+	pub fn set_effect_bypassed(&mut self, key: EffectKey, is_bypassed: bool) {
+		let outcome = self
+			.edit_chain(|editor, chain| editor.set_bypassed(key, is_bypassed, chain));
+		self.finish_chain_edit(outcome);
+	}
+
+	/// Changes a parameter of the running effect at once. Prepares the effect again
+	/// and saves only when `is_final` is true, such as at the end of a slider drag.
+	pub fn set_parameter(
+		&mut self,
+		key: EffectKey,
+		parameter_index: usize,
+		value: f32,
+		is_final: bool,
+	) {
+		let Some(effect) = self.chain_editor.find(key) else {
+			return;
+		};
+		effect.state.values().set(parameter_index, value);
+		let changes_latency =
+			effect.state.values().parameters()[parameter_index].changes_latency;
+		if !is_final {
+			return;
+		}
+		let outcome = if changes_latency {
+			self.edit_chain(|editor, chain| editor.replace(key, chain))
+		} else {
+			Ok(())
+		};
+		self.finish_chain_edit(outcome);
+	}
+
+	fn edit_chain<T>(
+		&mut self,
+		edit: impl FnOnce(
+			&mut ChainEditor,
+			Option<&mut ChainController>,
+		) -> Result<T, ChainError>,
+	) -> Result<T, ChainError> {
+		let chain = self
+			.engine
+			.as_mut()
+			.filter(|engine| engine.failure().is_none())
+			.map(|engine| engine.controls_mut().chain_mut());
+		edit(&mut self.chain_editor, chain)
+	}
+
+	fn finish_chain_edit(&mut self, outcome: Result<(), ChainError>) {
+		self.show_chain_error(outcome);
+		if let Err(error) = self.chain_editor.save() {
+			self.notice = Some(format!("Could not save the effects: {error}"));
+		}
+	}
+
+	fn show_chain_error(&mut self, outcome: Result<(), ChainError>) {
+		if let Err(error) = outcome {
+			self.notice = Some(error.to_string());
+		}
 	}
 
 	pub fn set_monitoring(&mut self, is_monitoring: bool) {
@@ -389,6 +479,11 @@ impl RouteController {
 			Ok(engine) => {
 				self.engine = Some(engine);
 				self.status = RouteStatus::Running;
+				let outcome = self.edit_chain(|editor, chain| match chain {
+					Some(chain) => editor.rebuild(chain),
+					None => Ok(()),
+				});
+				self.show_chain_error(outcome);
 				self.apply_processing();
 			},
 			Err(error) => self.status = RouteStatus::Failed(error.to_string()),

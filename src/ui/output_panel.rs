@@ -68,7 +68,7 @@ impl MainWindow {
 			(None, None) => String::new(),
 		};
 		let setup = SelectSetup {
-			id: "output-select",
+			id: "output-select".into(),
 			selected_label: self
 				.endpoint_label(selected_output.as_ref(), "Select an output device"),
 			selected_detail: Some(detail.into()),
@@ -104,7 +104,7 @@ impl MainWindow {
 			self.controller.endpoints_in(EndpointDirection::Capture).cloned().collect();
 		let default_microphone = self.controller.default_microphone();
 		let setup = SelectSetup {
-			id: "default-microphone-select",
+			id: "default-microphone-select".into(),
 			selected_label: self
 				.endpoint_label(default_microphone, "Select the default microphone"),
 			selected_detail: None,

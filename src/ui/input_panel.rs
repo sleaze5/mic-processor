@@ -82,7 +82,7 @@ impl MainWindow {
 			(None, None) => String::new(),
 		};
 		let setup = SelectSetup {
-			id: "input-select",
+			id: "input-select".into(),
 			selected_label: self
 				.endpoint_label(selected_input.as_ref(), "Select an input device"),
 			selected_detail: Some(detail.into()),
@@ -116,7 +116,7 @@ impl MainWindow {
 	) -> AnyElement {
 		let block_size = self.controller.settings().block_size;
 		let setup = SelectSetup {
-			id: "block-size-select",
+			id: "block-size-select".into(),
 			selected_label: block_size_label(block_size),
 			selected_detail: None,
 			selected_index: BlockSize::OPTIONS
