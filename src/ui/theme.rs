@@ -24,7 +24,7 @@ pub const MENU_MARGIN: Pixels = px(8.0);
 pub const MENU_MIN_WIDTH: Rems = Rems(17.5);
 pub const MENU_MAX_WIDTH: Rems = Rems(30.0);
 pub const MENU_MAX_HEIGHT: Rems = Rems(21.25);
-pub const WAVEFORM_HEIGHT: Rems = Rems(5.5);
+pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
 /// Below this width, monitoring moves under the waveforms.
 pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
@@ -33,8 +33,14 @@ pub const WEIGHT_WIDTH: Rems = Rems(2.125);
 pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);
 pub const ICON_SIZE: Rems = Rems(0.875);
 pub const STATUS_DOT_SIZE: Pixels = px(6.0);
-pub const METER_HEIGHT: Pixels = px(6.0);
-pub const METER_PEAK_WIDTH: Pixels = px(2.0);
+pub const METER_HEIGHT: Pixels = px(8.0);
+pub const METER_MARK_WIDTH: Pixels = px(2.0);
+pub const METER_GAP: Pixels = px(2.0);
+pub const METER_TICK_HEIGHT: Pixels = px(3.0);
+pub const METER_SCALE_HEIGHT: Rems = Rems(1.0);
+pub const METER_LABEL_WIDTH: Rems = Rems(2.0);
+pub const METER_LABEL_SIZE: Rems = Rems(0.6875);
+pub const LEGEND_SIZE: Pixels = px(8.0);
 pub const SLIDER_TRACK_HEIGHT: Pixels = px(4.0);
 pub const SLIDER_THUMB_SIZE: Pixels = px(12.0);
 pub const SCROLL_INDICATOR_WIDTH: Pixels = px(4.0);
@@ -116,12 +122,36 @@ pub fn accent_tint() -> Rgba {
 	rgba(0x6c_b4_8a_24)
 }
 
-pub fn meter_track() -> Rgba {
-	rgb(0x22_24_28)
+pub fn meter_safe() -> Rgba {
+	rgb(0x4c_c9_6a)
+}
+
+pub fn meter_safe_dim() -> Rgba {
+	rgb(0x1c_4a_2a)
+}
+
+pub fn meter_warning() -> Rgba {
+	rgb(0xe0_b0_4a)
+}
+
+pub fn meter_warning_dim() -> Rgba {
+	rgb(0x57_43_1a)
 }
 
 pub fn meter_clip() -> Rgba {
 	rgb(0xe0_5d_5d)
+}
+
+pub fn meter_danger_dim() -> Rgba {
+	rgb(0x5c_20_24)
+}
+
+pub fn waveform_input() -> Rgba {
+	rgb(0x7e_85_8e)
+}
+
+pub fn waveform_output() -> Rgba {
+	rgba(0x5c_d0_8a_c8)
 }
 
 pub fn warning() -> Rgba {

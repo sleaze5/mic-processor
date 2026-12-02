@@ -1,15 +1,13 @@
-//! The dock at the bottom of the window: the waveform and the level of each
-//! signal tap, monitoring, the formats along the route, the latency, and dropouts.
+//! The dock at the bottom of the window: the waveforms and levels of the signal
+//! taps, monitoring, the formats along the route, the latency, and dropouts.
 
-use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*, relative};
-use mic_processor::engine::{Engine, RouteDetails, SampleRange, WaveformSpan};
+use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
+use mic_processor::engine::{Engine, RouteDetails};
 
 use super::controls::{muted_text, text_tooltip};
+use super::meter::{decibel_text, level_bar, level_scale};
 use super::waveform::waveform;
 use super::{DisplayedLevel, MainWindow, formats, theme};
-
-/// Meters and waveforms show levels from -60 dBFS to 0 dBFS.
-const METER_FLOOR_DECIBELS: f32 = -60.0;
 
 impl MainWindow {
 	pub(super) fn render_signal_dock(
@@ -17,26 +15,9 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
-		let [mixed_input, processed_output] = self.displayed_levels;
 		let is_narrow = window.viewport_size().width
 			< theme::DOCK_ROW_MIN_WIDTH.to_pixels(window.rem_size());
-		let signals = div()
-			.flex()
-			.flex_1()
-			.min_w_0()
-			.gap_4()
-			.child(self.render_signal(
-				"Mixed input",
-				mixed_input,
-				theme::text_muted(),
-				|span| span.mixed_input,
-			))
-			.child(self.render_signal(
-				"Processed output",
-				processed_output,
-				theme::accent(),
-				|span| span.processed_output,
-			));
+		let signals = self.render_signals().flex_1().min_w_0();
 		let monitoring = self.render_monitoring(window, cx);
 		let main_row = if is_narrow {
 			div()
@@ -78,24 +59,33 @@ impl MainWindow {
 			)
 	}
 
-	fn render_signal(
-		&self,
-		label: &'static str,
-		level: DisplayedLevel,
-		color: Rgba,
-		range_of: impl Fn(&WaveformSpan) -> SampleRange,
-	) -> Div {
-		let ranges = self.waveform_spans.iter().map(range_of).collect();
+	fn render_signals(&self) -> Div {
+		let [mixed_input, processed_output] = self.displayed_levels;
+		let spans = self.waveform_spans.iter().copied().collect();
 		div()
 			.flex()
-			.flex_1()
-			.min_w_0()
 			.flex_col()
 			.gap_2()
-			.child(level_readout(label, level))
 			.child(
 				div()
-					.id(label)
+					.flex()
+					.flex_wrap()
+					.justify_between()
+					.gap_x_4()
+					.child(level_readout(
+						"Mixed input",
+						theme::waveform_input(),
+						mixed_input,
+					))
+					.child(level_readout(
+						"Processed output",
+						theme::waveform_output(),
+						processed_output,
+					)),
+			)
+			.child(
+				div()
+					.id("waveform")
 					.h(theme::WAVEFORM_HEIGHT)
 					.rounded_md()
 					.overflow_hidden()
@@ -103,11 +93,23 @@ impl MainWindow {
 					.border_1()
 					.border_color(theme::border())
 					.tooltip(text_tooltip(
-						"Each column is 10 ms. The lines mark -20 dBFS and -40 dBFS",
+						"Each column is 10 ms. Gray is what the chain removed",
 					))
-					.child(waveform(ranges, color)),
+					.child(waveform(spans)),
 			)
-			.child(level_meter(level))
+			.child(
+				div()
+					.id("levels")
+					.flex()
+					.flex_col()
+					.gap(theme::METER_GAP)
+					.tooltip(text_tooltip(
+						"Top: mixed input. Bottom: processed output. The bar is the peak, the dark mark is the RMS level, and the bright mark is the held peak",
+					))
+					.child(level_bar(mixed_input))
+					.child(level_bar(processed_output))
+					.child(level_scale()),
+			)
 	}
 
 	fn render_route_facts(&self, engine: &Engine) -> Div {
@@ -158,66 +160,35 @@ impl MainWindow {
 	}
 }
 
-/// The peak in dBFS, and a clip light that stays on for 2 seconds after the peak
-/// reached full scale.
-fn level_readout(label: &'static str, level: DisplayedLevel) -> Div {
-	let peak_decibels = decibels(level.peak);
-	let readout = if peak_decibels <= METER_FLOOR_DECIBELS {
-		"-inf".to_owned()
-	} else {
-		format!("{peak_decibels:.1}")
-	};
+/// The held peak and the RMS level in dBFS, and a clip light that stays on for 2
+/// seconds after the peak reached full scale.
+fn level_readout(label: &'static str, color: Rgba, level: DisplayedLevel) -> Div {
 	div()
 		.flex()
-		.justify_between()
-		.gap_2()
+		.flex_wrap()
+		.items_center()
+		.gap_x_2()
 		.text_xs()
-		.child(div().truncate().child(label))
+		.child(div().size(theme::LEGEND_SIZE).rounded_sm().bg(color))
+		.child(label)
 		.child(
 			div()
-				.flex()
-				.flex_none()
-				.gap_2()
 				.font_family(theme::MONOSPACE_FONT)
-				.when(level.is_clipping(), |readouts| {
-					readouts.child(div().text_color(theme::meter_clip()).child("CLIP"))
-				})
-				.child(format!("{readout} dBFS")),
+				.text_color(theme::text_muted())
+				.child(format!(
+					"{:>5} peak {:>5} RMS",
+					decibel_text(level.held_peak),
+					decibel_text(level.rms)
+				)),
 		)
-}
-
-/// A bar of the RMS level with a marker at the peak.
-fn level_meter(level: DisplayedLevel) -> Div {
-	let level_color =
-		if level.is_clipping() { theme::meter_clip() } else { theme::accent() };
-	div()
-		.relative()
-		.h(theme::METER_HEIGHT)
-		.rounded_sm()
-		.overflow_hidden()
-		.bg(theme::meter_track())
-		.child(div().h_full().w(relative(level_fraction(level.rms))).bg(level_color))
-		.when(level_fraction(level.peak) > 0.0, |meter| {
-			meter.child(
+		.when(level.is_clipping(), |readout| {
+			readout.child(
 				div()
-					.absolute()
-					.top_0()
-					.h_full()
-					.left(relative(level_fraction(level.peak)))
-					.ml(-theme::METER_PEAK_WIDTH)
-					.w(theme::METER_PEAK_WIDTH)
-					.bg(theme::text()),
+					.font_family(theme::MONOSPACE_FONT)
+					.text_color(theme::meter_clip())
+					.child("CLIP"),
 			)
 		})
-}
-
-/// The share of a meter or of half a waveform that a level fills.
-pub fn level_fraction(level: f32) -> f32 {
-	((decibels(level) - METER_FLOOR_DECIBELS) / -METER_FLOOR_DECIBELS).clamp(0.0, 1.0)
-}
-
-fn decibels(level: f32) -> f32 {
-	20.0 * level.max(1e-6).log10()
 }
 
 /// The sample rate and channels before and after the mono mix, such as

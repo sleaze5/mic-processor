@@ -9,6 +9,7 @@ mod formats;
 mod icons;
 mod input_panel;
 mod keyboard;
+mod meter;
 mod monitoring_panel;
 mod output_panel;
 mod route_notice;
@@ -42,6 +43,8 @@ const PEAK_FALL_PER_REFRESH: f32 = 0.927;
 /// The share of a new RMS value in the displayed RMS per refresh, for a time
 /// constant of about 100 ms.
 const RMS_SMOOTHING_PER_REFRESH: f32 = 0.3;
+/// The held peak stays for 1.5 seconds before it falls.
+const PEAK_HOLD_REFRESHES: u32 = 45;
 /// The clip light stays on for 2 seconds after the peak reached full scale.
 const CLIP_HOLD_REFRESHES: u32 = 60;
 
@@ -112,12 +115,23 @@ enum SelectId {
 struct DisplayedLevel {
 	peak: f32,
 	rms: f32,
+	held_peak: f32,
+	hold_refreshes_left: u32,
 	clip_refreshes_left: u32,
 }
 
 impl DisplayedLevel {
 	fn follow(self, measured: SignalLevel) -> Self {
+		let (held_peak, hold_refreshes_left) = if measured.peak >= self.held_peak {
+			(measured.peak, PEAK_HOLD_REFRESHES)
+		} else if self.hold_refreshes_left > 0 {
+			(self.held_peak, self.hold_refreshes_left - 1)
+		} else {
+			(self.held_peak * PEAK_FALL_PER_REFRESH, 0)
+		};
 		Self {
+			held_peak,
+			hold_refreshes_left,
 			peak: measured.peak.max(self.peak * PEAK_FALL_PER_REFRESH),
 			rms: self.rms + (measured.rms - self.rms) * RMS_SMOOTHING_PER_REFRESH,
 			clip_refreshes_left: if measured.peak >= 1.0 {

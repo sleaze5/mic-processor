@@ -1,29 +1,53 @@
-//! The waveform of one signal tap: the newest 10 ms at the right edge, on a
-//! decibel scale that also shows quiet signals.
+//! The waveforms of both signal taps over each other: the newest 10 ms at the
+//! right edge, on a decibel scale that also shows quiet signals.
 
 use gpui::{
-	Bounds, IntoElement, Pixels, Rgba, Window, canvas, fill, point, prelude::*, px,
-	size,
+	Bounds, Div, Pixels, Rgba, Window, canvas, div, fill, point, prelude::*, px,
+	relative, size,
 };
-use mic_processor::engine::SampleRange;
+use mic_processor::engine::{SampleRange, WaveformSpan};
 
-use super::signal_dock::level_fraction;
+use super::meter::level_fraction;
 use super::theme;
 
-const GRID_DECIBELS: [f32; 2] = [-20.0, -40.0];
+const GRID_DECIBELS: [i16; 3] = [-12, -24, -42];
 
-pub fn waveform(ranges: Vec<SampleRange>, color: Rgba) -> impl IntoElement {
-	canvas(
+/// The mixed input lies behind the translucent processed output, so that what
+/// the chain removed stays visible.
+pub fn waveform(spans: Vec<WaveformSpan>) -> Div {
+	let plot = canvas(
 		|_, _, _| {},
 		move |bounds, (), window, _| {
 			paint_grid(bounds, window);
-			paint_ranges(bounds, &ranges, color, window);
+			paint_ranges(
+				bounds,
+				spans.iter().map(|span| span.mixed_input),
+				theme::waveform_input(),
+				window,
+			);
+			paint_ranges(
+				bounds,
+				spans.iter().map(|span| span.processed_output),
+				theme::waveform_output(),
+				window,
+			);
 		},
+	);
+	div().relative().size_full().child(plot.size_full()).children(
+		GRID_DECIBELS.into_iter().map(|decibels| {
+			div()
+				.absolute()
+				.left_1()
+				.top(relative(0.5 - grid_fraction(decibels) / 2.0))
+				.text_size(theme::METER_LABEL_SIZE)
+				.line_height(theme::METER_LABEL_SIZE)
+				.text_color(theme::text_muted())
+				.child(decibels.to_string())
+		}),
 	)
-	.size_full()
 }
 
-/// Lines at 0, and at -20 dBFS and -40 dBFS of both polarities.
+/// Lines at silence, and at each grid level of both polarities.
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	let half_height = bounds.size.height / 2.0;
 	let paint_line = |offset: Pixels, window: &mut Window| {
@@ -35,15 +59,19 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	};
 	paint_line(px(0.0), window);
 	for decibels in GRID_DECIBELS {
-		let offset = half_height * level_fraction(10_f32.powf(decibels / 20.0));
+		let offset = half_height * grid_fraction(decibels);
 		paint_line(offset, window);
 		paint_line(-offset, window);
 	}
 }
 
+fn grid_fraction(decibels: i16) -> f32 {
+	level_fraction(10_f32.powf(f32::from(decibels) / 20.0))
+}
+
 fn paint_ranges(
 	bounds: Bounds<Pixels>,
-	ranges: &[SampleRange],
+	ranges: impl DoubleEndedIterator<Item = SampleRange>,
 	color: Rgba,
 	window: &mut Window,
 ) {
@@ -53,7 +81,7 @@ fn paint_ranges(
 	let right = px((f32::from(bounds.right()) * scale).floor() / scale);
 	let half_height = bounds.size.height / 2.0;
 	let mut left = right;
-	for range in ranges.iter().rev() {
+	for range in ranges.rev() {
 		left -= column_width;
 		if left < bounds.left() {
 			return;
