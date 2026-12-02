@@ -735,7 +735,6 @@ pub fn slider<V: 'static>(
 							.bg(theme::accent()),
 					),
 			)
-			.child(slider_thumb(fraction))
 			.on_mouse_down(
 				MouseButton::Left,
 				cx.listener(move |view, event: &MouseDownEvent, _, cx| {
@@ -757,7 +756,8 @@ pub fn slider<V: 'static>(
 					on_key_up(view, fraction, true, cx);
 				}
 			}))
-	});
+	})
+	.focus_part(move |is_focused| slider_thumb(fraction, is_focused));
 	let mut container = div().flex().flex_1().child(track);
 	if setup.is_dragging {
 		let bounds_for_move = Rc::clone(&setup.track_bounds);
@@ -795,7 +795,7 @@ pub fn slider<V: 'static>(
 	container.into_any_element()
 }
 
-fn slider_thumb(fraction: f32) -> Div {
+fn slider_thumb(fraction: f32, is_focused: bool) -> Div {
 	div()
 		.absolute()
 		.left(relative(fraction))
@@ -803,7 +803,8 @@ fn slider_thumb(fraction: f32) -> Div {
 		.w(theme::SLIDER_THUMB_WIDTH)
 		.h(theme::SLIDER_THUMB_HEIGHT)
 		.rounded(theme::RADIUS)
-		.bg(theme::text())
+		.bg(if is_focused { theme::accent() } else { theme::text() })
+		.when(is_focused, |thumb| thumb.border_1().border_color(theme::focus_border()))
 }
 
 /// The fraction after a slider key, or `None` for other keys.

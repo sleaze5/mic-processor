@@ -69,7 +69,7 @@ Each component extends the system. Do not optimize one component at the cost of 
 - A choice with up to 4 options is a segmented control. A choice with more options is a select.
 - A select opens on Enter, Space, or an arrow. Arrows, Home, and End move in its menu, Enter selects, and Escape closes it. A click on the selected option changes nothing.
 - A slider moves by 1% with an arrow, by 10% with Page Up and Page Down, and to its ends with Home and End.
-- Show the keyboard focus by the color of the border alone. It never adds an outline or grows the control, and a control without a border shows one inside its bounds. Show it only after the user pressed a key, and scroll the focused control into view.
+- Show the keyboard focus by the color of the border alone. It never adds an outline or grows the control, and a control without a border shows one inside its bounds. A slider colors its thumb. Show the focus only after the user pressed a key, and scroll the focused control into view.
 - Drag shows a preview under the pointer and a line where the part lands. Move up and Move down do the same from the keyboard.
 - A notice says what happened, and has a button for its recovery. The user can dismiss the result of an action.
 

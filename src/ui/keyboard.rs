@@ -42,6 +42,8 @@ impl KeyboardNavigation {
 pub struct Control {
 	id: ElementId,
 	element: Stateful<Div>,
+	/// A part that shows the focus by itself, in place of a border.
+	focus_part: Option<Box<dyn FnOnce(bool) -> Div>>,
 }
 
 impl Control {
@@ -50,7 +52,13 @@ impl Control {
 		build: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
 	) -> Self {
 		let id = id.into();
-		Self { element: build(div().id(id.clone()).relative()), id }
+		Self { element: build(div().id(id.clone()).relative()), id, focus_part: None }
+	}
+
+	/// Adds a part that shows whether the control has the visible focus.
+	pub fn focus_part(mut self, part: impl FnOnce(bool) -> Div + 'static) -> Self {
+		self.focus_part = Some(Box::new(part));
+		self
 	}
 
 	pub fn on_click(
@@ -71,7 +79,8 @@ impl RenderOnce for Control {
 		let is_focus_visible = focus.is_focused(window)
 			&& cx.global::<KeyboardNavigation>().is_focus_visible;
 		let mut element = self.element;
-		let has_border = element.style().border_widths.top.is_some();
+		let has_border =
+			self.focus_part.is_some() || element.style().border_widths.top.is_some();
 		element
 			.track_focus(&focus)
 			.when(is_focus_visible, |control| {
@@ -88,6 +97,7 @@ impl RenderOnce for Control {
 						.border_color(theme::focus_border()),
 				)
 			})
+			.children(self.focus_part.map(|part| part(is_focus_visible)))
 			.child(reveal_when_focused(focus))
 	}
 }
