@@ -54,7 +54,7 @@ A checked item builds, and its tests pass. An item that needs real devices is ch
 The effects need this groundwork first. Each item is one commit.
 
 - [x] Parameters that every effect shares: range, unit, linear or logarithmic scale, default, validation, text, and atomic values that the audio thread reads
-- [ ] Smoothing of parameter changes, and effect meters: input peak, output peak, gain reduction, and voice probability
+- [x] Smoothing of parameter changes, and effect meters: input peak, output peak, gain reduction, and voice probability
 - [x] Replace a running effect, because a lookahead change also changes the latency
 - [ ] Save the effects, their order, parameters, and bypass states in a versioned profile file, and rebuild the chain from it after each restart of the route
 - [ ] Effect cards: expand, bypass, Move up, Move down, Remove, and the Add effect menu
@@ -73,7 +73,7 @@ Each effect gets measurement tests with independent expected values. The control
 5. RNNoise Suppression
 6. Parametric EQ
 
-- [ ] Preamp: gain in dB from a slider or a typed value, smoothing, reset to 0 dB, and polarity inversion
+- [x] Preamp: gain in dB from a slider or a typed value, smoothing, reset to 0 dB, and polarity inversion
 - [ ] Compressor: threshold, ratio, knee, attack, release, automatic release, lookahead, peak detection or RMS detection with an RMS window in ms, makeup gain, automatic makeup gain, dry and wet levels, an output limit, and gain reduction
 - [ ] Noise gate and downward expander: gate or expander mode, threshold, hysteresis, ratio for the expander, range, attack, hold, release, lookahead, peak detection or RMS detection with an RMS window in ms, dry and wet levels, and gain reduction
 - [ ] True Peak Limiter: port `../true-peak-limiter`: lookahead, release, input gain, ceiling in dBTP, gain reduction, and reported latency

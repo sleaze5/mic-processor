@@ -13,10 +13,10 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
     - `engine`: the real-time route: WASAPI stream threads, channel mixing with live changes, resampling, blocks, the effect chain, clock drift correction, format conversion, the monitor output, meters, and waveforms.
     - `settings`: persistence of the app settings, and later of profiles.
     - `metadata`: the identity constants of the project.
-    - `dsp`: the common effect interface, and later the six effects, in pure Rust with no Windows or GPUI imports.
+    - `dsp`: the effects, their parameters and meters, and the common effect interface, in pure Rust with no Windows or GPUI imports.
 - `src/main.rs`, `src/app.rs`, and `src/ui/`: the binary. `app.rs` owns the lifecycle of the route and every user action. `src/ui/` holds the GPUI window, its building blocks, and one file for each panel. Later also the tray icon, startup, and the single instance.
 - `build.rs`: embeds the Windows version resource from `src/metadata.rs`.
-- `tests/`: integration tests through the public interface of the library. `tests/route/` runs the route on simulated device clocks, and `tests/chain.rs` runs the effect chain with test effects.
+- `tests/`: integration tests through the public interface of the library. `tests/route/` runs the route on simulated device clocks, `tests/chain.rs` runs the effect chain with test effects, and `tests/effects/` measures the built-in effects.
 - `xtask/`: the task runner.
 
 ## Module rules

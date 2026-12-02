@@ -1,8 +1,14 @@
 //! The built-in effects and the interface that they share. This module is pure
 //! signal processing: it imports nothing from Windows, GPUI, or the engine.
 
+mod effect_meters;
+mod effect_state;
 mod parameter;
+mod preamp;
+mod smoothing;
 
+pub use effect_meters::{EffectLevels, EffectMeters};
+pub use effect_state::{EffectKind, EffectState};
 pub use parameter::{Parameter, ParameterKind, ParameterValues, Scale, Unit};
 
 /// One effect of the chain. It processes mono blocks at 48 kHz in place.
@@ -21,4 +27,8 @@ pub trait Effect: Send {
 	/// The delay that the effect adds, in samples. It must stay the same after
 	/// `prepare`, because the chain aligns the bypass path to it.
 	fn latency_samples(&self) -> usize;
+}
+
+fn decibels_to_gain(decibels: f32) -> f32 {
+	10_f32.powf(decibels / 20.0)
 }
