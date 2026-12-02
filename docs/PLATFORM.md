@@ -43,6 +43,7 @@ profiles\           # One file for each profile, named after it, with the same b
 Logs come later.
 
 - Resolve every data path through the `storage` module. Do not rely on the working directory.
+- Validate every name from the user or a file before it becomes part of a path, so that no path leaves the data directory.
 - Never log the data path, because paths usually contain the user name.
 
 ## Platform checklist
@@ -53,4 +54,5 @@ Logs come later.
 - [ ] The only persistent registry entry is the per-user Run value for Start with Windows.
 - [ ] VB-CABLE stays optional, and the app never bundles, downloads, or installs it.
 - [ ] Every data path resolves through the `storage` module, and no log contains it.
+- [ ] Each name that becomes part of a path is validated, and no path leaves the data directory.
 - [ ] Each claimed Windows version is verified against the dependencies.

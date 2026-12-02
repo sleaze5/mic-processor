@@ -81,6 +81,7 @@ Tests are welcome where they can catch a real bug. Only good tests are allowed.
 - Search for an existing function before you write one, and reuse or extend it. Never leave two implementations of the same behavior.
 - Define a type or value that several modules need once, in the module that owns it.
 - Set state that must change together in one function or one type, so that no caller can set one part without the other.
+- Put a step that every caller must take, such as a reset before a switch, inside the function that the callers call. A caller must not need to know a call order or a convention.
 - Keep public interfaces and data models minimal, typed, and consistent with existing code.
 - Remove dead code, commented-out code, and debug output such as `println!` and `dbg!`. When a change makes a function, field, variant, or parameter unused, remove it in the same change.
 - Before you call code unused, search the whole repository, including `tests/`, `xtask/`, and `build.rs`.
@@ -96,5 +97,6 @@ Tests are welcome where they can catch a real bug. Only good tests are allowed.
 - [ ] Each new test checks behavior through a public interface, with an independently known expected value, and is deterministic or marked as a hardware test.
 - [ ] No abstraction, option, or parameter serves only a hypothetical need.
 - [ ] The change reuses existing code and leaves one implementation of each behavior.
+- [ ] No caller must know a call order or a step that the function it calls could take.
 - [ ] No dead code, commented-out code, or debug output remains. Nothing that the change made unused remains.
 - [ ] The code follows the style of the surrounding code.
