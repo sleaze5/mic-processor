@@ -8,8 +8,8 @@ use gpui::{AnyElement, Bounds, Context, Div, Window, div, prelude::*};
 use mic_processor::engine::ChannelMix;
 
 use super::controls::{
-	SelectOption, SelectSetup, SliderSetup, Tone, badge, card_header, chain_stage,
-	muted_text, notice, segmented, select, slider,
+	Panel, SelectOption, SelectSetup, SliderSetup, Tone, badge, card_header,
+	chain_stage, muted_text, notice, segmented, select, slider,
 };
 use super::{MainWindow, SelectId, icons, theme};
 
@@ -20,9 +20,9 @@ impl MainWindow {
 		&mut self,
 		window: &Window,
 		cx: &mut Context<Self>,
-	) -> Div {
+	) -> Panel {
 		let Some(mix) = self.controller.channel_mix() else {
-			return chain_stage().child(card_header(
+			return chain_stage(card_header(
 				&self.icon_font,
 				icons::EQUALIZER,
 				"Channel mix",
@@ -50,7 +50,7 @@ impl MainWindow {
 			.into_any_element(),
 			_ => self.render_mix_select(selected, channel_count, window, cx),
 		};
-		let stage = chain_stage().child(card_header(
+		let stage = chain_stage(card_header(
 			&self.icon_font,
 			icons::EQUALIZER,
 			"Channel mix",
@@ -197,7 +197,7 @@ impl MainWindow {
 					.items_center()
 					.justify_center()
 					.size(theme::SEGMENT_HEIGHT)
-					.rounded_sm()
+					.rounded(theme::RADIUS)
 					.bg(theme::inset())
 					.border_1()
 					.border_color(theme::border())

@@ -1,12 +1,12 @@
 //! The input card: the input device, the capture mode, and the block size.
 
-use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*};
+use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection};
 use mic_processor::engine::{BlockSize, CaptureMode};
 
 use super::controls::{
-	SelectOption, SelectSetup, Tone, badge, card, card_header, field, muted_text,
-	notice, segmented, select,
+	Panel, SelectOption, SelectSetup, Tone, badge, card, card_header, field,
+	muted_text, notice, segmented, select,
 };
 use super::{MainWindow, SelectId, formats, icons, theme};
 
@@ -15,7 +15,11 @@ const CAPTURE_MODES: [CaptureMode; 3] =
 const CAPTURE_MODE_LABELS: [&str; 3] = ["Shared Raw", "Shared", "Exclusive"];
 
 impl MainWindow {
-	pub(super) fn render_input(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+	pub(super) fn render_input(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Panel {
 		let requested_mode = self.controller.settings().capture_mode;
 		let active_mode =
 			self.controller.engine().map(|engine| engine.details().active_capture_mode);
@@ -27,8 +31,7 @@ impl MainWindow {
 			None => div(),
 		};
 		let has_fallen_back = active_mode.is_some_and(|mode| mode != requested_mode);
-		card()
-			.child(card_header(&self.icon_font, icons::MICROPHONE, "Input", status))
+		card(card_header(&self.icon_font, icons::MICROPHONE, "Input", status))
 			.child(self.render_input_picker(window, cx))
 			.child(field(
 				"Capture mode",

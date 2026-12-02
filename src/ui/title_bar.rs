@@ -34,7 +34,7 @@ pub fn title_bar(
 				.h_full()
 				.items_center()
 				.gap_3()
-				.px_4()
+				.px_3()
 				.window_control_area(WindowControlArea::Drag)
 				.child(
 					div()
@@ -53,7 +53,7 @@ pub fn title_bar(
 							div()
 								.flex_none()
 								.size(theme::STATUS_DOT_SIZE)
-								.rounded_full()
+								.rounded(theme::RADIUS)
 								.bg(status.color),
 						)
 						.child(

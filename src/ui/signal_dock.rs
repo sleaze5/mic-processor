@@ -53,7 +53,7 @@ impl MainWindow {
 					.flex()
 					.flex_col()
 					.gap_3()
-					.px_4()
+					.px_3()
 					.py_3()
 					.child(main_row)
 					.child(match self.controller.engine() {
@@ -91,7 +91,7 @@ impl MainWindow {
 				div()
 					.id("waveform")
 					.h(theme::WAVEFORM_HEIGHT)
-					.rounded_md()
+					.rounded(theme::RADIUS)
 					.overflow_hidden()
 					.bg(theme::inset())
 					.border_1()
@@ -173,7 +173,7 @@ fn level_readout(label: &'static str, color: Rgba, level: DisplayedLevel) -> Div
 		.items_center()
 		.gap_x_2()
 		.text_xs()
-		.child(div().size(theme::LEGEND_SIZE).rounded_sm().bg(color))
+		.child(div().size(theme::LEGEND_SIZE).rounded(theme::RADIUS).bg(color))
 		.child(label)
 		.child(
 			div()

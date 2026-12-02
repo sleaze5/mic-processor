@@ -1,9 +1,9 @@
 //! The chain card: the channel mix, the effects, and the processing switch.
 
-use gpui::{Context, Div, Window, div, prelude::*};
+use gpui::{Context, Window, div, prelude::*};
 use mic_processor::engine::PROCESSING_SAMPLE_RATE;
 
-use super::controls::{Tone, badge, card, card_header, muted_text, notice, switch};
+use super::controls::{Panel, Tone, badge, card, card_header, muted_text, notice, switch};
 use super::{MainWindow, icons, theme};
 
 impl MainWindow {
@@ -11,7 +11,7 @@ impl MainWindow {
 		&mut self,
 		window: &Window,
 		cx: &mut Context<Self>,
-	) -> Div {
+	) -> Panel {
 		let channel_mix = self.render_channel_mix(window, cx);
 		let is_processing = self.controller.is_processing();
 		let chain = self.controller.engine().map(|engine| engine.controls().chain());
@@ -39,7 +39,7 @@ impl MainWindow {
 				.items_center()
 				.gap_1()
 				.py_4()
-				.rounded_md()
+				.rounded(theme::RADIUS)
 				.border_1()
 				.border_dashed()
 				.border_color(theme::border_strong())
@@ -57,13 +57,7 @@ impl MainWindow {
 		let add_effect = div().flex().child(
 			div().w(theme::PICKER_MIN_WIDTH).child(self.render_add_effect(window, cx)),
 		);
-		card()
-			.child(card_header(
-				&self.icon_font,
-				icons::LIST,
-				"Processing chain",
-				trailing,
-			))
+		card(card_header(&self.icon_font, icons::LIST, "Processing chain", trailing))
 			.when(!is_processing, |card| {
 				card.child(notice(
 					&self.icon_font,

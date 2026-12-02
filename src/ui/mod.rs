@@ -29,7 +29,7 @@ use std::time::Duration;
 use gpui::{
 	App, Application, Bounds, Context, FocusHandle, Pixels, ScrollHandle, SharedString,
 	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-	point, prelude::*, px, size,
+	point, prelude::*, px, relative, size,
 };
 use mic_processor::engine::{SignalLevel, WaveformSpan};
 use windows::UI::ViewManagement::UISettings;
@@ -382,6 +382,7 @@ impl Render for MainWindow {
 			.flex_col()
 			.bg(theme::window_background())
 			.text_color(theme::text())
+			.line_height(relative(theme::LINE_HEIGHT))
 			.child(title_bar(self.title_bar_status(), &self.icon_font, window))
 			.child(
 				div()
@@ -402,7 +403,7 @@ impl Render for MainWindow {
 									.flex()
 									.flex_col()
 									.gap_3()
-									.p_4()
+									.p_3()
 									.children(self.render_route_notice(cx))
 									.children(self.render_action_notice(cx))
 									.child(
@@ -418,8 +419,7 @@ impl Render for MainWindow {
 													.flex_basis(theme::COLUMN_MIN_WIDTH)
 													.min_w_0()
 													.child(
-														self.render_input(window, cx)
-															.flex_1(),
+														self.render_input(window, cx),
 													),
 											)
 											.child(
@@ -430,8 +430,7 @@ impl Render for MainWindow {
 													.flex_basis(theme::COLUMN_MIN_WIDTH)
 													.min_w_0()
 													.child(
-														self.render_output(window, cx)
-															.flex_1(),
+														self.render_output(window, cx),
 													),
 											),
 									)

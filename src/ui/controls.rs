@@ -32,34 +32,72 @@ pub fn icon(icon_font: &SharedString, glyph: &'static str, color: Rgba) -> Div {
 		.child(glyph)
 }
 
-/// A surface for one part of the route.
-pub fn card() -> Div {
-	div()
-		.flex()
-		.flex_col()
-		.gap_3()
-		.p_4()
-		.rounded_lg()
-		.bg(theme::surface())
-		.border_1()
-		.border_color(theme::border())
+/// A part of the window with a title strip above its content. A panel without
+/// content is only its strip.
+#[derive(IntoElement)]
+pub struct Panel {
+	header: AnyElement,
+	content: Div,
+	background: Rgba,
+	has_content: bool,
 }
 
-/// One step of the chain inside its card.
-pub fn chain_stage() -> Div {
-	div()
-		.flex()
-		.flex_col()
-		.gap_3()
-		.p_3()
-		.rounded_md()
-		.bg(theme::inset())
-		.border_1()
-		.border_color(theme::border())
+impl Panel {
+	fn new(header: impl IntoElement, background: Rgba) -> Self {
+		Self {
+			header: header.into_any_element(),
+			content: div().flex().flex_col().gap_3().p_3(),
+			background,
+			has_content: false,
+		}
+	}
 }
 
-/// The title row of a card: an icon, the title, and controls or a status on the
-/// right.
+impl ParentElement for Panel {
+	fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+		for element in elements {
+			self.content.extend([element]);
+			self.has_content = true;
+		}
+	}
+}
+
+impl RenderOnce for Panel {
+	fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+		div()
+			.flex()
+			.flex_col()
+			.flex_grow()
+			.rounded(theme::RADIUS)
+			.bg(self.background)
+			.border_1()
+			.border_color(theme::border())
+			.child(
+				div()
+					.flex_none()
+					.px_3()
+					.bg(theme::panel_header())
+					.when(self.has_content, |strip| {
+						strip.border_b_1().border_color(theme::border())
+					})
+					.child(self.header),
+			)
+			.when(self.has_content, |panel| panel.child(self.content))
+	}
+}
+
+/// A panel for one part of the route.
+pub fn card(header: impl IntoElement) -> Panel {
+	Panel::new(header, theme::surface())
+}
+
+/// A panel for one step of the chain inside its card.
+pub fn chain_stage(header: impl IntoElement) -> Panel {
+	Panel::new(header, theme::inset())
+}
+
+/// The title strip of a panel: an icon, the title, and controls or a status on
+/// the right.
 pub fn card_header(
 	icon_font: &SharedString,
 	glyph: &'static str,
@@ -71,7 +109,7 @@ pub fn card_header(
 		.items_center()
 		.justify_between()
 		.gap_3()
-		.min_h(theme::CARD_HEADER_HEIGHT)
+		.min_h(theme::PANEL_HEADER_HEIGHT)
 		.child(
 			div()
 				.flex()
@@ -120,7 +158,7 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 		.flex_none()
 		.px_2()
 		.py(px(2.0))
-		.rounded_sm()
+		.rounded(theme::RADIUS)
 		.text_xs()
 		.font_weight(gpui::FontWeight::MEDIUM)
 		.text_color(text_color)
@@ -137,7 +175,7 @@ pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
 		.gap_2()
 		.px_3()
 		.py_2()
-		.rounded_md()
+		.rounded(theme::RADIUS)
 		.bg(theme::warning_tint())
 		.child(icon(icon_font, icons::WARNING, theme::warning()))
 		.child(
@@ -179,7 +217,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Contr
 			.justify_center()
 			.h(theme::CONTROL_HEIGHT)
 			.px_3()
-			.rounded_md()
+			.rounded(theme::RADIUS)
 			.border_1()
 			.text_xs()
 			.font_weight(gpui::FontWeight::MEDIUM)
@@ -219,7 +257,7 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 					.w(theme::SWITCH_WIDTH)
 					.h(theme::SWITCH_HEIGHT)
 					.p(px(2.0))
-					.rounded_full()
+					.rounded(theme::RADIUS)
 					.bg(track_color)
 					.border_1()
 					.border_color(border_color)
@@ -227,8 +265,9 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 					.when(is_on, Styled::justify_end)
 					.child(
 						div()
-							.size(theme::SWITCH_THUMB_SIZE)
-							.rounded_full()
+							.w(theme::SWITCH_THUMB_WIDTH)
+							.h(theme::SWITCH_THUMB_HEIGHT)
+							.rounded(theme::RADIUS)
 							.bg(thumb_color),
 					),
 			)
@@ -249,7 +288,7 @@ pub fn icon_button(
 			.items_center()
 			.justify_center()
 			.size(theme::CONTROL_HEIGHT)
-			.rounded_md()
+			.rounded(theme::RADIUS)
 			.cursor_pointer()
 			.hover(|button| button.bg(theme::hover()))
 			.active(|button| button.bg(theme::selected()))
@@ -271,9 +310,7 @@ pub fn segmented<V: 'static>(
 	div()
 		.flex()
 		.flex_none()
-		.p(px(2.0))
-		.gap(px(2.0))
-		.rounded_md()
+		.rounded(theme::RADIUS)
 		.bg(theme::inset())
 		.border_1()
 		.border_color(theme::control_border())
@@ -286,24 +323,19 @@ pub fn segmented<V: 'static>(
 					.items_center()
 					.h(theme::SEGMENT_HEIGHT)
 					.px_3()
-					.rounded_sm()
-					.border_1()
 					.text_xs()
 					.font_weight(gpui::FontWeight::MEDIUM)
 					.cursor_pointer()
+					.when(index > 0, |segment| {
+						segment.border_l_1().border_color(theme::control_border())
+					})
 					.map(|segment| {
 						if is_selected {
-							segment
-								.border_color(theme::control_border())
-								.bg(theme::selected())
-								.text_color(theme::text())
+							segment.bg(theme::accent_fill()).text_color(theme::text())
 						} else {
-							segment
-								.border_color(theme::inset())
-								.text_color(theme::text_muted())
-								.hover(|segment| {
-									segment.bg(theme::hover()).text_color(theme::text())
-								})
+							segment.text_color(theme::text_muted()).hover(|segment| {
+								segment.bg(theme::hover()).text_color(theme::text())
+							})
 						}
 					})
 					.child(*label)
@@ -332,7 +364,7 @@ impl Render for TextTooltip {
 			.max_w(px(360.0))
 			.px_2()
 			.py_1()
-			.rounded_md()
+			.rounded(theme::RADIUS)
 			.bg(theme::overlay())
 			.border_1()
 			.border_color(theme::border_strong())
@@ -404,7 +436,7 @@ pub fn select<V: 'static>(
 				theme::CONTROL_HEIGHT
 			})
 			.px_3()
-			.rounded_md()
+			.rounded(theme::RADIUS)
 			.border_1()
 			.border_color(if is_open {
 				theme::accent()
@@ -488,7 +520,16 @@ fn select_label(label: SharedString, detail: Option<SharedString>) -> Div {
 		.flex_col()
 		.flex_1()
 		.min_w_0()
-		.child(div().truncate().text_sm().child(label))
+		.child(
+			div()
+				.truncate()
+				.map(
+					|text| {
+						if detail.is_some() { text.text_sm() } else { text.text_xs() }
+					},
+				)
+				.child(label),
+		)
 		.children(detail.filter(|detail| !detail.is_empty()).map(|detail| {
 			div()
 				.truncate()
@@ -538,7 +579,7 @@ where
 		.max_h(theme::MENU_MAX_HEIGHT)
 		.overflow_y_scroll()
 		.p_1()
-		.rounded_lg()
+		.rounded(theme::RADIUS)
 		.bg(theme::overlay())
 		.border_1()
 		.border_color(theme::control_border())
@@ -585,8 +626,8 @@ where
 			.gap_2()
 			.px_2()
 			.py_1()
-			.rounded_md()
-			.text_sm()
+			.rounded(theme::RADIUS)
+			.text_xs()
 			.cursor_pointer()
 			.when(highlighted == index, |row| row.bg(theme::selected()))
 			.on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, window, cx| {
@@ -674,25 +715,17 @@ pub fn slider<V: 'static>(
 				div()
 					.w_full()
 					.h(theme::SLIDER_TRACK_HEIGHT)
-					.rounded_full()
+					.rounded(theme::RADIUS)
 					.bg(theme::control_border())
 					.child(
 						div()
 							.h_full()
 							.w(relative(fraction))
-							.rounded_full()
+							.rounded(theme::RADIUS)
 							.bg(theme::accent()),
 					),
 			)
-			.child(
-				div()
-					.absolute()
-					.left(relative(fraction))
-					.ml(-theme::SLIDER_THUMB_SIZE / 2.0)
-					.size(theme::SLIDER_THUMB_SIZE)
-					.rounded_full()
-					.bg(theme::text()),
-			)
+			.child(slider_thumb(fraction))
 			.on_mouse_down(
 				MouseButton::Left,
 				cx.listener(move |view, event: &MouseDownEvent, _, cx| {
@@ -750,6 +783,17 @@ pub fn slider<V: 'static>(
 		));
 	}
 	container.into_any_element()
+}
+
+fn slider_thumb(fraction: f32) -> Div {
+	div()
+		.absolute()
+		.left(relative(fraction))
+		.ml(-theme::SLIDER_THUMB_WIDTH / 2.0)
+		.w(theme::SLIDER_THUMB_WIDTH)
+		.h(theme::SLIDER_THUMB_HEIGHT)
+		.rounded(theme::RADIUS)
+		.bg(theme::text())
 }
 
 /// The fraction after a slider key, or `None` for other keys.

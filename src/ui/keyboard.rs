@@ -77,7 +77,7 @@ impl RenderOnce for Control {
 					div()
 						.absolute()
 						.inset(-theme::FOCUS_RING_OFFSET)
-						.rounded_lg()
+						.rounded(theme::RADIUS)
 						.border_2()
 						.border_color(theme::focus_ring()),
 				)

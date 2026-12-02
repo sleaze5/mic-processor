@@ -1,16 +1,20 @@
 //! The output card: the output device and the default microphone of Windows.
 
-use gpui::{AnyElement, Context, Div, Window, div, prelude::*};
+use gpui::{AnyElement, Context, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, is_vb_audio_cable};
 
 use super::controls::{
-	SelectSetup, button, card, card_header, field, muted_text, notice, select,
+	Panel, SelectSetup, button, card, card_header, field, muted_text, notice, select,
 };
 use super::input_panel::endpoint_option;
 use super::{MainWindow, SelectId, formats, icons};
 
 impl MainWindow {
-	pub(super) fn render_output(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+	pub(super) fn render_output(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Panel {
 		let settings = self.controller.settings();
 		let output = self
 			.controller
@@ -18,8 +22,7 @@ impl MainWindow {
 		let roles = self.controller.default_roles();
 		let has_split_roles =
 			self.controller.default_microphone().is_some() && !roles.is_every_role();
-		card()
-			.child(card_header(&self.icon_font, icons::SPEAKERS, "Output", div()))
+		card(card_header(&self.icon_font, icons::SPEAKERS, "Output", div()))
 			.child(self.render_output_picker(window, cx))
 			.when(output.is_some_and(|output| !is_vb_audio_cable(output)), |card| {
 				card.child(notice(

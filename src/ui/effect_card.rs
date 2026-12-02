@@ -5,8 +5,8 @@ use mic_processor::dsp::{EffectKind, EffectLevels, EffectState, ParameterKind};
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
-	SelectOption, SelectSetup, chain_stage, icon, icon_button, muted_text, select,
-	switch,
+	Panel, SelectOption, SelectSetup, chain_stage, icon, icon_button, muted_text,
+	select, switch,
 };
 use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
@@ -86,10 +86,9 @@ impl MainWindow {
 		view: &EffectView,
 		window: &Window,
 		cx: &mut Context<Self>,
-	) -> Div {
+	) -> Panel {
 		let is_expanded = self.expanded_effects.contains(&view.key);
-		let card =
-			chain_stage().child(self.render_effect_header(view, is_expanded, cx));
+		let card = chain_stage(self.render_effect_header(view, is_expanded, cx));
 		if !is_expanded {
 			return card;
 		}
@@ -142,6 +141,7 @@ impl MainWindow {
 			.flex()
 			.items_center()
 			.gap_2()
+			.min_h(theme::PANEL_HEADER_HEIGHT)
 			.child(title)
 			.child(switch(key.element_id("bypass"), "Bypass", is_bypassed).on_click(
 				cx.listener(move |main_window, _, _, cx| {

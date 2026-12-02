@@ -219,7 +219,7 @@ impl MainWindow {
 				.w(theme::VALUE_FIELD_WIDTH)
 				.h(theme::CONTROL_HEIGHT)
 				.px_2()
-				.rounded_md()
+				.rounded(theme::RADIUS)
 				.border_1()
 				.border_color(if is_editing {
 					theme::accent()

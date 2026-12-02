@@ -4,13 +4,13 @@
 use gpui::{Context, Div, div, prelude::*};
 use mic_processor::engine::{BlockSize, Engine, PROCESSING_SAMPLE_RATE};
 
-use super::controls::{card, card_header, fact, icon, muted_text};
+use super::controls::{Panel, card, card_header, fact, icon, muted_text};
 use super::keyboard::Control;
 use super::input_panel::capture_mode_label;
 use super::{MainWindow, formats, icons, theme};
 
 impl MainWindow {
-	pub(super) fn render_diagnostics(&self, cx: &mut Context<Self>) -> Div {
+	pub(super) fn render_diagnostics(&self, cx: &mut Context<Self>) -> Panel {
 		let chevron = if self.is_diagnostics_open {
 			icons::CHEVRON_DOWN
 		} else {
@@ -28,7 +28,7 @@ impl MainWindow {
 			main_window.is_diagnostics_open = !main_window.is_diagnostics_open;
 			cx.notify();
 		}));
-		let diagnostics = card().child(header);
+		let diagnostics = card(header);
 		if !self.is_diagnostics_open {
 			return diagnostics;
 		}
