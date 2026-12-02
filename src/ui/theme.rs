@@ -72,8 +72,6 @@ pub const SWITCH_WIDTH: Pixels = px(28.0);
 pub const SWITCH_HEIGHT: Pixels = px(14.0);
 pub const SWITCH_THUMB_WIDTH: Pixels = px(10.0);
 pub const SWITCH_THUMB_HEIGHT: Pixels = px(8.0);
-/// The focus ring surrounds a control, with a small gap.
-pub const FOCUS_RING_OFFSET: Pixels = px(3.0);
 /// Technical values, such as formats and endpoint IDs, use a monospace font
 /// that every Windows version has.
 pub const MONOSPACE_FONT: &str = "Consolas";
@@ -128,7 +126,8 @@ pub fn control_border() -> Rgba {
 	rgb(0x6a_70_7a)
 }
 
-pub fn focus_ring() -> Rgba {
+/// The border of the control with the keyboard focus.
+pub fn focus_border() -> Rgba {
 	rgb(0xb8_e0_c6)
 }
 

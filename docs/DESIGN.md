@@ -13,7 +13,7 @@ Design the interface as one system. Take every value from the theme, and judge e
 1. Geometric harmony: Derive each inset, border width, and proportion from adjacent elements, and use one radius for everything.
 2. Optical precision: Align to perceived edges and visual weight, not to bounding boxes. Center asymmetric glyphs optically. Align adjacent text on one baseline. Balance icon size and stroke against adjacent text.
 3. System-wide consistency: Use one spacing scale, type scale, set of color roles, elevation order, radius, and motion set. A one-off value is a defect. Give a role the same appearance and behavior everywhere.
-4. Intentional microdetails: Hairlines, separators, icon stroke, focus rings, and interaction states are part of the design. Fix each small inconsistency, because they accumulate.
+4. Intentional microdetails: Hairlines, separators, icon stroke, focus borders, and interaction states are part of the design. Fix each small inconsistency, because they accumulate.
 5. Desktop environmental harmony: Make the interface feel like a native Windows tool, with desktop density, window chrome, and pointer and keyboard conventions. Do not use web page patterns, such as hero sections, oversized cards, gradients, or glass surfaces.
 6. Refinement over decoration: Give each element a function. Do not add gradients, glows, blur, decorative illustration, or decorative shadows. Make hierarchy with weight, color step, spacing, and grouping.
 7. Interaction craftsmanship: Show clear cause and effect. Give feedback immediately and in proportion to the action.
@@ -69,7 +69,7 @@ Each component extends the system. Do not optimize one component at the cost of 
 - A choice with up to 4 options is a segmented control. A choice with more options is a select.
 - A select opens on Enter, Space, or an arrow. Arrows, Home, and End move in its menu, Enter selects, and Escape closes it. A click on the selected option changes nothing.
 - A slider moves by 1% with an arrow, by 10% with Page Up and Page Down, and to its ends with Home and End.
-- Show the focus ring only after the user pressed a key, and scroll the focused control into view.
+- Show the keyboard focus by the color of the border alone. It never adds an outline or grows the control, and a control without a border shows one inside its bounds. Show it only after the user pressed a key, and scroll the focused control into view.
 - Drag shows a preview under the pointer and a line where the part lands. Move up and Move down do the same from the keyboard.
 - A notice says what happened, and has a button for its recovery. The user can dismiss the result of an action.
 
@@ -88,7 +88,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - `src/ui/title_bar.rs`: the title bar with the status dot, the drag area, and the window controls.
 - `src/ui/controls.rs`: `Panel` with its title strip, as `card` for each part of the route and as `chain_stage` for one step of the chain, `card_header` for the strip, `group_panel` for related parameters of an effect, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `icon_button` with a tooltip that names its action, `switch`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
-- `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
+- `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus border, and the scroll position that keeps the focus visible.
 - `src/ui/effect_card.rs`: one effect of the chain, with its header, meters, and parameters.
 - `src/ui/effect_drag.rs`: the grip strip of an effect, the preview while the user drags it, and the line where it lands.
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
@@ -113,7 +113,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 ## Accessibility
 
 - Give all text a contrast ratio of at least 4.5:1 against its background.
-- Give meaningful indicators, such as meters, state indicators, focus rings, and control boundaries, a contrast ratio of at least 3:1 against their background.
+- Give meaningful indicators, such as meters, state indicators, focus borders, and control boundaries, a contrast ratio of at least 3:1 against their background.
 - Do not rely on color alone. Pair semantic color with text, an icon, or another cue.
 - Make every action available from the keyboard. Keep a visible focus indicator, and keep the focus order the same as the visual order.
 - Give every drag reorder an accessible alternative: Move up and Move down.

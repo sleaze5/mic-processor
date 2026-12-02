@@ -1,4 +1,4 @@
-//! Keyboard access: the focus of a control, its visible focus ring, and the
+//! Keyboard access: the focus of a control, its visible focus border, and the
 //! scroll position that keeps a focused control in view.
 
 use gpui::{
@@ -11,7 +11,7 @@ use super::theme;
 /// The space that stays between a focused control and the edge of the content.
 const REVEAL_MARGIN: Pixels = px(16.0);
 
-/// How the user moves through the window. The focus ring shows only after the
+/// How the user moves through the window. The focus border shows only after the
 /// user pressed a key, so that a click shows none.
 #[derive(Default)]
 pub struct KeyboardNavigation {
@@ -70,16 +70,22 @@ impl RenderOnce for Control {
 			.clone();
 		let is_focus_visible = focus.is_focused(window)
 			&& cx.global::<KeyboardNavigation>().is_focus_visible;
-		self.element
+		let mut element = self.element;
+		let has_border = element.style().border_widths.top.is_some();
+		element
 			.track_focus(&focus)
 			.when(is_focus_visible, |control| {
+				control.border_color(theme::focus_border())
+			})
+			// A control without a border shows one inside its bounds.
+			.when(is_focus_visible && !has_border, |control| {
 				control.child(
 					div()
 						.absolute()
-						.inset(-theme::FOCUS_RING_OFFSET)
+						.inset_0()
 						.rounded(theme::RADIUS)
-						.border_2()
-						.border_color(theme::focus_ring()),
+						.border_1()
+						.border_color(theme::focus_border()),
 				)
 			})
 			.child(reveal_when_focused(focus))
