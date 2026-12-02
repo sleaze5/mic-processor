@@ -2,9 +2,10 @@
 //! taps, monitoring, the formats along the route, the latency, and dropouts.
 
 use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
-use mic_processor::engine::{Engine, RouteDetails};
+use mic_processor::engine::{Engine, PROCESSING_SAMPLE_RATE, RouteDetails, StreamFormat};
 
 use super::controls::{muted_text, text_tooltip};
+use super::formats::rate_and_channels;
 use super::meter::{decibel_text, level_bar, level_scale};
 use super::waveform::waveform;
 use super::{DisplayedLevel, MainWindow, formats, theme};
@@ -196,16 +197,13 @@ fn level_readout(label: &'static str, color: Rgba, level: DisplayedLevel) -> Div
 /// The sample rate and channels before and after the mono mix, such as
 /// "44.1 kHz · 2 ch → 48 kHz mono → 48 kHz · 2 ch".
 fn route_formats(details: RouteDetails) -> SharedString {
-	let summary = |format: mic_processor::engine::StreamFormat| {
-		format!(
-			"{} kHz · {} ch",
-			f64::from(format.sample_rate) / 1000.0,
-			format.channel_count
-		)
+	let summary = |format: StreamFormat| {
+		rate_and_channels(format.sample_rate, format.channel_count)
 	};
 	format!(
-		"{}  →  48 kHz mono  →  {}",
+		"{}  →  {} kHz mono  →  {}",
 		summary(details.input_format),
+		PROCESSING_SAMPLE_RATE / 1000,
 		summary(details.output_format)
 	)
 	.into()

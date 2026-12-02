@@ -8,9 +8,8 @@ use mic_processor::engine::{SampleEncoding, StreamFormat};
 /// Such as "48 kHz · 2 ch · 32-bit float".
 pub fn stream_format(format: StreamFormat) -> String {
 	format!(
-		"{} kHz · {} ch · {}",
-		f64::from(format.sample_rate) / 1000.0,
-		format.channel_count,
+		"{} · {}",
+		rate_and_channels(format.sample_rate, format.channel_count),
 		encoding(format.encoding)
 	)
 }
@@ -19,13 +18,18 @@ pub fn stream_format(format: StreamFormat) -> String {
 pub fn endpoint_format(endpoint: &Endpoint) -> String {
 	match (endpoint.sample_rate, endpoint.channel_count) {
 		(Some(sample_rate), Some(channel_count)) => {
-			format!("{} kHz · {channel_count} ch", f64::from(sample_rate) / 1000.0)
+			rate_and_channels(sample_rate, channel_count)
 		},
 		_ => String::new(),
 	}
 }
 
-pub fn encoding(encoding: SampleEncoding) -> &'static str {
+/// Such as "48 kHz · 2 ch".
+pub fn rate_and_channels(sample_rate: u32, channel_count: usize) -> String {
+	format!("{} kHz · {channel_count} ch", f64::from(sample_rate) / 1000.0)
+}
+
+fn encoding(encoding: SampleEncoding) -> &'static str {
 	match encoding {
 		SampleEncoding::Float32 => "32-bit float",
 		SampleEncoding::Int16 => "16-bit",
