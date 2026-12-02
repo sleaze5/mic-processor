@@ -102,74 +102,47 @@ impl Engine {
 	pub fn start(route: &EngineRoute) -> Result<Self, EngineError> {
 		let failure = Arc::new(Mutex::new(None));
 		let mut stream_threads = StreamThreads::default();
-		let (capture_opened_sender, capture_opened) = mpsc::channel();
-		let (capture_processor_sender, capture_processor) = mpsc::channel();
-		stream_threads.spawn("capture", {
-			let input = route.input.clone();
-			let capture_mode = route.capture_mode;
-			let stop_requested = Arc::clone(&stream_threads.stop_requested);
-			let failure = Arc::clone(&failure);
-			move || {
-				run_capture_thread(
-					&input,
-					capture_mode,
-					&capture_opened_sender,
-					&capture_processor,
-					&stop_requested,
-					&failure,
-				);
-			}
-		})?;
-		let (render_opened_sender, render_opened) = mpsc::channel();
-		let (render_processor_sender, render_processor) = mpsc::channel();
-		stream_threads.spawn("render", {
-			let output = route.output.clone();
-			let stop_requested = Arc::clone(&stream_threads.stop_requested);
-			let failure = Arc::clone(&failure);
-			move || {
-				run_render_thread(
-					&output,
-					StreamRole::Output,
-					&render_opened_sender,
-					&render_processor,
-					&stop_requested,
-					&failure,
-				);
-			}
-		})?;
-
-		let capture =
-			capture_opened.recv().map_err(|_| EngineError::ThreadsUnavailable)??;
-		let render =
-			render_opened.recv().map_err(|_| EngineError::ThreadsUnavailable)??;
+		let capture = stream_threads.spawn(
+			StreamRole::Input,
+			&route.input,
+			route.capture_mode,
+			&failure,
+			DeviceStream::capture,
+		)?;
+		let render = stream_threads.spawn(
+			StreamRole::Output,
+			&route.output,
+			CaptureMode::Shared,
+			&failure,
+			DeviceStream::render,
+		)?;
+		let capture_stream = capture.wait_until_opened()?;
+		let render_stream = render.wait_until_opened()?;
+		let channel_count = capture_stream.format.channel_count;
 		let processing = create_route(&RouteParameters {
-			input_format: capture.format,
-			output_format: render.format,
-			capture_period_frames: capture.period_frames,
-			render_period_frames: render.period_frames,
+			input_format: capture_stream.format,
+			output_format: render_stream.format,
+			capture_period_frames: capture_stream.period_frames,
+			render_period_frames: render_stream.period_frames,
 			block_size: route.block_size,
 			channel_mix: route
 				.channel_mix
 				.clone()
-				.filter(|mix| mix.channel_count() == capture.format.channel_count)
-				.unwrap_or_else(|| ChannelMix::equal(capture.format.channel_count)),
+				.filter(|mix| mix.channel_count() == channel_count)
+				.unwrap_or_else(|| ChannelMix::equal(channel_count)),
 		})?;
-		capture_processor_sender
-			.send(processing.capture)
-			.map_err(|_| EngineError::ThreadsUnavailable)?;
-		render_processor_sender
-			.send(processing.render)
-			.map_err(|_| EngineError::ThreadsUnavailable)?;
+		capture.run(processing.capture)?;
+		render.run(processing.render)?;
 
 		Ok(Self {
 			meters: processing.meters,
 			controls: processing.controls,
 			details: RouteDetails {
-				active_capture_mode: capture.active_mode,
-				input_format: capture.format,
-				output_format: render.format,
-				capture_period_frames: capture.period_frames,
-				render_period_frames: render.period_frames,
+				active_capture_mode: capture_stream.active_mode,
+				input_format: capture_stream.format,
+				output_format: render_stream.format,
+				capture_period_frames: capture_stream.period_frames,
+				render_period_frames: render_stream.period_frames,
 			},
 			failure,
 			monitor: None,
@@ -183,27 +156,16 @@ impl Engine {
 		self.stop_monitor();
 		let failure = Arc::new(Mutex::new(None));
 		let mut stream_threads = StreamThreads::default();
-		let (opened_sender, opened) = mpsc::channel();
-		let (processor_sender, processor) = mpsc::channel();
-		stream_threads.spawn("monitor", {
-			let device = device.clone();
-			let stop_requested = Arc::clone(&stream_threads.stop_requested);
-			let failure = Arc::clone(&failure);
-			move || {
-				run_render_thread(
-					&device,
-					StreamRole::Monitor,
-					&opened_sender,
-					&processor,
-					&stop_requested,
-					&failure,
-				);
-			}
-		})?;
-		let stream = opened.recv().map_err(|_| EngineError::ThreadsUnavailable)??;
-		let monitor =
-			self.controls.create_monitor(stream.format, stream.period_frames)?;
-		processor_sender.send(monitor).map_err(|_| EngineError::ThreadsUnavailable)?;
+		let render = stream_threads.spawn(
+			StreamRole::Monitor,
+			device,
+			CaptureMode::Shared,
+			&failure,
+			DeviceStream::render,
+		)?;
+		let stream = render.wait_until_opened()?;
+		render
+			.run(self.controls.create_monitor(stream.format, stream.period_frames)?)?;
 		self.monitor = Some(Monitor {
 			device: device.clone(),
 			failure,
@@ -292,17 +254,51 @@ struct StreamThreads {
 }
 
 impl StreamThreads {
-	fn spawn(
+	/// Starts a thread that opens the stream of `role` and reports its format, then
+	/// runs `run` with the processor that it receives.
+	fn spawn<P: Send + 'static>(
 		&mut self,
-		name: &str,
-		body: impl FnOnce() + Send + 'static,
-	) -> Result<(), EngineError> {
+		role: StreamRole,
+		endpoint: &EndpointId,
+		capture_mode: CaptureMode,
+		failure: &Arc<Mutex<Option<EngineError>>>,
+		run: fn(&DeviceStream, P, &AtomicBool) -> Result<(), WasapiError>,
+	) -> Result<StreamStart<P>, EngineError> {
+		let (opened_sender, opened) = mpsc::channel();
+		let (processor_sender, processor) = mpsc::channel();
+		let endpoint = endpoint.clone();
+		let stop_requested = Arc::clone(&self.stop_requested);
+		let failure = Arc::clone(failure);
 		let handle = thread::Builder::new()
-			.name(name.to_owned())
-			.spawn(body)
+			.name(role.thread_name().to_owned())
+			.spawn(move || {
+				let _pro_audio = ProAudioTask::join();
+				let stream =
+					match DeviceStream::open(&endpoint, role.direction(), capture_mode)
+					{
+						Ok(stream) => stream,
+						Err(error) => {
+							// The engine stops when it receives the error, or when the
+							// channel closes.
+							let error = EngineError::from_wasapi(role, error);
+							let _ = opened_sender.send(Err(error));
+							return;
+						},
+					};
+				if opened_sender.send(Ok(stream.describe())).is_err() {
+					return;
+				}
+				let Ok(processor) = processor.recv() else {
+					return;
+				};
+				let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+					run(&stream, processor, &stop_requested)
+				}));
+				record_outcome(&failure, role, outcome);
+			})
 			.map_err(|_| EngineError::ThreadsUnavailable)?;
 		self.handles.push(handle);
-		Ok(())
+		Ok(StreamStart { opened, processor: processor_sender })
 	}
 }
 
@@ -316,75 +312,28 @@ impl Drop for StreamThreads {
 	}
 }
 
+/// The engine side of a stream thread while the stream starts.
+struct StreamStart<P> {
+	opened: Receiver<Result<OpenedStream, EngineError>>,
+	processor: Sender<P>,
+}
+
+impl<P> StreamStart<P> {
+	fn wait_until_opened(&self) -> Result<OpenedStream, EngineError> {
+		self.opened.recv().map_err(|_| EngineError::ThreadsUnavailable)?
+	}
+
+	/// Gives the processor to the opened stream, which then starts.
+	fn run(self, processor: P) -> Result<(), EngineError> {
+		self.processor.send(processor).map_err(|_| EngineError::ThreadsUnavailable)
+	}
+}
+
 /// The facts that a stream thread reports after it opened its device.
 struct OpenedStream {
 	format: StreamFormat,
 	period_frames: usize,
 	active_mode: CaptureMode,
-}
-
-type OpenedSender = Sender<Result<OpenedStream, EngineError>>;
-
-fn run_capture_thread(
-	input: &EndpointId,
-	capture_mode: CaptureMode,
-	opened: &OpenedSender,
-	processor: &Receiver<CaptureProcessor>,
-	stop_requested: &AtomicBool,
-	failure: &Mutex<Option<EngineError>>,
-) {
-	let _pro_audio = ProAudioTask::join();
-	let to_engine_error = |error| EngineError::from_wasapi(StreamRole::Input, error);
-	let stream = match DeviceStream::open(input, Direction::Capture, capture_mode) {
-		Ok(stream) => stream,
-		Err(error) => {
-			// The engine stops when it receives the error, or when the channel closes.
-			let _ = opened.send(Err(to_engine_error(error)));
-			return;
-		},
-	};
-	if opened.send(Ok(stream.describe())).is_err() {
-		return;
-	}
-	warm_up_audio_thread();
-	let Ok(processor) = processor.recv() else {
-		return;
-	};
-	let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-		stream.capture(processor, stop_requested)
-	}));
-	record_outcome(failure, StreamRole::Input, outcome);
-}
-
-fn run_render_thread(
-	output: &EndpointId,
-	role: StreamRole,
-	opened: &OpenedSender,
-	processor: &Receiver<RenderProcessor>,
-	stop_requested: &AtomicBool,
-	failure: &Mutex<Option<EngineError>>,
-) {
-	let _pro_audio = ProAudioTask::join();
-	let to_engine_error = |error| EngineError::from_wasapi(role, error);
-	let stream =
-		match DeviceStream::open(output, Direction::Render, CaptureMode::Shared) {
-			Ok(stream) => stream,
-			Err(error) => {
-				// The engine stops when it receives the error, or when the channel closes.
-				let _ = opened.send(Err(to_engine_error(error)));
-				return;
-			},
-		};
-	if opened.send(Ok(stream.describe())).is_err() {
-		return;
-	}
-	let Ok(processor) = processor.recv() else {
-		return;
-	};
-	let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-		stream.render(processor, stop_requested)
-	}));
-	record_outcome(failure, role, outcome);
 }
 
 /// Records why a stream stopped. A panic stops only its own stream: the other
@@ -486,6 +435,7 @@ impl DeviceStream {
 		mut processor: CaptureProcessor,
 		stop_requested: &AtomicBool,
 	) -> Result<(), WasapiError> {
+		warm_up_audio_thread();
 		let capture_client = self.client.get_audiocaptureclient()?;
 		let frame_bytes = self.format.bytes_per_frame();
 		let mut packet = vec![0; self.buffer_frames * frame_bytes];
@@ -622,6 +572,23 @@ pub enum StreamRole {
 	Input,
 	Output,
 	Monitor,
+}
+
+impl StreamRole {
+	fn direction(self) -> Direction {
+		match self {
+			Self::Input => Direction::Capture,
+			Self::Output | Self::Monitor => Direction::Render,
+		}
+	}
+
+	fn thread_name(self) -> &'static str {
+		match self {
+			Self::Input => "capture",
+			Self::Output => "render",
+			Self::Monitor => "monitor",
+		}
+	}
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
