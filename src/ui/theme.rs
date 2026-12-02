@@ -130,7 +130,6 @@ pub fn control_border() -> Rgba {
 	rgb(0x6a_70_7a)
 }
 
-/// The border of the control with the keyboard focus.
 pub fn focus_border() -> Rgba {
 	rgb(0xb8_e0_c6)
 }

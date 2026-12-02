@@ -117,7 +117,6 @@ pub fn has_gain(band_type: usize) -> bool {
 	)
 }
 
-/// Whether the type has a slope.
 pub fn has_slope(band_type: usize) -> bool {
 	matches!(shape_of(band_type), FilterShape::HighPass | FilterShape::LowPass)
 }
@@ -145,7 +144,6 @@ pub fn response_decibels(values: &ParameterValues, frequency: f32) -> f32 {
 	to_decibels(magnitude) + values.get(OUTPUT_GAIN)
 }
 
-/// The gain in dB of one band at a frequency.
 pub fn band_response_decibels(
 	values: &ParameterValues,
 	band: usize,

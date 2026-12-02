@@ -148,7 +148,6 @@ impl RouteController {
 		)
 	}
 
-	/// Takes the next span of the waveforms from the running engine.
 	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
 		self.engine.as_mut()?.controls_mut().take_waveform_span()
 	}

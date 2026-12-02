@@ -221,7 +221,6 @@ impl Engine {
 		self.monitor.as_ref().map(|monitor| &monitor.device)
 	}
 
-	/// The error that stopped the monitor stream.
 	pub fn monitor_failure(&self) -> Option<EngineError> {
 		read_failure(&self.monitor.as_ref()?.failure)
 	}

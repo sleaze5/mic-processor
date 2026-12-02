@@ -377,7 +377,6 @@ impl RenderProcessor {
 		})
 	}
 
-	/// The meters of this output.
 	pub fn meters(&self) -> Arc<OutputMeters> {
 		Arc::clone(&self.meters)
 	}

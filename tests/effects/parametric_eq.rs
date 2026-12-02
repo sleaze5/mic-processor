@@ -16,7 +16,6 @@ const LOW_PASS: f32 = 4.0;
 const NOTCH: f32 = 5.0;
 const BAND_PASS: f32 = 6.0;
 
-/// An equalizer with one band.
 fn one_band(parameters: &[(&str, f32)]) -> EffectState {
 	let equalizer = effect_with(EffectKind::ParametricEq, &[]);
 	for band in 2..=MAX_BANDS {

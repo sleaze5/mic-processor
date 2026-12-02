@@ -58,7 +58,6 @@ impl ChainEditor {
 		self.profile_name = profile_name;
 	}
 
-	/// The sound as a profile.
 	pub fn profile(&self) -> Profile {
 		Profile {
 			effects: self

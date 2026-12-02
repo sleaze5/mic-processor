@@ -2,8 +2,8 @@
 //! other app may play into the cable. Run it with `cargo xtask test --hardware`,
 //! and speak into the microphone while it runs: some devices, such as the Sound
 //! Blaster G3, send exact zeros while the room is quiet.
-//! Set `MIC_PROCESSOR_TEST_INPUT` to part of the microphone name to select it;
-//! otherwise the test uses the default microphone of Windows.
+//! Set `MIC_PROCESSOR_TEST_INPUT` to part of the microphone name to select it.
+//! Otherwise, the test uses the default microphone of Windows.
 
 use std::thread;
 use std::time::Duration;
