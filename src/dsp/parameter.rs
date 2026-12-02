@@ -304,6 +304,18 @@ impl ParameterValues {
 	pub fn reset(&self, index: usize) {
 		self.set(index, self.parameters[index].default);
 	}
+
+	pub fn reset_all(&self) {
+		for index in 0..self.parameters.len() {
+			self.reset(index);
+		}
+	}
+
+	pub fn has_only_defaults(&self) -> bool {
+		self.parameters.iter().enumerate().all(|(index, parameter)| {
+			self.get(index).to_bits() == parameter.default.to_bits()
+		})
+	}
 }
 
 #[expect(

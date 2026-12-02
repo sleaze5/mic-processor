@@ -164,6 +164,7 @@ impl MainWindow {
 					cx.notify();
 				}),
 			))
+			.child(self.render_effect_reset(view, cx))
 			.children((index > 0).then(|| {
 				icon_button(
 					key.element_id("move-up"),
@@ -201,6 +202,29 @@ impl MainWindow {
 					cx.notify();
 				})),
 			)
+	}
+
+	fn render_effect_reset(&self, view: &EffectView, cx: &Context<Self>) -> Div {
+		let key = view.key;
+		// The space stays, so that the other buttons never move.
+		div().size(theme::CONTROL_HEIGHT).flex_none().when(
+			!view.state.values().has_only_defaults(),
+			|space| {
+				space.child(
+					icon_button(
+						key.element_id("reset"),
+						&self.icon_font,
+						icons::RESET,
+						"Reset effect",
+					)
+					.on_click(cx.listener(move |main_window, _, _, cx| {
+						main_window.controller.reset_effect(key);
+						main_window.selected_bands.remove(&key);
+						cx.notify();
+					})),
+				)
+			},
+		)
 	}
 
 	/// The menu that adds an effect at the end of the chain.

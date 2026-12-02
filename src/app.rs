@@ -277,6 +277,26 @@ impl RouteController {
 		self.finish_chain_edit(outcome);
 	}
 
+	/// Sets every parameter of an effect back to its default.
+	pub fn reset_effect(&mut self, key: EffectKey) {
+		let Some(effect) = self.chain_editor.find(key) else {
+			return;
+		};
+		effect.state.values().reset_all();
+		let changes_latency = effect
+			.state
+			.values()
+			.parameters()
+			.iter()
+			.any(|parameter| parameter.changes_latency);
+		let outcome = if changes_latency {
+			self.edit_chain(|editor, chain| editor.replace(key, chain))
+		} else {
+			Ok(())
+		};
+		self.finish_chain_edit(outcome);
+	}
+
 	fn edit_chain<T>(
 		&mut self,
 		edit: impl FnOnce(
