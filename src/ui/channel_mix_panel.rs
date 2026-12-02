@@ -95,8 +95,10 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> AnyElement {
-		let option =
-			|label: String| SelectOption { label: label.into(), detail: "".into() };
+		let option = |label: String| SelectOption {
+			label: label.into(),
+			..SelectOption::default()
+		};
 		let options: Vec<SelectOption> = std::iter::once(option("Equal".to_owned()))
 			.chain(
 				(1..=channel_count).map(|number| option(format!("Channel {number}"))),

@@ -253,6 +253,9 @@ impl MainWindow {
 		let values = view.state.values();
 		let band_type = band_type(values, band);
 		let frequency = values.get(band_parameter(band, BandParameter::Frequency));
+		let type_parameter =
+			&values.parameters()[band_parameter(band, BandParameter::Type)];
+		let description = type_parameter.option_descriptions[band_type];
 		let mut shape = vec![BandParameter::Frequency];
 		if has_gain(band_type) {
 			shape.push(BandParameter::Gain);
@@ -272,8 +275,17 @@ impl MainWindow {
 			.flex_col()
 			.gap_2()
 			.child(
-				muted_text(format!("Band {} · {}", band + 1, note_name(frequency)))
-					.font_family(theme::MONOSPACE_FONT),
+				div()
+					.flex()
+					.flex_wrap()
+					.items_center()
+					.justify_between()
+					.gap_x_4()
+					.child(muted_text(description))
+					.child(
+						muted_text(note_name(frequency))
+							.font_family(theme::MONOSPACE_FONT),
+					),
 			)
 			.child(self.render_parameter_rows(view, indices, window, cx))
 	}

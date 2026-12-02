@@ -15,6 +15,16 @@ pub const BAND_TYPES: &[&str] = &[
 	"Notch",
 	"Band-pass",
 ];
+/// What each type does, in the order of `BAND_TYPES`.
+const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
+	"Raises or lowers a range around the frequency.",
+	"Raises or lowers everything below the frequency.",
+	"Raises or lowers everything above the frequency.",
+	"Removes everything below the frequency, such as rumble.",
+	"Removes everything above the frequency, such as hiss.",
+	"Removes a narrow range at the frequency, such as hum.",
+	"Keeps only a range around the frequency.",
+];
 pub const PEAKING: usize = 0;
 /// The index of the octaves in the choice of the bandwidth unit.
 pub const OCTAVES: usize = 1;
@@ -74,7 +84,8 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 	[
 		Parameter::switch(key("is_used"), "Band", band < DEFAULT_BANDS.len()),
 		Parameter::switch(key("is_on"), "On", true),
-		Parameter::choice(key("type"), "Type", BAND_TYPES, band_type),
+		Parameter::choice(key("type"), "Type", BAND_TYPES, band_type)
+			.describing_options(BAND_TYPE_DESCRIPTIONS),
 		Parameter::number(
 			key("frequency"),
 			"Frequency",

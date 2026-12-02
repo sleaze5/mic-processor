@@ -131,6 +131,7 @@ impl MainWindow {
 				.map(|option| SelectOption {
 					label: format!("{} samples", option.samples()).into(),
 					detail: format!("{:.2} ms", option.duration_milliseconds()).into(),
+					..SelectOption::default()
 				})
 				.collect(),
 			empty_text: "No block sizes.",
@@ -172,6 +173,7 @@ pub(super) fn endpoint_option(endpoint: &Endpoint) -> SelectOption {
 	SelectOption {
 		label: endpoint.name.clone().into(),
 		detail: formats::endpoint_format(endpoint).into(),
+		..SelectOption::default()
 	}
 }
 

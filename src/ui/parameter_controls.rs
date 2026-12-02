@@ -123,6 +123,7 @@ impl MainWindow {
 			ParameterKind::Choice(options) => self.render_choice(
 				id,
 				options,
+				parameter.option_descriptions,
 				view.state.values().choice(index),
 				window,
 				cx,
@@ -261,6 +262,7 @@ impl MainWindow {
 		&self,
 		id: ParameterId,
 		options: &'static [&'static str],
+		descriptions: &'static [&'static str],
 		selected: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -290,9 +292,15 @@ impl MainWindow {
 			selected_index: Some(selected),
 			options: options
 				.iter()
-				.map(|option| SelectOption {
+				.enumerate()
+				.map(|(index, option)| SelectOption {
 					label: (*option).into(),
-					detail: "".into(),
+					description: descriptions
+						.get(index)
+						.copied()
+						.unwrap_or_default()
+						.into(),
+					..SelectOption::default()
 				})
 				.collect(),
 			empty_text: "No options.",

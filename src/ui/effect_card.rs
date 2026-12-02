@@ -218,7 +218,7 @@ impl MainWindow {
 				.iter()
 				.map(|kind| SelectOption {
 					label: kind.name().into(),
-					detail: "".into(),
+					..SelectOption::default()
 				})
 				.collect(),
 			empty_text: "No effects.",

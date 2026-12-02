@@ -69,7 +69,7 @@ impl MainWindow {
 			self.endpoint_label(self.controller.default_playback(), "None");
 		let default_option = SelectOption {
 			label: format!("Default · {default_name}").into(),
-			detail: "".into(),
+			..SelectOption::default()
 		};
 		let setup = SelectSetup {
 			id: "monitor-select".into(),

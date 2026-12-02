@@ -390,9 +390,13 @@ impl Render for TextTooltip {
 	}
 }
 
+#[derive(Default)]
 pub struct SelectOption {
 	pub label: SharedString,
+	/// A technical value at the right, such as a format.
 	pub detail: SharedString,
+	/// A sentence below the label.
+	pub description: SharedString,
 }
 
 pub struct SelectSetup {
@@ -628,12 +632,7 @@ where
 	menu.children(setup.options.into_iter().enumerate().map(|(index, option)| {
 		let on_hover = Rc::clone(on_event);
 		let on_choose = Rc::clone(on_event);
-		let check = div().w(theme::ICON_SIZE).flex_none().when(
-			selected_index == Some(index),
-			|column| {
-				column.child(icon(&setup.icon_font, icons::CHECK, theme::accent()))
-			},
-		);
+		let is_selected = selected_index == Some(index);
 		div()
 			.id(index)
 			.debug_selector(move || format!("option-{index}"))
@@ -654,8 +653,17 @@ where
 			.on_click(cx.listener(move |view, _, window, cx| {
 				on_choose(view, choose_event(index), window, cx);
 			}))
-			.child(check)
-			.child(div().flex_1().min_w_0().truncate().child(option.label))
+			.child(
+				div()
+					.flex()
+					.flex_col()
+					.flex_1()
+					.min_w_0()
+					.child(div().truncate().child(option.label))
+					.when(!option.description.is_empty(), |texts| {
+						texts.child(muted_text(option.description))
+					}),
+			)
 			.child(
 				div()
 					.flex_none()
@@ -664,6 +672,9 @@ where
 					.text_color(theme::text_muted())
 					.child(option.detail),
 			)
+			.when(is_selected, |row| {
+				row.child(icon(&setup.icon_font, icons::CHECK, theme::accent()))
+			})
 	}))
 }
 

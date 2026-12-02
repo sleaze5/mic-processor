@@ -63,6 +63,8 @@ pub struct Parameter {
 	/// The heading above related parameters, or an empty text.
 	pub group: &'static str,
 	pub description: &'static str,
+	/// What each option of a choice does, or nothing.
+	pub option_descriptions: &'static [&'static str],
 	pub kind: ParameterKind,
 	pub default: f32,
 	/// The choice parameter, by its key, and the option that gives this one a
@@ -118,6 +120,7 @@ impl Parameter {
 			label,
 			group: "",
 			description: "",
+			option_descriptions: &[],
 			kind,
 			default,
 			active_when: None,
@@ -150,6 +153,12 @@ impl Parameter {
 	#[must_use]
 	pub fn described(mut self, description: &'static str) -> Self {
 		self.description = description;
+		self
+	}
+
+	#[must_use]
+	pub fn describing_options(mut self, descriptions: &'static [&'static str]) -> Self {
+		self.option_descriptions = descriptions;
 		self
 	}
 
