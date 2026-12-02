@@ -82,7 +82,7 @@ Each effect gets measurement tests with independent expected values. The control
 - [x] True Peak Limiter: verify the ceiling with an independent true peak meter of 32 points and 256 taps. The tolerance is 0.02 dB.
 - [x] RNNoise: `nnnoiseless` under BSD-3-Clause, with a warm-up of its thread tables before the stream starts. Adapt its 480-sample frames to every block size, and scale the samples to the 16-bit range that the model expects
 - [x] RNNoise: expose every control: the voice activity threshold, the grace period after voice ends, the retroactive grace period with its added latency, the maximum attenuation, the dry and wet mix with aligned latency, and the voice activity indicator
-- [ ] Add the license notices of the RNNoise model and code
+- [x] Add the license notices of the RNNoise model and code
 - [ ] Parametric EQ: bands that the user adds and removes, each with a switch, a filter type, a frequency with its note name, a gain, and a bandwidth in Q or octaves. A global output gain follows the bands. Reset restores the default bands.
 - [ ] Parametric EQ: peaking, low shelf, high shelf, high pass, low pass, notch, and band-pass filters from the Audio EQ Cookbook, with slopes of 12, 24, 36, or 48 dB per octave for high pass and low pass, and frequencies below Nyquist
 - [ ] Parametric EQ: Q and octave bandwidth that convert without a change of the response, with a test that compares both
