@@ -50,14 +50,13 @@ impl RouteController {
 		let settings_file = SettingsFile::in_app_data();
 		let settings =
 			settings_file.as_ref().map(SettingsFile::load).unwrap_or_default();
-		let profile_name =
-			settings.profile.clone().unwrap_or_else(|| DEFAULT_PROFILE_NAME.to_owned());
+		let chain_editor = ChainEditor::load(settings.profile.as_deref());
 		let mut controller = Self {
 			settings_file,
 			settings,
 			endpoints: Vec::new(),
 			engine: None,
-			chain_editor: ChainEditor::load(profile_name),
+			chain_editor,
 			profile_names: Vec::new(),
 			status: RouteStatus::Running,
 			watcher: EndpointWatcher::start().ok(),
@@ -175,7 +174,7 @@ impl RouteController {
 
 	/// Lists the endpoints again and restarts the route with them.
 	pub fn refresh_endpoints(&mut self) {
-		if self.list_endpoints() {
+		if self.load_endpoints() {
 			self.restart_route();
 		}
 	}
@@ -212,11 +211,7 @@ impl RouteController {
 	/// Applies a channel mix to the running route at once. Saves it only when
 	/// `should_save` is true, such as at the end of a slider drag.
 	pub fn set_channel_mix(&mut self, mix: ChannelMix, should_save: bool) {
-		if let Some(engine) = &self.engine
-			&& let Err(error) = engine.controls().set_channel_mix(&mix)
-		{
-			self.notice = Some(format!("Could not change the channel mix: {error}."));
-		}
+		self.apply_channel_mix(&mix);
 		self.chain_editor.channel_mix = Some(mix);
 		if should_save {
 			self.save_profile();
@@ -243,9 +238,14 @@ impl RouteController {
 			self.edit_chain(|editor, chain| editor.switch(name.to_owned(), chain));
 		self.show_chain_error(outcome);
 		self.remember_profile();
-		if let Some(mix) = self.channel_mix()
-			&& let Some(engine) = self.engine()
-			&& let Err(error) = engine.controls().set_channel_mix(&mix)
+		if let Some(mix) = self.channel_mix() {
+			self.apply_channel_mix(&mix);
+		}
+	}
+
+	fn apply_channel_mix(&mut self, mix: &ChannelMix) {
+		if let Some(engine) = self.engine()
+			&& let Err(error) = engine.controls().set_channel_mix(mix)
 		{
 			self.notice = Some(format!("Could not change the channel mix: {error}."));
 		}
@@ -253,7 +253,7 @@ impl RouteController {
 
 	/// Creates an empty profile and selects it.
 	pub fn create_profile(&mut self) {
-		let outcome = self.add_profile("Profile", &Profile::default());
+		let outcome = self.create_and_select_profile("Profile", &Profile::default());
 		self.show_profile_error(outcome);
 	}
 
@@ -261,7 +261,7 @@ impl RouteController {
 	pub fn duplicate_profile(&mut self) {
 		let base = format!("{} copy", self.chain_editor.profile_name());
 		let profile = self.chain_editor.profile();
-		let outcome = self.add_profile(&base, &profile);
+		let outcome = self.create_and_select_profile(&base, &profile);
 		self.show_profile_error(outcome);
 	}
 
@@ -271,7 +271,7 @@ impl RouteController {
 		}
 	}
 
-	fn add_profile(
+	fn create_and_select_profile(
 		&mut self,
 		base_name: &str,
 		profile: &Profile,
@@ -325,7 +325,7 @@ impl RouteController {
 	fn refresh_profile_names(&mut self) {
 		self.profile_names =
 			self.chain_editor.library().map(ProfileLibrary::names).unwrap_or_default();
-		// A profile without changes has no file yet.
+		// Without a data directory, only the current profile exists.
 		let current = self.chain_editor.profile_name().to_owned();
 		if !self.profile_names.contains(&current) {
 			self.profile_names.push(current);
@@ -390,15 +390,9 @@ impl RouteController {
 		effect.state.values().set(parameter_index, value);
 		let changes_latency =
 			effect.state.values().parameters()[parameter_index].changes_latency;
-		if !is_final {
-			return;
+		if is_final {
+			self.finish_parameter_change(key, changes_latency);
 		}
-		let outcome = if changes_latency {
-			self.edit_chain(|editor, chain| editor.replace(key, chain))
-		} else {
-			Ok(())
-		};
-		self.finish_chain_edit(outcome);
 	}
 
 	/// Sets every parameter of an effect back to its default.
@@ -413,6 +407,12 @@ impl RouteController {
 			.parameters()
 			.iter()
 			.any(|parameter| parameter.changes_latency);
+		self.finish_parameter_change(key, changes_latency);
+	}
+
+	/// Saves the parameters, and prepares the effect again after a change of its
+	/// latency.
+	fn finish_parameter_change(&mut self, key: EffectKey, changes_latency: bool) {
 		let outcome = if changes_latency {
 			self.edit_chain(|editor, chain| editor.replace(key, chain))
 		} else {
@@ -494,20 +494,19 @@ impl RouteController {
 	/// Restarts a route that does not run, such as after its saved device
 	/// reconnected. A running route keeps running.
 	fn follow_endpoint_change(&mut self) {
-		if !self.list_endpoints() {
+		if !self.load_endpoints() {
 			return;
 		}
 		self.refresh_defaults();
-		let is_running =
-			self.engine.as_ref().is_some_and(|engine| engine.failure().is_none());
-		if is_running {
+		if self.engine().is_some() {
 			self.follow_monitor_change();
 		} else {
 			self.restart_route();
 		}
 	}
 
-	fn list_endpoints(&mut self) -> bool {
+	/// Lists the endpoints. A failure stops the route and returns `false`.
+	fn load_endpoints(&mut self) -> bool {
 		match list_endpoints() {
 			Ok(endpoints) => {
 				self.endpoints = endpoints;
@@ -596,7 +595,7 @@ impl RouteController {
 		let monitor = self.selected_monitor().and_then(Result::ok);
 		let is_playing = self.engine.as_ref().is_some_and(|engine| {
 			engine.monitor_failure().is_none()
-				&& engine.monitor_device() == monitor.as_ref()
+				&& engine.monitor_endpoint() == monitor.as_ref()
 		});
 		if monitor.is_none() || !is_playing {
 			self.apply_monitoring();

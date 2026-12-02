@@ -93,7 +93,7 @@ pub struct Engine {
 /// The stream that plays the processed signal on a monitor device. Dropping it
 /// stops only monitoring.
 struct Monitor {
-	device: EndpointId,
+	endpoint: EndpointId,
 	failure: Arc<Mutex<Option<EngineError>>>,
 	_stream_threads: StreamThreads,
 }
@@ -150,15 +150,15 @@ impl Engine {
 		})
 	}
 
-	/// Plays the processed signal on `device` too, in place of the previous monitor
-	/// device. A failure never stops the route.
-	pub fn start_monitor(&mut self, device: &EndpointId) -> Result<(), EngineError> {
+	/// Plays the processed signal on `endpoint` too, in place of the previous
+	/// monitor device. A failure never stops the route.
+	pub fn start_monitor(&mut self, endpoint: &EndpointId) -> Result<(), EngineError> {
 		self.stop_monitor();
 		let failure = Arc::new(Mutex::new(None));
 		let mut stream_threads = StreamThreads::default();
 		let render = stream_threads.spawn(
 			StreamRole::Monitor,
-			device,
+			endpoint,
 			CaptureMode::Shared,
 			&failure,
 			DeviceStream::render,
@@ -167,7 +167,7 @@ impl Engine {
 		render
 			.run(self.controls.create_monitor(stream.format, stream.period_frames)?)?;
 		self.monitor = Some(Monitor {
-			device: device.clone(),
+			endpoint: endpoint.clone(),
 			failure,
 			_stream_threads: stream_threads,
 		});
@@ -179,8 +179,8 @@ impl Engine {
 	}
 
 	/// The device that plays the processed signal, if monitoring runs.
-	pub fn monitor_device(&self) -> Option<&EndpointId> {
-		self.monitor.as_ref().map(|monitor| &monitor.device)
+	pub fn monitor_endpoint(&self) -> Option<&EndpointId> {
+		self.monitor.as_ref().map(|monitor| &monitor.endpoint)
 	}
 
 	pub fn monitor_failure(&self) -> Option<EngineError> {

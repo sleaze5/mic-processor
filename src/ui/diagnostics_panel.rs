@@ -61,7 +61,9 @@ impl MainWindow {
 				))
 				.child(fact(
 					"Monitor device",
-					id_text(self.controller.engine().and_then(Engine::monitor_device)),
+					id_text(
+						self.controller.engine().and_then(Engine::monitor_endpoint),
+					),
 				)),
 		)
 	}
