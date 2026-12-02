@@ -11,6 +11,7 @@ use super::{DisplayedLevel, theme};
 const FLOOR_DECIBELS: f32 = -60.0;
 const WARNING_DECIBELS: f32 = -20.0;
 const DANGER_DECIBELS: f32 = -9.0;
+const MAX_REDUCTION_DECIBELS: f32 = 24.0;
 /// A label marks the scale at every 6 dB.
 const SCALE_DECIBELS: [i16; 11] = [-60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 0];
 
@@ -38,6 +39,18 @@ pub fn level_bar(level: DisplayedLevel) -> Div {
 			move |bounds, (), window, _| paint_bar(bounds, level, window),
 		)
 		.size_full(),
+	)
+}
+
+/// A bar that grows from the right with the gain reduction, up to 24 dB.
+pub fn reduction_bar(decibels: f32) -> Div {
+	div().relative().h(theme::METER_HEIGHT).bg(theme::meter_warning_dim()).child(
+		div()
+			.absolute()
+			.right_0()
+			.h_full()
+			.w(relative((decibels / MAX_REDUCTION_DECIBELS).clamp(0.0, 1.0)))
+			.bg(theme::meter_warning()),
 	)
 }
 

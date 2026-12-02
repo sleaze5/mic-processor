@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Effect, EffectMeters, Parameter, ParameterValues, preamp};
+use super::{Effect, EffectMeters, Parameter, ParameterValues, compressor, preamp};
 
 /// The built-in effects, in the order of the Add effect menu.
 /// Profiles store the names.
@@ -10,20 +10,23 @@ use super::{Effect, EffectMeters, Parameter, ParameterValues, preamp};
 #[serde(rename_all = "snake_case")]
 pub enum EffectKind {
 	Preamp,
+	Compressor,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 1] = [Self::Preamp];
+	pub const ALL: [Self; 2] = [Self::Preamp, Self::Compressor];
 
 	pub fn name(self) -> &'static str {
 		match self {
 			Self::Preamp => "Preamp",
+			Self::Compressor => "Compressor",
 		}
 	}
 
 	fn parameters(self) -> &'static [Parameter] {
 		match self {
 			Self::Preamp => &preamp::PARAMETERS,
+			Self::Compressor => &compressor::PARAMETERS,
 		}
 	}
 }
@@ -62,8 +65,12 @@ impl EffectState {
 	/// publishes to these meters.
 	pub fn create_effect(&self) -> Box<dyn Effect> {
 		let values = Arc::clone(&self.values);
+		let meters = Arc::clone(&self.meters);
 		let effect: Box<dyn Effect> = match self.kind {
 			EffectKind::Preamp => Box::new(preamp::Preamp::new(values)),
+			EffectKind::Compressor => {
+				Box::new(compressor::Compressor::new(values, meters))
+			},
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })
 	}

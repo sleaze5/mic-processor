@@ -9,18 +9,22 @@ use super::controls::{
 	switch,
 };
 use super::keyboard::Control;
-use super::meter::{level_bar, level_scale};
+use super::meter::{level_bar, level_scale, reduction_bar};
 use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
 /// The card shows this many values while it is collapsed.
 const SUMMARY_VALUE_COUNT: usize = 3;
 
+/// A displayed gain reduction falls by 30 dB per second.
+const REDUCTION_FALL_PER_REFRESH: f32 = 1.0;
+
 /// The levels that the meters of one effect show.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DisplayedEffect {
 	pub input: DisplayedLevel,
 	pub output: DisplayedLevel,
+	pub gain_reduction_decibels: f32,
 }
 
 impl DisplayedEffect {
@@ -29,6 +33,9 @@ impl DisplayedEffect {
 		Self {
 			input: self.input.follow(level(measured.input_peak)),
 			output: self.output.follow(level(measured.output_peak)),
+			gain_reduction_decibels: measured
+				.gain_reduction_decibels
+				.max(self.gain_reduction_decibels - REDUCTION_FALL_PER_REFRESH),
 		}
 	}
 }
@@ -79,7 +86,7 @@ impl MainWindow {
 			return card;
 		}
 		card.when(has_meters(view.state.kind()), |card| {
-			card.child(self.render_effect_meters(view.key))
+			card.child(self.render_effect_meters(view.key, view.state.kind()))
 		})
 		.child(self.render_parameters(view, window, cx))
 	}
@@ -170,7 +177,7 @@ impl MainWindow {
 			)
 	}
 
-	fn render_effect_meters(&self, key: EffectKey) -> Div {
+	fn render_effect_meters(&self, key: EffectKey, kind: EffectKind) -> Div {
 		let levels = self.displayed_effects.get(&key).copied().unwrap_or_default();
 		let row = |label: &'static str, bar: Div| {
 			div()
@@ -187,6 +194,18 @@ impl MainWindow {
 			.child(row("In", level_bar(levels.input)))
 			.child(row("Out", level_bar(levels.output)))
 			.child(row("", level_scale()))
+			.when(has_gain_reduction(kind), |meters| {
+				meters.child(
+					row("GR", reduction_bar(levels.gain_reduction_decibels)).child(
+						muted_text(format!("{:.1} dB", levels.gain_reduction_decibels))
+							.font_family(theme::MONOSPACE_FONT)
+							.w(theme::REDUCTION_TEXT_WIDTH)
+							.flex_none()
+							.flex()
+							.justify_end(),
+					),
+				)
+			})
 	}
 
 	/// The menu that adds an effect at the end of the chain.
@@ -235,6 +254,10 @@ impl MainWindow {
 /// A plain gain needs no meters. The dock shows its result.
 fn has_meters(kind: EffectKind) -> bool {
 	kind != EffectKind::Preamp
+}
+
+fn has_gain_reduction(kind: EffectKind) -> bool {
+	kind == EffectKind::Compressor
 }
 
 /// The first values of an effect, such as "Gain 6.0 dB".

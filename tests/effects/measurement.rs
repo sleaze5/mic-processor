@@ -89,6 +89,10 @@ pub fn decibels(ratio: f64) -> f64 {
 	20.0 * ratio.log10()
 }
 
+pub fn amplitude_of(decibels: f64) -> f64 {
+	10_f64.powf(decibels / 20.0)
+}
+
 pub fn largest_step(samples: &[f32]) -> f32 {
 	samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max)
 }

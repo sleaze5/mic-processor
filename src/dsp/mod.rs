@@ -1,6 +1,8 @@
 //! The built-in effects and the interface that they share. This module is pure
 //! signal processing: it imports nothing from Windows, GPUI, or the engine.
 
+mod compressor;
+mod dynamics;
 mod effect_meters;
 mod effect_state;
 mod parameter;
@@ -28,6 +30,9 @@ pub trait Effect: Send {
 	/// `prepare`, because the chain aligns the bypass path to it.
 	fn latency_samples(&self) -> usize;
 }
+
+/// Effects run at the sample rate of the engine.
+const SAMPLE_RATE: f32 = 48_000.0;
 
 fn decibels_to_gain(decibels: f32) -> f32 {
 	10_f32.powf(decibels / 20.0)

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 pub struct EffectMeters {
 	input_peak: AtomicU32,
 	output_peak: AtomicU32,
+	gain_reduction_decibels: AtomicU32,
 }
 
 /// The largest values since the UI took them last. The peaks are linear, where 1
@@ -14,6 +15,7 @@ pub struct EffectMeters {
 pub struct EffectLevels {
 	pub input_peak: f32,
 	pub output_peak: f32,
+	pub gain_reduction_decibels: f32,
 }
 
 impl EffectMeters {
@@ -23,6 +25,7 @@ impl EffectMeters {
 		EffectLevels {
 			input_peak: take(&self.input_peak),
 			output_peak: take(&self.output_peak),
+			gain_reduction_decibels: take(&self.gain_reduction_decibels),
 		}
 	}
 
@@ -32,6 +35,10 @@ impl EffectMeters {
 
 	pub(crate) fn record_output(&self, block: &[f32]) {
 		record(&self.output_peak, peak_of(block));
+	}
+
+	pub(crate) fn record_gain_reduction(&self, decibels: f32) {
+		record(&self.gain_reduction_decibels, decibels);
 	}
 }
 

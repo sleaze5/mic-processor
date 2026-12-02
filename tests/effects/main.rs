@@ -1,4 +1,5 @@
 //! Measurements of the built-in effects through their public parameters.
 
+mod compressor;
 mod measurement;
 mod preamp;
