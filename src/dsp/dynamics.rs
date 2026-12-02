@@ -160,6 +160,13 @@ impl DetectorSettings {
 	}
 }
 
+/// Moves a gain change in dB toward its target, with one factor per sample while
+/// it rises and another while it falls.
+pub(super) fn follow(current: f32, target: f32, rising: f32, falling: f32) -> f32 {
+	let factor = if target > current { rising } else { falling };
+	target + (current - target) * factor
+}
+
 /// The factor per sample of a value that falls to 37% in this time.
 pub(super) fn decay(milliseconds: f32) -> f32 {
 	(-1000.0 / (milliseconds.max(0.01) * SAMPLE_RATE)).exp()

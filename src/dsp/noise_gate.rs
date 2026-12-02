@@ -2,7 +2,7 @@ use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
 	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, decay,
-	detector_parameters, level_parameters, lookahead_parameter, to_samples,
+	detector_parameters, follow, level_parameters, lookahead_parameter, to_samples,
 };
 use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
 
@@ -184,8 +184,8 @@ impl Effect for NoiseGate {
 			self.follow_level(level, threshold, hysteresis, hold_samples);
 			let target =
 				if self.is_open { 0.0 } else { closed_attenuation(level, &curve) };
-			let factor = if target < self.attenuation { attack } else { release };
-			self.attenuation = target + (self.attenuation - target) * factor;
+			// More attenuation closes the gate, so it follows the release.
+			self.attenuation = follow(self.attenuation, target, release, attack);
 			largest_attenuation = largest_attenuation.max(self.attenuation);
 			let delayed = self.lookahead.next(*sample);
 			let gated = delayed * decibels_to_gain(-self.attenuation);

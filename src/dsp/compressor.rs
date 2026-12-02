@@ -2,7 +2,7 @@ use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
 	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, decay,
-	detector_parameters, level_parameters, lookahead_parameter, to_samples,
+	detector_parameters, follow, level_parameters, lookahead_parameter, to_samples,
 };
 use super::smoothing::SmoothedValue;
 use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
@@ -191,11 +191,4 @@ impl Effect for Compressor {
 	fn latency_samples(&self) -> usize {
 		self.lookahead_samples
 	}
-}
-
-/// Moves a reduction toward its target, with one factor per sample for an
-/// increase and another for a decrease.
-fn follow(current: f32, target: f32, attack: f32, release: f32) -> f32 {
-	let factor = if target > current { attack } else { release };
-	target + (current - target) * factor
 }
