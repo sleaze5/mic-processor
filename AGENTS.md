@@ -34,7 +34,8 @@ application:
 - Audio: `wasapi` `0.28` and `windows` `0.62` for WASAPI streams and Core Audio, `rtrb` for lock-free bounded queues, and `rubato` `5` for resampling
 - Settings: `serde` and `serde_json`
 - Build: `winresource`, which embeds the Windows version resource from `src/metadata.rs`
-- Planned: an RNNoise implementation, such as `nnnoiseless`, and a tray icon through `tray-icon` or the native APIs. Evaluate each before you add it.
+- Noise suppression: `nnnoiseless` `0.5`, a Rust port of RNNoise with its model
+- Planned: a tray icon through `tray-icon` or the native APIs. Evaluate it before you add it.
 
 Use this stack. Do not add a dependency when the stack can solve the problem. Justify a necessary addition in the change summary, and check its license as [CI_CD.md](./docs/CI_CD.md#dependencies) describes.
 
