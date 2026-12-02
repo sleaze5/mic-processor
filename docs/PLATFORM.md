@@ -37,11 +37,12 @@ The app keeps its data in `%LOCALAPPDATA%\MicProcessor\`. The data directory is 
 settings.json
 settings.json.bak   # A settings file that the app could not use
 settings.json.tmp   # The temporary file of an atomic write
+profiles\           # One file for each profile, with the same backup and temporary files
 ```
 
-Profiles and logs come later.
+Logs come later.
 
-- Resolve every data path through the `settings` module. Do not rely on the working directory.
+- Resolve every data path through the `storage` module. Do not rely on the working directory.
 - Never log the data path, because paths usually contain the user name.
 
 ## Platform checklist
@@ -51,5 +52,5 @@ Profiles and logs come later.
 - [ ] No change touches the priority of a system process or the settings of an unrelated speaker.
 - [ ] The only persistent registry entry is the per-user Run value for Start with Windows.
 - [ ] VB-CABLE stays optional, and the app never bundles, downloads, or installs it.
-- [ ] Every data path resolves through the `settings` module, and no log contains it.
+- [ ] Every data path resolves through the `storage` module, and no log contains it.
 - [ ] Each claimed Windows version is verified against the dependencies.

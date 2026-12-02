@@ -1,9 +1,13 @@
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use super::{Effect, EffectMeters, Parameter, ParameterValues, preamp};
 
 /// The built-in effects, in the order of the Add effect menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Profiles store the names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EffectKind {
 	Preamp,
 }
@@ -15,17 +19,6 @@ impl EffectKind {
 		match self {
 			Self::Preamp => "Preamp",
 		}
-	}
-
-	/// The stable name in profiles.
-	pub fn key(self) -> &'static str {
-		match self {
-			Self::Preamp => "preamp",
-		}
-	}
-
-	pub fn from_key(key: &str) -> Option<Self> {
-		Self::ALL.into_iter().find(|kind| kind.key() == key)
 	}
 
 	fn parameters(self) -> &'static [Parameter] {

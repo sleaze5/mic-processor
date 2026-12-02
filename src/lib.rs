@@ -5,4 +5,6 @@ pub mod dsp;
 pub mod endpoints;
 pub mod engine;
 pub mod metadata;
+pub mod profiles;
 pub mod settings;
+mod storage;
