@@ -6,13 +6,13 @@ use std::io;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::dsp::{EffectKind, EffectState};
 use crate::storage::{Migration, VersionedFile, data_directory, default_on_error};
 
-const PROFILE_VERSION: u32 = 1;
-const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [];
+const PROFILE_VERSION: u32 = 2;
+const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [negate_gate_hysteresis];
 const DIRECTORY_NAME: &str = "profiles";
 const DEFAULT_NAME: &str = "Default";
 
@@ -103,4 +103,20 @@ fn numbers_without_errors<'de, D: Deserializer<'de>>(
 		.into_iter()
 		.filter_map(|(key, value)| Some((key, f32::deserialize(value).ok()?)))
 		.collect())
+}
+
+/// Version 1 stored the hysteresis of the gate as a distance. Now it is an offset
+/// from the threshold, which is negative.
+fn negate_gate_hysteresis(mut document: Map<String, Value>) -> Map<String, Value> {
+	let effects = document.get_mut("effects").and_then(Value::as_array_mut);
+	for effect in effects.into_iter().flatten() {
+		let is_gate = effect.get("kind").and_then(Value::as_str) == Some("noise_gate");
+		let hysteresis = effect.pointer_mut("/parameters/hysteresis");
+		if let Some(hysteresis) = hysteresis.filter(|_| is_gate)
+			&& let Some(distance) = hysteresis.as_f64()
+		{
+			*hysteresis = Value::from(-distance);
+		}
+	}
+	document
 }

@@ -71,3 +71,27 @@ fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 	// The preamp reaches 40 dB at most.
 	assert_eq!(states[1].values().get(0).to_bits(), 40.0_f32.to_bits());
 }
+
+#[test]
+fn version_1_gate_keeps_its_closing_level() {
+	let directory = TestDirectory::new("version-1");
+	fs::write(
+		directory.0.join("Default.json"),
+		r#"{ "version": 1, "effects": [
+			{ "kind": "noise_gate", "parameters": { "threshold": -32, "hysteresis": 4 } }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile = ProfileFile::in_directory(&directory.0).load();
+
+	// Version 1 closed the gate 4 dB below the threshold.
+	assert_eq!(
+		profile.effects[0].parameters["hysteresis"].to_bits(),
+		(-4.0_f32).to_bits()
+	);
+	assert_eq!(
+		profile.effects[0].parameters["threshold"].to_bits(),
+		(-32.0_f32).to_bits()
+	);
+}

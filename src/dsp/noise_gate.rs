@@ -22,11 +22,17 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.in_group("Curve")
 		.described("Sound above this level opens the gate."),
-		Parameter::number("hysteresis", "Hysteresis", Unit::Decibels, (0.0, 24.0), 4.0)
-			.in_group("Curve")
-			.described(
-				"The gate closes this far below the threshold, so that it does not flutter.",
-			),
+		Parameter::number(
+			"hysteresis",
+			"Hysteresis",
+			Unit::Decibels,
+			(-24.0, 0.0),
+			-4.0,
+		)
+		.in_group("Curve")
+		.described(
+			"The gate closes at this offset from the threshold, so that it does not flutter.",
+		),
 		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
 			.logarithmic()
 			.active_when("mode", EXPANDER)
@@ -109,7 +115,7 @@ impl NoiseGate {
 		hold_samples: usize,
 	) {
 		let is_loud =
-			level >= threshold || (self.is_open && level >= threshold - hysteresis);
+			level >= threshold || (self.is_open && level >= threshold + hysteresis);
 		if is_loud {
 			self.is_open = true;
 			self.open_samples_left = hold_samples;

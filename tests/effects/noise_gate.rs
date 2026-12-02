@@ -55,7 +55,7 @@ fn expander_lowers_quiet_sound_in_proportion_up_to_its_range() {
 #[test]
 fn hysteresis_keeps_an_open_gate_open_below_the_threshold() {
 	let parameters =
-		[("threshold", -40.0), ("hysteresis", 6.0), ("hold", 0.0), ("range", 30.0)];
+		[("threshold", -40.0), ("hysteresis", -6.0), ("hold", 0.0), ("range", 30.0)];
 
 	// -44 dBFS lies between the closing level of -46 dBFS and the threshold.
 	let opened_before = gated(&parameters, &[(-30.0, 1.0), (-44.0, 3.0)]);
