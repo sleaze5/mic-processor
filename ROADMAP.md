@@ -1,0 +1,140 @@
+# Roadmap
+
+This file lists the work from the current skeleton to an alpha that replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and the microphone startup scripts in daily use. [AGENTS.md](./AGENTS.md) gives the rules, and [docs/AUDIO.md](./docs/AUDIO.md) gives the audio requirements that each step must meet.
+
+A checked item builds, and its tests pass. An item that needs real devices is checked only after a check on real devices, and says so. Items under "After the alpha" are not needed for daily use.
+
+## 1. Foundation
+
+- [x] Cargo package with a library and the binary, the `xtask` member, a pinned toolchain, rustfmt, and strict Clippy lints
+- [x] Governance documents: `AGENTS.md` and `docs/`, with the glossary in `docs/WRITING.md`
+- [x] Project metadata in `src/metadata.rs`, and the Windows version resource from `build.rs`
+- [x] Settings: versioned JSON in `%LOCALAPPDATA%\MicProcessor\`, a default for each invalid field, a backup of unreadable files, and atomic writes
+- [x] Endpoint listing with names, interface names, IDs, sample rates, and channel counts
+- [x] VB-Audio cable detection by interface name, so that renamed endpoints still pair
+- [x] Route selection: saved endpoints are never replaced, the first launch uses the default microphone and the first VB-Audio cable, and capturing the virtual microphone of the cable is rejected
+- [x] Engine core: decoding of 16-bit, 24-bit, 32-bit, and float formats, the channel mix, resampling to 48 kHz, blocks, the queue, drift correction, and mono to every output channel
+- [x] Simulation tests of the engine core: clock drift of 1000 ppm, every block size, 44.1 kHz input and output, the channel mix, and scheduling jitter
+- [x] WASAPI streams on their own threads with the Pro Audio MMCSS task, event-driven, in Shared, Shared Raw with a visible fallback, and Exclusive mode
+- [x] A basic GPUI window: the route, the formats, the status, real peak meters of the three signal taps, the queue latency, the underrun and overrun counts, and the input device list
+
+## 2. Route on real devices
+
+- [ ] Pass the hardware test, `cargo xtask test --hardware`: the microphone reaches CABLE Output only while the route runs. Close LightHost first, because it also plays into CABLE Input. Speak during the test, because the Sound Blaster G3 sends exact zeros while the room is quiet.
+- [x] Open the Sound Blaster G3 microphone and CABLE Input on real devices: both at 48 kHz, 2 channels, float. Shared Raw fell back to Shared, the queue held 20 ms to 40 ms, and no underrun or failure happened in runs of about 10 seconds.
+- [ ] Decide how to skip Equalizer APO on the Sound Blaster G3. Its driver does not support raw processing, so Shared mode applies the APO. Remove Equalizer APO from the device, or turn on "Allow applications to take exclusive control of this device" and use Exclusive mode.
+- [ ] Check the route with Windows Sound settings, Discord, OBS, a browser, and two apps that record CABLE Output at the same time
+- [ ] Check Shared Raw on a device that supports raw processing, and the fallback on one that does not
+- [ ] Check Exclusive mode, the error when another app holds the device, and the error when Windows does not allow exclusive mode
+- [ ] Check input devices at 44.1 kHz and 96 kHz, and a cable at 44.1 kHz
+- [ ] Measure the latency from the microphone to CABLE Output with a loopback measurement, and record each part: block, queue, resamplers, device buffers
+- [ ] Tune the queue target with the measurement. The current target of block, half of each device period, and 2 ms is from the simulation only. Real devices held 20 ms to 40 ms in the queue, more than the simulation.
+
+## 3. Reliability
+
+- [x] React to device notifications: list the endpoints again when a device arrives, leaves, changes its state, or becomes a default
+- [ ] Restart the route when the saved device reconnects. Never move the route to another device. Built: check it by unplugging and replugging the microphone.
+- [ ] Stop and show the route when a stream is invalidated, and restart it after sleep and resume. Built for invalidation: check it on real devices, and add sleep and resume.
+- [ ] Restart the route when a device changes its format, which Windows reports as a property change
+- [x] Catch a panic on an audio thread, silence the route, and show the failure instead of a crash
+- [ ] Log to files in the data directory, with rotation and no sensitive data
+- [ ] Run the route for 8 hours with drift, and check that the queue latency stays bounded and no underrun happens
+- [ ] Measure CPU and memory use while the route runs, with the window open and hidden
+
+## 4. Effect chain
+
+- [x] Add the `dsp` module with the common effect interface: prepare, process, reset, and latency. Each effect brings its own parameters.
+- [x] Run the chain on the capture thread, on each block
+- [x] Change the chain without allocation on the audio thread: prepare effects on the UI thread, send them through a bounded queue, and return removed effects for release off the audio thread
+- [x] Add, remove, reorder, and bypass effects live: bypass crossfades over 10 ms, and a change of the effects fades out and back in over 5 ms each way
+- [x] Turn processing off with a crossfade, while capture, mixing, resampling, and output continue
+- [x] Report the latency of the chain, and delay the bypass paths by it, so that bypass never changes the timing
+- [x] Simulation tests of the chain with test effects: order, bypass timing, click-free switches, processing off, and release of removed effects off the audio thread
+- [ ] Rebuild the chain after a restart of the route, from the profile
+- [ ] Smooth every parameter change, and validate every parameter at the interface of each effect
+
+## 5. Effects
+
+Each effect gets measurement tests with independent expected values. The controls follow ReaPlugs, such as ReaEQ, ReaComp, and ReaGate, in the UI of this app. Each effect exposes every direct control that microphone processing needs. No effect has a sidechain input, sidechain filters, or MIDI.
+
+- [ ] Preamp: gain in dB from a slider or a typed value, smoothing, reset to 0 dB, and polarity inversion
+- [ ] Parametric EQ: bands that the user adds and removes, each with a switch, a filter type, a frequency with its note name, a gain, and a bandwidth in Q or octaves. A global output gain follows the bands. Reset restores the default bands.
+- [ ] Parametric EQ: peaking, low shelf, high shelf, high pass, low pass, notch, and band-pass filters from the Audio EQ Cookbook, with slopes of 12, 24, 36, or 48 dB per octave for high pass and low pass, and frequencies below Nyquist
+- [ ] Parametric EQ: Q and octave bandwidth that convert without a change of the response, with a test that compares both
+- [ ] Compressor: threshold, ratio, knee, attack, release, automatic release, lookahead, peak detection or RMS detection with an RMS window in ms, makeup gain, automatic makeup gain, dry and wet levels, an output limit, and gain reduction
+- [ ] Noise gate and downward expander: gate or expander mode, threshold, hysteresis, ratio for the expander, range, attack, hold, release, lookahead, peak detection or RMS detection with an RMS window in ms, dry and wet levels, and gain reduction
+- [ ] True Peak Limiter: port `../true-peak-limiter`: lookahead, release, input gain, ceiling in dBTP, gain reduction, and reported latency
+- [ ] True Peak Limiter: replace its detection of 16x with 48 taps per phase, about 768 multiply-adds per sample and the same again for the output meter, with a 4x polyphase detector of 12 taps per phase, as BS.1770 describes. Measure the worst under-read of 4x, and cover it with a margin or 8x.
+- [ ] True Peak Limiter: verify the ceiling against ITU-R BS.1770 with an independent true peak meter, and record the tolerance
+- [ ] RNNoise: evaluate `nnnoiseless` and its model license, adapt its 480-sample frames to every block size, and scale the samples to the 16-bit range that the model expects
+- [ ] RNNoise: expose every control: the voice activity threshold, the grace period after voice ends, the retroactive grace period with its added latency, the maximum attenuation, the dry and wet mix with aligned latency, and the voice activity indicator
+- [ ] Add the license notices of the RNNoise model and code
+
+## 6. Interface
+
+- [x] Decide how to build the controls: they are building blocks in `src/ui/controls.rs`, on official GPUI `0.2.2`, without `gpui-component`
+- [x] Draw the title bar in GPUI, with the window controls of Windows 11, snap layouts, and resize edges
+- [ ] Keyboard access for the select, slider, and switch, with visible focus
+- [ ] A text field for typed values, such as channel weights and effect parameters
+- [ ] Write the design system in `docs/DESIGN.md` and the theme module: colors, type, spacing, and states
+- [x] Device controls: input device, capture mode with its active mode, output device, virtual microphone, and block size with its duration
+- [x] Manual selection of an output device and virtual microphone for other cables, with a feedback warning for an output that is no VB-Audio cable
+- [x] Channel mix controls: a weight slider per channel, the effective percentages, Left only, Right only, Equal mix, and Only for each channel of a multichannel device, applied live with a 20 ms ramp
+- [x] Signal dock: the formats before and after the mono mix, the total latency with its parts in a tooltip, and dropouts when they happen
+- [ ] Effect cards: a parameter summary, an expandable editor, the bypass switch, reorder with an accessible alternative to dragging, and Remove
+- [ ] Add effect menu with exactly the six effect types
+- [ ] Parametric EQ editor like ReaEQ: a logarithmic response graph with a grid and numbered band nodes that the user drags, a tab for each band, a slider and a typed value for frequency, gain, and bandwidth, and Add band, Remove band, and Reset
+- [ ] Effect editors for the compressor, gate, limiter, and RNNoise like ReaComp and ReaGate: a slider and a typed value for each control, with input, output, and gain reduction meters beside them
+- [ ] Gain reduction meters for the limiter, gate, and compressor
+- [ ] Live waveforms of the three signal taps: 2 seconds of history, about 30 updates per second, preallocated min and max buffers, the input channels apart, and no work while the window is hidden
+- [x] Peak and RMS meters in dBFS with clip lights, in the signal dock at the bottom of the window
+- [ ] Compact diagnostics: processing load. The active capture mode, engine status, effect latency, block duration, and underrun and overrun counts show already.
+
+## 7. Profiles
+
+- [ ] Versioned profile files with migrations, in the data directory
+- [ ] Move the channel mix from the settings to the profiles, with a settings migration
+- [ ] Create, save, duplicate, rename, delete, and switch profiles
+- [ ] Save the effect order, parameters, bypass states, channel mix, and EQ bandwidth units
+- [ ] Restore the last profile at startup
+- [ ] Handle a channel mix for another channel count, and unsaved edits before a switch
+- [ ] Switch profiles without a restart of the route
+
+## 8. Monitoring
+
+- [ ] A second output with its own queue and drift correction, off by default
+- [ ] The default playback device of Windows, unless it would feed back, and a monitor device override
+- [ ] Monitoring volume that never changes the primary output
+- [ ] A disconnected monitor device stops only monitoring
+
+## 9. Windows integration
+
+- [ ] First launch setup: configure a detected VB-CABLE, or show the VB-CABLE steps with a link to `https://vb-audio.com/Cable/`, or select another device. Open it again from settings.
+- [ ] Set as default microphone through an isolated `IPolicyConfig` module for the console, multimedia, and communications roles. Read the defaults again, show partial failure, and offer Windows Sound settings. Built: check it after you make another microphone the default.
+- [ ] Verify `IPolicyConfig` on Windows 10 and Windows 11
+- [ ] Optional default microphone assignment at startup, after the route runs, without repeats after a manual change
+- [ ] Optional restore of the previous default microphone on exit, only for roles that still point to the virtual microphone
+- [ ] Endpoint volume and mute of the input device and the virtual microphone, apart from preamp and monitoring gain
+- [ ] Keep recording volume at 100%, through volume change notifications, without loops, and with respect for mute
+- [ ] Tray icon: double click opens the window. The menu has Open window, processing, monitoring, a Profiles submenu, Start with Windows, and Exit.
+- [ ] Close to tray by default, while the route runs
+- [ ] Start with Windows through the per-user Run value, and start minimized
+- [ ] Single instance and clean shutdown
+
+## 10. Alpha release
+
+- [ ] GitHub Actions on Windows x64: format check, Clippy, and tests
+- [ ] Release build of `mic-processor.exe` with `LICENSE` and the third-party license notices
+- [ ] Version `0.1.0-alpha.1` in `Cargo.toml`
+- [ ] Daily use for one week without Equalizer APO, LightHost, SoundVolumeView, NirCmd, or the startup scripts
+
+## After the alpha
+
+- [ ] Low-latency shared mode through `IAudioClient3`, measured against the default period
+- [ ] Raw rendering into the cable, where the cable supports it
+- [ ] Signed releases and update notices
+
+## Open decisions
+
+- The control library for the UI, as section 6 describes.
+- Release builds keep the default panic unwinding, so that a panic on an audio thread can silence the route and show an error. `panic = "abort"` would end the app instead.

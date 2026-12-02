@@ -1,0 +1,29 @@
+//! The real-time audio of one route: WASAPI streams, channel mixing,
+//! resampling, blocks, clock drift, and format conversion.
+
+mod block_size;
+mod capture_mode;
+mod chain;
+mod channel_mix;
+mod drift;
+mod format;
+mod route;
+mod streams;
+
+pub use block_size::BlockSize;
+pub use capture_mode::CaptureMode;
+pub use chain::{
+	ChainController, ChainEntry, ChainError, ChainProcessor, EffectId,
+	MAX_CHAIN_LATENCY_SAMPLES, MAX_EFFECTS, create_chain,
+};
+pub use channel_mix::{ChannelMix, InvalidChannelWeight};
+pub use format::{SampleEncoding, StreamFormat};
+pub use route::{
+	CaptureProcessor, RenderProcessor, Route, RouteControls, RouteError, RouteMeters,
+	RouteParameters, SignalLevel, SignalLevels, create_route,
+};
+pub use streams::{Engine, EngineError, EngineRoute, LatencyParts, RouteDetails};
+
+/// The sample rate of all processing. Every input is resampled to it, and every
+/// output is resampled from it.
+pub const PROCESSING_SAMPLE_RATE: u32 = 48_000;

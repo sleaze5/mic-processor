@@ -1,0 +1,241 @@
+//! The effect chain: order, bypass, processing off, and changes while it runs.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use mic_processor::dsp::Effect;
+use mic_processor::engine::{ChainError, ChainProcessor, MAX_EFFECTS, create_chain};
+
+const BLOCK_SIZE: usize = 480;
+/// Bypass switches crossfade over 480 samples.
+const CROSSFADE_SAMPLES: usize = 480;
+/// Changes of the effects fade out over 240 samples and back in over 240.
+const FADE_SAMPLES: usize = 240;
+/// Enough blocks for every fade and crossfade to finish.
+const SETTLE_BLOCKS: usize = 4;
+
+struct Gain(f32);
+
+impl Effect for Gain {
+	fn prepare(&mut self, _: usize) {}
+
+	fn process(&mut self, block: &mut [f32]) {
+		for sample in block {
+			*sample *= self.0;
+		}
+	}
+
+	fn reset(&mut self) {}
+
+	fn latency_samples(&self) -> usize {
+		0
+	}
+}
+
+struct HardClip(f32);
+
+impl Effect for HardClip {
+	fn prepare(&mut self, _: usize) {}
+
+	fn process(&mut self, block: &mut [f32]) {
+		for sample in block {
+			*sample = sample.clamp(-self.0, self.0);
+		}
+	}
+
+	fn reset(&mut self) {}
+
+	fn latency_samples(&self) -> usize {
+		0
+	}
+}
+
+/// Delays and scales the signal, like an effect with lookahead.
+struct ScaledDelay {
+	length: usize,
+	gain: f32,
+	buffer: Vec<f32>,
+	position: usize,
+}
+
+impl ScaledDelay {
+	fn new(length: usize, gain: f32) -> Self {
+		Self { length, gain, buffer: Vec::new(), position: 0 }
+	}
+}
+
+impl Effect for ScaledDelay {
+	fn prepare(&mut self, _: usize) {
+		self.buffer = vec![0.0; self.length];
+	}
+
+	fn process(&mut self, block: &mut [f32]) {
+		for sample in block {
+			let delayed = std::mem::replace(&mut self.buffer[self.position], *sample);
+			*sample = delayed * self.gain;
+			self.position = (self.position + 1) % self.length;
+		}
+	}
+
+	fn reset(&mut self) {
+		self.buffer.fill(0.0);
+	}
+
+	fn latency_samples(&self) -> usize {
+		self.length
+	}
+}
+
+/// Records when it is dropped.
+struct DropTracker(Arc<AtomicBool>);
+
+impl Effect for DropTracker {
+	fn prepare(&mut self, _: usize) {}
+
+	fn process(&mut self, _: &mut [f32]) {}
+
+	fn reset(&mut self) {}
+
+	fn latency_samples(&self) -> usize {
+		0
+	}
+}
+
+impl Drop for DropTracker {
+	fn drop(&mut self) {
+		self.0.store(true, Ordering::SeqCst);
+	}
+}
+
+/// Processes `block_count` blocks of a constant value and returns the output.
+fn process_constant(
+	processor: &mut ChainProcessor,
+	value: f32,
+	block_count: usize,
+) -> Vec<f32> {
+	let mut output = Vec::with_capacity(block_count * BLOCK_SIZE);
+	for _ in 0..block_count {
+		let mut block = vec![value; BLOCK_SIZE];
+		processor.process(&mut block);
+		output.extend_from_slice(&block);
+	}
+	output
+}
+
+/// Processes one block that holds a single impulse at its first sample.
+fn process_impulse(processor: &mut ChainProcessor) -> Vec<f32> {
+	let mut block = vec![0.0; BLOCK_SIZE];
+	block[0] = 1.0;
+	processor.process(&mut block);
+	block
+}
+
+fn largest_step(samples: &[f32]) -> f32 {
+	samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max)
+}
+
+fn assert_close(actual: f32, expected: f32) {
+	assert!((actual - expected).abs() < 1e-6, "{actual} is not {expected}");
+}
+
+#[test]
+fn effects_run_in_chain_order() {
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let gain = controller.insert(0, Box::new(Gain(2.0))).unwrap();
+	controller.insert(1, Box::new(HardClip(0.5))).unwrap();
+
+	let gain_then_clip = process_constant(&mut processor, 0.4, SETTLE_BLOCKS);
+	controller.move_to(gain, 1).unwrap();
+	let clip_then_gain = process_constant(&mut processor, 0.4, SETTLE_BLOCKS);
+
+	assert_close(*gain_then_clip.last().unwrap(), 0.5);
+	assert_close(*clip_then_gain.last().unwrap(), 0.8);
+}
+
+#[test]
+fn processing_off_passes_the_dry_signal_with_the_chain_latency() {
+	let delay_samples = 10;
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	controller.insert(0, Box::new(ScaledDelay::new(delay_samples, 0.5))).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+
+	controller.set_processing(false).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let output = process_impulse(&mut processor);
+
+	let mut expected = vec![0.0; BLOCK_SIZE];
+	expected[delay_samples] = 1.0;
+	assert_eq!(output, expected);
+}
+
+#[test]
+fn bypassed_effect_keeps_the_timing_of_the_chain() {
+	let delay_samples = 10;
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let delay =
+		controller.insert(0, Box::new(ScaledDelay::new(delay_samples, 0.5))).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+
+	controller.set_bypassed(delay, true).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let output = process_impulse(&mut processor);
+
+	let mut expected = vec![0.0; BLOCK_SIZE];
+	expected[delay_samples] = 1.0;
+	assert_eq!(output, expected);
+	assert_eq!(controller.latency_samples(), delay_samples);
+}
+
+#[test]
+fn bypass_switch_ramps_without_a_step() {
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let gain = controller.insert(0, Box::new(Gain(2.0))).unwrap();
+	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	controller.set_bypassed(gain, true).unwrap();
+	let output = process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	assert_close(output[0], 1.0 - 0.5 / CROSSFADE_SAMPLES as f32);
+	assert!(largest_step(&output) <= 0.5 / CROSSFADE_SAMPLES as f32 + 1e-6);
+	assert_close(*output.last().unwrap(), 0.5);
+}
+
+#[test]
+fn changing_the_effects_fades_out_and_back_in() {
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	process_constant(&mut processor, 0.5, 1);
+
+	controller.insert(0, Box::new(Gain(2.0))).unwrap();
+	let output = process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	assert!(output.contains(&0.0), "the chain never faded out");
+	assert!(largest_step(&output) <= 1.0 / FADE_SAMPLES as f32 + 1e-6);
+	assert_close(*output.last().unwrap(), 1.0);
+}
+
+#[test]
+fn removed_effect_is_released_on_the_ui_thread() {
+	let is_dropped = Arc::new(AtomicBool::new(false));
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let tracker =
+		controller.insert(0, Box::new(DropTracker(Arc::clone(&is_dropped)))).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+
+	controller.remove(tracker).unwrap();
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let is_dropped_by_audio_thread = is_dropped.load(Ordering::SeqCst);
+	controller.release_removed_effects();
+
+	assert!(!is_dropped_by_audio_thread, "the audio thread released the effect");
+	assert!(is_dropped.load(Ordering::SeqCst));
+}
+
+#[test]
+fn full_chain_rejects_another_effect() {
+	let (mut controller, _processor) = create_chain(BLOCK_SIZE);
+	for index in 0..MAX_EFFECTS {
+		controller.insert(index, Box::new(Gain(1.0))).unwrap();
+	}
+
+	assert_eq!(controller.insert(0, Box::new(Gain(1.0))).err(), Some(ChainError::Full));
+}

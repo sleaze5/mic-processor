@@ -1,0 +1,76 @@
+# Architecture
+
+This file says which module owns which code, and gives the rules for errors, concurrency, persisted formats, and logging. [AUDIO.md](./AUDIO.md) gives the real-time and DSP rules, [CODE.md](./CODE.md) says how to write the code, [PLATFORM.md](./PLATFORM.md) covers Windows integration and data storage, and [DESIGN.md](./DESIGN.md) covers the UI.
+
+The library owns the audio, the endpoints, and the settings. The binary is a presentation layer: it shows the state of the library and passes the actions of the user to it.
+
+## Modules
+
+_Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
+
+- `src/lib.rs`: the library. It never imports GPUI.
+    - `endpoints`: Core Audio endpoints: listing, cables, route selection, endpoint notifications, and the default microphone roles. `policy_config.rs` isolates the undocumented `IPolicyConfig` interface. Later, endpoint volume through documented APIs.
+    - `engine`: the real-time route: WASAPI stream threads, channel mixing with live changes, resampling, blocks, the effect chain, clock drift correction, format conversion, and meters.
+    - `settings`: persistence of the app settings, and later of profiles.
+    - `metadata`: the identity constants of the project.
+    - `dsp`: the common effect interface, and later the six effects, in pure Rust with no Windows or GPUI imports.
+- `src/main.rs`, `src/app.rs`, and `src/ui/`: the binary. `app.rs` owns the lifecycle of the route and every user action. `src/ui/` holds the GPUI window, its building blocks, and one file for each panel. Later also the tray icon, startup, and the single instance.
+- `build.rs`: embeds the Windows version resource from `src/metadata.rs`.
+- `tests/`: integration tests through the public interface of the library. `tests/route/` runs the route on simulated device clocks, and `tests/chain.rs` runs the effect chain with test effects.
+- `xtask/`: the task runner.
+
+## Module rules
+
+- Give each module one capability and a small, explicit interface, so that a new feature has an obvious home.
+- Point every dependency toward the more stable module: `endpoints` ← `engine` ← `settings` ← binary. A module uses only the modules to its left. `dsp` depends on nothing in the app.
+- Never import a module that is more volatile than the module that imports it.
+- Keep the library free of GPUI. The UI holds only presentation and interaction state, and reaches audio, endpoints, and settings only through the public interface of the library.
+- A change to one module must not require changes to unrelated modules.
+- Add a trait only when it has two implementations.
+
+## Errors
+
+- Give each error that the UI shows a `Display` text that is a complete sentence and tells the user what to do, as [WRITING.md](./WRITING.md#errors-and-notifications) describes.
+- Keep internal causes, such as HRESULT codes and Windows error text, out of the UI text where possible. Keep them in the error value.
+- A stream failure stops or silences the route and shows its status.
+- Never switch the output device or the input device to another device on its own, also after a failure. A saved device that is unavailable stays selected.
+
+## Concurrency
+
+- Keep UI work, file I/O, device enumeration, and the creation and destruction of effects off the audio threads. [AUDIO.md](./AUDIO.md#real-time-rules) gives the rules for audio threads.
+- Give each shared resource, such as a stream, a queue, or the settings file, one owner. Use the owner instead of a second lock.
+- Never close, replace, or delete a resource while another thread uses it.
+- Bound every wait, retry, and poll with a timeout or a maximum count. Say in a comment why a retry or delay exists.
+
+## Persisted formats
+
+The settings are the only persisted format now. Profiles come later.
+
+- Every persisted format stores a format version. The module that owns the format owns its version constant and an array of migrations. The compiler checks the length of the array against the version.
+- To change a format, increase its version and add one migration for the previous version.
+- A migration transforms the JSON object of one version into the JSON object of the next version.
+- Replace a field with its default when the field has the wrong type or an invalid value. Keep the other fields.
+- If a file cannot be read, is not valid JSON, has no version, or has a newer version, move it to `<name>.bak` and start from the defaults.
+- Write a file atomically: write a temporary file, flush it, and rename it over the original.
+
+### Settings
+
+Settings hold the app options: devices, capture mode, block size, startup, monitoring, and Windows endpoint management.
+
+### Profiles
+
+Profiles are planned. A profile holds sound settings only: effect order, parameters, bypass states, channel mix, and EQ bandwidth display units. A device or another app option never goes into a profile.
+
+## Logging
+
+The app has no logging yet. A logging rule comes with the logging module. The plan is log files in the data directory, with no sensitive data.
+
+## Architecture checklist
+
+- [ ] Each change is in the module that owns its capability, and the library imports no GPUI.
+- [ ] Each dependency points toward the more stable module, and each trait has two implementations.
+- [ ] Each error that the UI shows is a complete sentence that tells the user what to do.
+- [ ] No failure switches the input device or the output device to another device.
+- [ ] UI work, file I/O, device enumeration, and effect creation and destruction stay off the audio threads.
+- [ ] Each shared resource has one owner, and every wait has a bound.
+- [ ] A changed persisted format has a new version and a migration for the previous version. Each write is atomic.

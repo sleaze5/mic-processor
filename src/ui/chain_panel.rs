@@ -1,0 +1,61 @@
+//! The chain card: the effects and the processing switch.
+
+use gpui::{Context, Div, div, prelude::*};
+use mic_processor::engine::PROCESSING_SAMPLE_RATE;
+
+use super::controls::{Tone, badge, card, card_header, muted_text, switch};
+use super::{MainWindow, icons, theme};
+
+impl MainWindow {
+	pub(super) fn render_chain(&self, cx: &mut Context<Self>) -> Div {
+		let is_processing = self.controller.is_processing();
+		let chain = self.controller.engine().map(|engine| engine.controls().chain());
+		let effect_count = chain.map_or(0, |chain| chain.entries().len());
+		let latency_milliseconds = chain.map_or(0.0, |chain| {
+			chain.latency_samples() as f64 * 1000.0 / f64::from(PROCESSING_SAMPLE_RATE)
+		});
+		let trailing = div()
+			.flex()
+			.items_center()
+			.gap_3()
+			.child(badge(format!("{latency_milliseconds:.2} ms"), Tone::Neutral))
+			.child(switch("processing-switch", "Processing", is_processing).on_click(
+				cx.listener(move |main_window, _, _, cx| {
+					main_window.controller.set_processing(!is_processing);
+					cx.notify();
+				}),
+			));
+		let body = if effect_count == 0 {
+			div()
+				.flex()
+				.flex_col()
+				.items_center()
+				.gap_1()
+				.py_6()
+				.rounded_md()
+				.border_1()
+				.border_dashed()
+				.border_color(theme::border_strong())
+				.child(div().text_sm().child("No effects"))
+				.child(muted_text(
+					"Effects process the mono signal from top to bottom.",
+				))
+		} else {
+			div().child(muted_text(format!("{effect_count} effects")))
+		};
+		card()
+			.child(card_header(
+				&self.icon_font,
+				icons::LIST,
+				"Processing chain",
+				trailing,
+			))
+			.when(!is_processing, |card| {
+				card.child(badge(
+					"Processing off: the output is the dry signal",
+					Tone::Warning,
+				))
+			})
+			.child(body)
+	}
+}

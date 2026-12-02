@@ -1,0 +1,20 @@
+//! The built-in effects and the interface that they share. This module is pure
+//! signal processing: it imports nothing from Windows, GPUI, or the engine.
+
+/// One effect of the chain. It processes mono blocks at 48 kHz in place.
+pub trait Effect: Send {
+	/// Allocates every buffer for blocks of up to `max_block_size` samples. The
+	/// chain calls it off the audio thread, before the first `process`.
+	fn prepare(&mut self, max_block_size: usize);
+
+	/// Processes one block. It runs on the audio thread, so it must not
+	/// allocate, lock, or block.
+	fn process(&mut self, block: &mut [f32]);
+
+	/// Clears the memory of earlier audio, such as filter state and envelopes.
+	fn reset(&mut self);
+
+	/// The delay that the effect adds, in samples. It must stay the same after
+	/// `prepare`, because the chain aligns the bypass path to it.
+	fn latency_samples(&self) -> usize;
+}

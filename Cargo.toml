@@ -1,0 +1,67 @@
+[package]
+authors = [ "sleaze" ]
+description = "A native Windows microphone processing utility written in Rust."
+edition = "2024"
+license = "MIT"
+name = "mic-processor"
+publish = false
+repository = "https://github.com/sleaze5/mic-processor"
+rust-version = "1.99"
+version = "0.1.0"
+
+[workspace]
+members = [ "xtask" ]
+
+[dependencies]
+gpui = "0.2.2"
+rtrb = "0.4.1"
+rubato = "5.1.0"
+serde = { version = "1.0.229", features = [ "derive" ] }
+serde_json = "1.0.154"
+wasapi = "0.28.0"
+# The COM interface macro of `windows` expands to paths of `windows_core`.
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = [
+	"Win32_Foundation",
+	"Win32_Media_Audio",
+	"Win32_Storage_EnhancedStorage",
+	"Win32_System_Com",
+	"Win32_System_Com_StructuredStorage",
+	"Win32_System_Threading",
+	"Win32_UI_Shell_PropertiesSystem",
+] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_lifetimes = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+cast_precision_loss = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+undocumented_unsafe_blocks = "deny"
+
+# Debug builds must keep up with real-time audio.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+
+[profile.dev.package.xtask]
+opt-level = 3
+
+[profile.dev.package."*"]
+opt-level = 3

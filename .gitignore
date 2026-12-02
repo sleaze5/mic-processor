@@ -1,0 +1,14 @@
+/target
+
+/AGENTS_EXPLORE/
+/PLAN_*.md
+/PLAN.md
+/REPORT_*.md
+/REPORT.md
+
+.idea/
+.vscode/
+*.swp
+
+Desktop.ini
+Thumbs.db

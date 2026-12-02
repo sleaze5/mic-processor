@@ -1,0 +1,58 @@
+//! Windows Core Audio endpoints: listing them, finding cables, and choosing the
+//! route.
+
+mod cable;
+mod default_microphone;
+mod enumeration;
+mod policy_config;
+mod route_selection;
+mod watcher;
+
+use serde::{Deserialize, Serialize};
+
+pub use cable::{Cable, find_vb_audio_cables, is_vb_audio_cable};
+pub use default_microphone::{
+	DefaultRoles, default_microphone_roles, set_default_microphone,
+};
+pub use enumeration::{EndpointListError, default_capture_endpoint, list_endpoints};
+pub use route_selection::{RouteBlocker, RouteSelection, select_route};
+pub use watcher::EndpointWatcher;
+
+/// The stable ID that Windows gives an endpoint. It survives restarts and
+/// reconnection, so settings store it instead of the name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct EndpointId(String);
+
+impl EndpointId {
+	pub fn new(id: impl Into<String>) -> Self {
+		Self(id.into())
+	}
+
+	pub fn as_str(&self) -> &str {
+		&self.0
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointDirection {
+	Capture,
+	Render,
+}
+
+/// An active Windows audio endpoint, as Core Audio lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Endpoint {
+	pub id: EndpointId,
+	/// The name in Windows Sound settings, such as "CABLE Input (VB-Audio Virtual
+	/// Cable)". Users can rename it.
+	pub name: String,
+	/// The name of the audio device that the endpoint belongs to, such as
+	/// "VB-Audio Virtual Cable".
+	pub interface_name: String,
+	pub direction: EndpointDirection,
+	/// The default format in Windows Sound settings, when the endpoint reports
+	/// one.
+	pub sample_rate: Option<u32>,
+	pub channel_count: Option<usize>,
+}
