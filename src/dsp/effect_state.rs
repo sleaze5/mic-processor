@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Effect, EffectMeters, Parameter, ParameterValues, compressor, preamp};
+use super::{
+	Effect, EffectMeters, Parameter, ParameterValues, compressor, noise_gate, preamp,
+};
 
 /// The built-in effects, in the order of the Add effect menu.
 /// Profiles store the names.
@@ -11,15 +13,17 @@ use super::{Effect, EffectMeters, Parameter, ParameterValues, compressor, preamp
 pub enum EffectKind {
 	Preamp,
 	Compressor,
+	NoiseGate,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 2] = [Self::Preamp, Self::Compressor];
+	pub const ALL: [Self; 3] = [Self::Preamp, Self::Compressor, Self::NoiseGate];
 
 	pub fn name(self) -> &'static str {
 		match self {
 			Self::Preamp => "Preamp",
 			Self::Compressor => "Compressor",
+			Self::NoiseGate => "Noise Gate / Expander",
 		}
 	}
 
@@ -27,6 +31,7 @@ impl EffectKind {
 		match self {
 			Self::Preamp => &preamp::PARAMETERS,
 			Self::Compressor => &compressor::PARAMETERS,
+			Self::NoiseGate => &noise_gate::PARAMETERS,
 		}
 	}
 }
@@ -70,6 +75,9 @@ impl EffectState {
 			EffectKind::Preamp => Box::new(preamp::Preamp::new(values)),
 			EffectKind::Compressor => {
 				Box::new(compressor::Compressor::new(values, meters))
+			},
+			EffectKind::NoiseGate => {
+				Box::new(noise_gate::NoiseGate::new(values, meters))
 			},
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })

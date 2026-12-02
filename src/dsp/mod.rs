@@ -5,6 +5,7 @@ mod compressor;
 mod dynamics;
 mod effect_meters;
 mod effect_state;
+mod noise_gate;
 mod parameter;
 mod preamp;
 mod smoothing;

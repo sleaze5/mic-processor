@@ -2,4 +2,5 @@
 
 mod compressor;
 mod measurement;
+mod noise_gate;
 mod preamp;

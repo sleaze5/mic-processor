@@ -1,0 +1,171 @@
+use std::sync::{Arc, LazyLock};
+
+use super::dynamics::{
+	LevelDetector, LookaheadDelay, OutputLevels, decay, detector_parameters,
+	detector_settings, level_parameters, lookahead_parameter, to_samples,
+};
+use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
+
+pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
+	let mut parameters = vec![
+		Parameter::choice("mode", "Mode", &["Gate", "Expander"], 0)
+			.in_group("Curve")
+			.described(
+				"The gate closes fully. The expander lowers quiet sound in proportion.",
+			),
+		Parameter::number(
+			"threshold",
+			"Threshold",
+			Unit::DecibelsFullScale,
+			(-90.0, 0.0),
+			-45.0,
+		)
+		.in_group("Curve")
+		.described("Sound above this level opens the gate."),
+		Parameter::number("hysteresis", "Hysteresis", Unit::Decibels, (0.0, 24.0), 4.0)
+			.in_group("Curve")
+			.described(
+				"The gate closes this far below the threshold, so that it does not flutter.",
+			),
+		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
+			.logarithmic()
+			.in_group("Curve")
+			.described("How steeply the expander lowers sound below the threshold."),
+		Parameter::number("range", "Range", Unit::Decibels, (0.0, 90.0), 40.0)
+			.in_group("Curve")
+			.described("The most that a closed gate lowers the sound."),
+		Parameter::number("attack", "Attack", Unit::Milliseconds, (0.1, 200.0), 2.0)
+			.logarithmic()
+			.in_group("Timing")
+			.described("How fast the gate opens."),
+		Parameter::number("hold", "Hold", Unit::Milliseconds, (0.0, 2000.0), 100.0)
+			.in_group("Timing")
+			.described("How long the gate stays open after the sound."),
+		Parameter::number(
+			"release",
+			"Release",
+			Unit::Milliseconds,
+			(5.0, 5000.0),
+			150.0,
+		)
+		.logarithmic()
+		.in_group("Timing")
+		.described("How fast the gate closes."),
+		lookahead_parameter(),
+	];
+	parameters.extend(detector_parameters());
+	parameters.extend(level_parameters());
+	parameters
+});
+const MODE: usize = 0;
+const THRESHOLD: usize = 1;
+const HYSTERESIS: usize = 2;
+const RATIO: usize = 3;
+const RANGE: usize = 4;
+const ATTACK: usize = 5;
+const HOLD: usize = 6;
+const RELEASE: usize = 7;
+const LOOKAHEAD: usize = 8;
+const DETECTOR: usize = 9;
+const RMS_WINDOW: usize = 10;
+const WET: usize = 11;
+const DRY: usize = 12;
+const EXPANDER: usize = 1;
+
+pub(super) struct NoiseGate {
+	values: Arc<ParameterValues>,
+	meters: Arc<EffectMeters>,
+	detector: LevelDetector,
+	lookahead: LookaheadDelay,
+	lookahead_samples: usize,
+	/// The samples until an open gate closes.
+	open_samples_left: usize,
+	is_open: bool,
+	attenuation: f32,
+	levels: OutputLevels,
+}
+
+impl NoiseGate {
+	pub fn new(values: Arc<ParameterValues>, meters: Arc<EffectMeters>) -> Self {
+		Self {
+			detector: LevelDetector::default(),
+			lookahead: LookaheadDelay::default(),
+			lookahead_samples: to_samples(values.get(LOOKAHEAD)),
+			open_samples_left: 0,
+			is_open: false,
+			attenuation: 0.0,
+			levels: OutputLevels::new(values.get(WET), values.get(DRY)),
+			values,
+			meters,
+		}
+	}
+
+	fn follow_level(
+		&mut self,
+		level: f32,
+		threshold: f32,
+		hysteresis: f32,
+		hold_samples: usize,
+	) {
+		let is_loud =
+			level >= threshold || (self.is_open && level >= threshold - hysteresis);
+		if is_loud {
+			self.is_open = true;
+			self.open_samples_left = hold_samples;
+		} else if self.open_samples_left > 0 {
+			self.open_samples_left -= 1;
+		} else {
+			self.is_open = false;
+		}
+	}
+}
+
+impl Effect for NoiseGate {
+	fn prepare(&mut self, _: usize) {
+		self.lookahead.prepare(self.lookahead_samples);
+	}
+
+	fn process(&mut self, block: &mut [f32]) {
+		let values = Arc::clone(&self.values);
+		let settings = detector_settings(&values, DETECTOR, RMS_WINDOW);
+		let is_expander = values.choice(MODE) == EXPANDER;
+		let (threshold, hysteresis) = (values.get(THRESHOLD), values.get(HYSTERESIS));
+		let (ratio, range) = (values.get(RATIO), values.get(RANGE));
+		let hold_samples = to_samples(values.get(HOLD));
+		let attack = decay(values.get(ATTACK));
+		let release = decay(values.get(RELEASE));
+		self.levels.set_targets(values.get(WET), values.get(DRY));
+		let mut largest_attenuation = 0.0_f32;
+		for sample in block {
+			let level = self.detector.next_decibels(*sample, settings);
+			self.follow_level(level, threshold, hysteresis, hold_samples);
+			let target = if self.is_open {
+				0.0
+			} else if is_expander {
+				((threshold - level) * (ratio - 1.0)).clamp(0.0, range)
+			} else {
+				range
+			};
+			let factor = if target < self.attenuation { attack } else { release };
+			self.attenuation = target + (self.attenuation - target) * factor;
+			largest_attenuation = largest_attenuation.max(self.attenuation);
+			let delayed = self.lookahead.next(*sample);
+			let gated = delayed * decibels_to_gain(-self.attenuation);
+			*sample = self.levels.mix(gated, delayed);
+		}
+		self.meters.record_gain_reduction(largest_attenuation);
+	}
+
+	fn reset(&mut self) {
+		self.detector.reset();
+		self.lookahead.reset();
+		self.open_samples_left = 0;
+		self.is_open = false;
+		self.attenuation = 0.0;
+		self.levels.finish();
+	}
+
+	fn latency_samples(&self) -> usize {
+		self.lookahead_samples
+	}
+}
