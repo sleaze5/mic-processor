@@ -5,9 +5,9 @@ pub const FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 
 pub const MICROPHONE: &str = "\u{E720}";
 pub const SPEAKERS: &str = "\u{E7F5}";
+pub const HEADPHONES: &str = "\u{E7F6}";
 pub const EQUALIZER: &str = "\u{E9E9}";
 pub const INFO: &str = "\u{E946}";
-pub const ARROW_RIGHT: &str = "\u{E72A}";
 pub const CHEVRON_DOWN: &str = "\u{E70D}";
 pub const CHEVRON_RIGHT: &str = "\u{E76C}";
 pub const CHECK: &str = "\u{E73E}";

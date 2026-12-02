@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-	AnyElement, AnyView, App, Bounds, Context, Div, ElementId, FocusHandle,
+	AnyElement, AnyView, App, Bounds, Context, Corner, Div, ElementId, FocusHandle,
 	KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
 	MouseUpEvent, Pixels, Point, Rgba, ScrollHandle, SharedString, Stateful, Window,
 	anchored, canvas, deferred, div, fill, point, prelude::*, px, relative, size,
@@ -41,6 +41,19 @@ pub fn card() -> Div {
 		.p_4()
 		.rounded_lg()
 		.bg(theme::surface())
+		.border_1()
+		.border_color(theme::border())
+}
+
+/// One step of the chain inside its card.
+pub fn chain_stage() -> Div {
+	div()
+		.flex()
+		.flex_col()
+		.gap_3()
+		.p_3()
+		.rounded_md()
+		.bg(theme::inset())
 		.border_1()
 		.border_color(theme::border())
 }
@@ -159,7 +172,18 @@ pub fn fact(label: &'static str, value: impl Into<SharedString>) -> Div {
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Control {
 	let label = label.into();
 	Control::new(id, |button| {
-		button_frame(button)
+		button
+			.flex()
+			.flex_none()
+			.items_center()
+			.justify_center()
+			.h(theme::CONTROL_HEIGHT)
+			.px_3()
+			.rounded_md()
+			.border_1()
+			.text_xs()
+			.font_weight(gpui::FontWeight::MEDIUM)
+			.cursor_pointer()
 			.border_color(theme::control_border())
 			.bg(theme::control())
 			.text_color(theme::text())
@@ -167,38 +191,6 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Contr
 			.active(|button| button.bg(theme::selected()))
 			.child(label)
 	})
-}
-
-/// The main action of a card. A card has at most one.
-pub fn primary_button(
-	id: impl Into<ElementId>,
-	label: impl Into<SharedString>,
-) -> Control {
-	let label = label.into();
-	Control::new(id, |button| {
-		button_frame(button)
-			.border_color(theme::primary_button_border())
-			.bg(theme::primary_button())
-			.text_color(theme::text())
-			.hover(|button| button.bg(theme::primary_button_hover()))
-			.active(|button| button.bg(theme::primary_button()))
-			.child(label)
-	})
-}
-
-fn button_frame(button: Stateful<Div>) -> Stateful<Div> {
-	button
-		.flex()
-		.flex_none()
-		.items_center()
-		.justify_center()
-		.h(theme::CONTROL_HEIGHT)
-		.px_3()
-		.rounded_md()
-		.border_1()
-		.text_xs()
-		.font_weight(gpui::FontWeight::MEDIUM)
-		.cursor_pointer()
 }
 
 pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Control {
@@ -344,6 +336,8 @@ pub struct SelectSetup {
 	pub empty_text: &'static str,
 	/// The open menu, or `None` while the menu of this select is closed.
 	pub open_menu: Option<OpenMenu>,
+	/// The menu opens above the select, such as at the bottom of the window.
+	pub opens_upward: bool,
 	pub icon_font: SharedString,
 }
 
@@ -412,26 +406,7 @@ pub fn select<V: 'static>(
 					}
 				}
 			}))
-			.child(
-				div()
-					.flex()
-					.flex_col()
-					.flex_1()
-					.min_w_0()
-					.child(div().truncate().text_sm().child(setup.selected_label))
-					.children(
-						setup.selected_detail.filter(|detail| !detail.is_empty()).map(
-							|detail| {
-								div()
-									.truncate()
-									.text_xs()
-									.font_family(theme::MONOSPACE_FONT)
-									.text_color(theme::text_muted())
-									.child(detail)
-							},
-						),
-					),
-			)
+			.child(select_label(setup.selected_label, setup.selected_detail))
 			.child(icon(&setup.icon_font, icons::CHEVRON_DOWN, theme::text_muted()))
 	})
 	.on_click(cx.listener({
@@ -440,7 +415,13 @@ pub fn select<V: 'static>(
 			on_event(view, SelectEvent::Open(first_highlighted), window, cx);
 		}
 	}));
-	let mut container = div().flex().flex_col().min_w_0().child(trigger);
+	let mut container = div().flex().min_w_0().child(trigger).map(|container| {
+		if setup.opens_upward {
+			container.flex_col_reverse()
+		} else {
+			container.flex_col()
+		}
+	});
 	if let Some(open_menu) = setup.open_menu {
 		let dismiss_layer = pointer_layer(window).on_mouse_down(
 			MouseButton::Left,
@@ -451,6 +432,8 @@ pub fn select<V: 'static>(
 				}
 			}),
 		);
+		let menu_anchor =
+			if setup.opens_upward { Corner::BottomLeft } else { Corner::TopLeft };
 		let menu = MenuSetup {
 			id: setup.id,
 			options: setup.options,
@@ -464,13 +447,33 @@ pub fn select<V: 'static>(
 		container = container.child(float_over_window(dismiss_layer)).child(
 			div().h_0().child(
 				deferred(
-					anchored().snap_to_window().child(select_menu(menu, &on_event, cx)),
+					anchored()
+						.snap_to_window_with_margin(theme::MENU_MARGIN)
+						.anchor(menu_anchor)
+						.child(select_menu(menu, &on_event, cx)),
 				)
 				.with_priority(MENU_PRIORITY),
 			),
 		);
 	}
 	container.into_any_element()
+}
+
+fn select_label(label: SharedString, detail: Option<SharedString>) -> Div {
+	div()
+		.flex()
+		.flex_col()
+		.flex_1()
+		.min_w_0()
+		.child(div().truncate().text_sm().child(label))
+		.children(detail.filter(|detail| !detail.is_empty()).map(|detail| {
+			div()
+				.truncate()
+				.text_xs()
+				.font_family(theme::MONOSPACE_FONT)
+				.text_color(theme::text_muted())
+				.child(detail)
+		}))
 }
 
 struct MenuSetup {
@@ -506,7 +509,7 @@ where
 		.id(SharedString::from(format!("{}-menu", setup.id)))
 		.track_focus(&focus)
 		.track_scroll(&scroll)
-		.mt_1()
+		.my_1()
 		.min_w(theme::MENU_MIN_WIDTH)
 		.max_w(theme::MENU_MAX_WIDTH)
 		.max_h(theme::MENU_MAX_HEIGHT)

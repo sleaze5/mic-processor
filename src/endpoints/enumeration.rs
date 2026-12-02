@@ -20,8 +20,19 @@ pub fn list_endpoints() -> Result<Vec<Endpoint>, EndpointListError> {
 
 /// The default microphone of Windows for the console role, if one exists.
 pub fn default_capture_endpoint() -> Result<Option<EndpointId>, EndpointListError> {
+	default_endpoint(Direction::Capture)
+}
+
+/// The default playback device of Windows for the console role, if one exists.
+pub fn default_render_endpoint() -> Result<Option<EndpointId>, EndpointListError> {
+	default_endpoint(Direction::Render)
+}
+
+fn default_endpoint(
+	direction: Direction,
+) -> Result<Option<EndpointId>, EndpointListError> {
 	let enumerator = create_enumerator()?;
-	match enumerator.get_default_device_for_role(Direction::Capture, Role::Console) {
+	match enumerator.get_default_device_for_role(direction, Role::Console) {
 		Ok(device) => Ok(Some(EndpointId::new(device.get_id()?))),
 		Err(_) => Ok(None),
 	}

@@ -1,0 +1,114 @@
+//! The monitoring section of the dock: the switch and the monitor device.
+
+use gpui::{AnyElement, Context, Div, Window, div, prelude::*};
+use mic_processor::endpoints::{Endpoint, EndpointDirection};
+
+use super::controls::{
+	SelectOption, SelectSetup, icon, muted_text, select, switch, text_tooltip,
+};
+use super::input_panel::endpoint_option;
+use super::{MainWindow, SelectId, icons, theme};
+
+impl MainWindow {
+	pub(super) fn render_monitoring(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let is_monitoring = self.controller.is_monitoring();
+		let status = match self.controller.monitor_problem() {
+			Some(problem) => {
+				muted_text(problem.to_owned()).text_color(theme::warning())
+			},
+			None => muted_text("Use headphones to prevent feedback."),
+		};
+		div()
+			.flex()
+			.flex_col()
+			.gap_2()
+			.child(
+				div()
+					.flex()
+					.items_center()
+					.gap_2()
+					.id("monitoring-header")
+					.tooltip(text_tooltip(
+						"Plays the processed output on another device, so that you can listen to it",
+					))
+					.child(icon(
+						&self.icon_font,
+						icons::HEADPHONES,
+						theme::text_muted(),
+					))
+					.child(
+						switch("monitoring-switch", "Monitoring", is_monitoring)
+							.on_click(cx.listener(move |main_window, _, _, cx| {
+								main_window.controller.set_monitoring(!is_monitoring);
+								cx.notify();
+							})),
+					),
+			)
+			.child(self.render_monitor_select(window, cx))
+			.child(status)
+	}
+
+	fn render_monitor_select(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let settings = self.controller.settings();
+		let output = settings.cable.as_ref().map(|cable| &cable.output);
+		let devices: Vec<Endpoint> = self
+			.controller
+			.endpoints_in(EndpointDirection::Render)
+			.filter(|endpoint| Some(&endpoint.id) != output)
+			.cloned()
+			.collect();
+		let default_name =
+			self.endpoint_label(self.controller.default_playback(), "None");
+		let default_option = SelectOption {
+			label: format!("Default · {default_name}").into(),
+			detail: "".into(),
+		};
+		let setup = SelectSetup {
+			id: "monitor-select",
+			selected_label: match &settings.monitor {
+				Some(monitor) => self.endpoint_label(Some(monitor), "Not connected"),
+				None => default_option.label.clone(),
+			},
+			selected_detail: None,
+			selected_index: match &settings.monitor {
+				Some(monitor) => devices
+					.iter()
+					.position(|device| device.id == *monitor)
+					.map(|index| index + 1),
+				None => Some(0),
+			},
+			options: std::iter::once(default_option)
+				.chain(devices.iter().map(endpoint_option))
+				.collect(),
+			empty_text: "No playback devices.",
+			open_menu: self.open_menu_of(SelectId::Monitor),
+			opens_upward: true,
+			icon_font: self.icon_font.clone(),
+		};
+		select(
+			setup,
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) = main_window.follow_select_event(
+					SelectId::Monitor,
+					event,
+					window,
+					cx,
+				) {
+					let monitor =
+						index.checked_sub(1).map(|index| devices[index].id.clone());
+					main_window.controller.select_monitor(monitor);
+				}
+			},
+			window,
+			cx,
+		)
+	}
+}

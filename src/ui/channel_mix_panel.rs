@@ -1,4 +1,5 @@
-//! The channel mix card: the share of each input channel in the mono signal.
+//! The channel mix, the first stage of the chain: the share of each input channel
+//! in the mono signal.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -7,8 +8,8 @@ use gpui::{Bounds, Context, Div, Window, div, prelude::*};
 use mic_processor::engine::ChannelMix;
 
 use super::controls::{
-	SliderSetup, Tone, badge, button, card, card_header, muted_text, notice, segmented,
-	slider,
+	SliderSetup, Tone, badge, button, card_header, chain_stage, muted_text, notice,
+	segmented, slider,
 };
 use super::{MainWindow, icons, theme};
 
@@ -21,7 +22,7 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let Some(mix) = self.controller.channel_mix() else {
-			return card()
+			return chain_stage()
 				.child(card_header(
 					&self.icon_font,
 					icons::EQUALIZER,
@@ -61,7 +62,7 @@ impl MainWindow {
 				}))
 				.into_any_element(),
 		};
-		let mut rows = div().flex().flex_col().gap_2();
+		let mut rows = div().flex().flex_wrap().gap_x_6().gap_y_2();
 		for (channel, (weight, effective_percentage)) in
 			mix.weights().iter().zip(&effective_percentages).enumerate()
 		{
@@ -74,7 +75,7 @@ impl MainWindow {
 				cx,
 			));
 		}
-		card()
+		chain_stage()
 			.child(card_header(
 				&self.icon_font,
 				icons::EQUALIZER,
@@ -92,7 +93,7 @@ impl MainWindow {
 				},
 			)
 			.child(muted_text(format!(
-				"{channel_count} channels to mono. Nonzero weights scale to 100%."
+				"{channel_count} channels to mono, also while processing is off. Nonzero weights scale to 100%."
 			)))
 	}
 
@@ -134,6 +135,8 @@ impl MainWindow {
 		);
 		div()
 			.flex()
+			.flex_grow()
+			.flex_basis(theme::PICKER_MIN_WIDTH)
 			.items_center()
 			.gap_3()
 			.child(

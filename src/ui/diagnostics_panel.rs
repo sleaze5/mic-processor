@@ -60,13 +60,8 @@ impl MainWindow {
 					id_text(settings.cable.as_ref().map(|cable| &cable.output)),
 				))
 				.child(fact(
-					"Virtual microphone",
-					id_text(
-						settings
-							.cable
-							.as_ref()
-							.and_then(|cable| cable.virtual_microphone.as_ref()),
-					),
+					"Monitor device",
+					id_text(self.controller.engine().and_then(Engine::monitor_device)),
 				)),
 		)
 	}
@@ -134,9 +129,9 @@ fn render_timing(engine: &Engine, block_size: BlockSize) -> Div {
 			))
 			.child(fact(
 				"Drift correction",
-				format!("{:+.1} ppm", meters.drift_correction_ppm()),
+				format!("{:+.1} ppm", meters.output().drift_correction_ppm()),
 			))
-			.child(fact("Underruns", meters.underrun_count().to_string()))
+			.child(fact("Underruns", meters.output().underrun_count().to_string()))
 			.child(fact("Overruns", meters.overrun_count().to_string())),
 	)
 }

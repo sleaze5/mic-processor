@@ -29,7 +29,7 @@ use super::{
 };
 use super::PROCESSING_SAMPLE_RATE;
 use super::route::RESAMPLER_DELAY_FRAMES;
-use crate::endpoints::{EndpointDirection, EndpointId};
+use crate::endpoints::EndpointId;
 
 /// A stream thread wakes at least this often to see a stop request, because a
 /// device that stops sending events would otherwise block it.
@@ -85,6 +85,15 @@ pub struct Engine {
 	controls: RouteControls,
 	details: RouteDetails,
 	failure: Arc<Mutex<Option<EngineError>>>,
+	monitor: Option<Monitor>,
+	_stream_threads: StreamThreads,
+}
+
+/// The stream that plays the processed signal on a monitor device. Dropping it
+/// stops only monitoring.
+struct Monitor {
+	device: EndpointId,
+	failure: Arc<Mutex<Option<EngineError>>>,
 	_stream_threads: StreamThreads,
 }
 
@@ -119,6 +128,7 @@ impl Engine {
 			move || {
 				run_render_thread(
 					&output,
+					StreamRole::Output,
 					&render_opened_sender,
 					&render_processor,
 					&stop_requested,
@@ -161,8 +171,58 @@ impl Engine {
 				render_period_frames: render.period_frames,
 			},
 			failure,
+			monitor: None,
 			_stream_threads: stream_threads,
 		})
+	}
+
+	/// Plays the processed signal on `device` too, in place of the previous monitor
+	/// device. A failure never stops the route.
+	pub fn start_monitor(&mut self, device: &EndpointId) -> Result<(), EngineError> {
+		self.stop_monitor();
+		let failure = Arc::new(Mutex::new(None));
+		let mut stream_threads = StreamThreads::default();
+		let (opened_sender, opened) = mpsc::channel();
+		let (processor_sender, processor) = mpsc::channel();
+		stream_threads.spawn("monitor", {
+			let device = device.clone();
+			let stop_requested = Arc::clone(&stream_threads.stop_requested);
+			let failure = Arc::clone(&failure);
+			move || {
+				run_render_thread(
+					&device,
+					StreamRole::Monitor,
+					&opened_sender,
+					&processor,
+					&stop_requested,
+					&failure,
+				);
+			}
+		})?;
+		let stream = opened.recv().map_err(|_| EngineError::ThreadsUnavailable)??;
+		let monitor =
+			self.controls.create_monitor(stream.format, stream.period_frames)?;
+		processor_sender.send(monitor).map_err(|_| EngineError::ThreadsUnavailable)?;
+		self.monitor = Some(Monitor {
+			device: device.clone(),
+			failure,
+			_stream_threads: stream_threads,
+		});
+		Ok(())
+	}
+
+	pub fn stop_monitor(&mut self) {
+		self.monitor = None;
+	}
+
+	/// The device that plays the processed signal, if monitoring runs.
+	pub fn monitor_device(&self) -> Option<&EndpointId> {
+		self.monitor.as_ref().map(|monitor| &monitor.device)
+	}
+
+	/// The error that stopped the monitor stream.
+	pub fn monitor_failure(&self) -> Option<EngineError> {
+		read_failure(&self.monitor.as_ref()?.failure)
 	}
 
 	pub fn meters(&self) -> &RouteMeters {
@@ -189,7 +249,7 @@ impl Engine {
 				self.controls.chain().latency_samples(),
 				PROCESSING_SAMPLE_RATE,
 			),
-			queue: self.meters.queue_latency(),
+			queue: self.meters.output().queue_latency(),
 			resampling: input_resampling
 				+ frames_to_duration(RESAMPLER_DELAY_FRAMES, PROCESSING_SAMPLE_RATE),
 			device_periods: frames_to_duration(
@@ -212,8 +272,12 @@ impl Engine {
 
 	/// The error that stopped a stream. The route stays silent after a failure.
 	pub fn failure(&self) -> Option<EngineError> {
-		self.failure.lock().ok().and_then(|failure| failure.clone())
+		read_failure(&self.failure)
 	}
+}
+
+fn read_failure(failure: &Mutex<Option<EngineError>>) -> Option<EngineError> {
+	failure.lock().ok().and_then(|failure| failure.clone())
 }
 
 fn frames_to_duration(frames: usize, sample_rate: u32) -> Duration {
@@ -270,8 +334,7 @@ fn run_capture_thread(
 	failure: &Mutex<Option<EngineError>>,
 ) {
 	let _pro_audio = ProAudioTask::join();
-	let to_engine_error =
-		|error| EngineError::from_wasapi(EndpointDirection::Capture, error);
+	let to_engine_error = |error| EngineError::from_wasapi(StreamRole::Input, error);
 	let stream = match DeviceStream::open(input, Direction::Capture, capture_mode) {
 		Ok(stream) => stream,
 		Err(error) => {
@@ -289,19 +352,19 @@ fn run_capture_thread(
 	let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
 		stream.capture(processor, stop_requested)
 	}));
-	record_outcome(failure, EndpointDirection::Capture, outcome);
+	record_outcome(failure, StreamRole::Input, outcome);
 }
 
 fn run_render_thread(
 	output: &EndpointId,
+	role: StreamRole,
 	opened: &OpenedSender,
 	processor: &Receiver<RenderProcessor>,
 	stop_requested: &AtomicBool,
 	failure: &Mutex<Option<EngineError>>,
 ) {
 	let _pro_audio = ProAudioTask::join();
-	let to_engine_error =
-		|error| EngineError::from_wasapi(EndpointDirection::Render, error);
+	let to_engine_error = |error| EngineError::from_wasapi(role, error);
 	let stream =
 		match DeviceStream::open(output, Direction::Render, CaptureMode::Shared) {
 			Ok(stream) => stream,
@@ -320,22 +383,22 @@ fn run_render_thread(
 	let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
 		stream.render(processor, stop_requested)
 	}));
-	record_outcome(failure, EndpointDirection::Render, outcome);
+	record_outcome(failure, role, outcome);
 }
 
 /// Records why a stream stopped. A panic stops only its own stream: the other
 /// stream keeps running, and the output renders silence.
 fn record_outcome(
 	failure: &Mutex<Option<EngineError>>,
-	direction: EndpointDirection,
+	role: StreamRole,
 	outcome: thread::Result<Result<(), WasapiError>>,
 ) {
 	match outcome {
 		Ok(Ok(())) => {},
 		Ok(Err(error)) => {
-			record_failure(failure, EngineError::from_wasapi(direction, error));
+			record_failure(failure, EngineError::from_wasapi(role, error));
 		},
-		Err(_) => record_failure(failure, EngineError::StreamPanicked(direction)),
+		Err(_) => record_failure(failure, EngineError::StreamPanicked(role)),
 	}
 }
 
@@ -552,33 +615,41 @@ impl Drop for ProAudioTask {
 	}
 }
 
+/// The device that a stream belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamRole {
+	Input,
+	Output,
+	Monitor,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EngineError {
-	DeviceUnavailable(EndpointDirection),
-	DeviceInUse(EndpointDirection),
-	ExclusiveModeNotAllowed(EndpointDirection),
-	UnsupportedFormat(EndpointDirection),
-	Device { direction: EndpointDirection, cause: String },
+	DeviceUnavailable(StreamRole),
+	DeviceInUse(StreamRole),
+	ExclusiveModeNotAllowed(StreamRole),
+	UnsupportedFormat(StreamRole),
+	Device { role: StreamRole, cause: String },
 	Route(RouteError),
-	StreamPanicked(EndpointDirection),
+	StreamPanicked(StreamRole),
 	ThreadsUnavailable,
 }
 
 impl EngineError {
-	fn from_wasapi(direction: EndpointDirection, error: WasapiError) -> Self {
+	fn from_wasapi(role: StreamRole, error: WasapiError) -> Self {
 		match error {
 			WasapiError::Windows(windows_error) => match windows_error.code() {
-				AUDCLNT_E_DEVICE_INVALIDATED => Self::DeviceUnavailable(direction),
-				AUDCLNT_E_DEVICE_IN_USE => Self::DeviceInUse(direction),
+				AUDCLNT_E_DEVICE_INVALIDATED => Self::DeviceUnavailable(role),
+				AUDCLNT_E_DEVICE_IN_USE => Self::DeviceInUse(role),
 				AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED => {
-					Self::ExclusiveModeNotAllowed(direction)
+					Self::ExclusiveModeNotAllowed(role)
 				},
-				_ => Self::Device { direction, cause: windows_error.message() },
+				_ => Self::Device { role, cause: windows_error.message() },
 			},
 			WasapiError::UnsupportedFormat | WasapiError::UnsupportedSubformat(_) => {
-				Self::UnsupportedFormat(direction)
+				Self::UnsupportedFormat(role)
 			},
-			other => Self::Device { direction, cause: other.to_string() },
+			other => Self::Device { role, cause: other.to_string() },
 		}
 	}
 }
@@ -591,41 +662,42 @@ impl From<RouteError> for EngineError {
 
 impl fmt::Display for EngineError {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-		let device = |direction: &EndpointDirection| match direction {
-			EndpointDirection::Capture => "input device",
-			EndpointDirection::Render => "output device",
+		let device = |role: &StreamRole| match role {
+			StreamRole::Input => "input device",
+			StreamRole::Output => "output device",
+			StreamRole::Monitor => "monitor device",
 		};
 		match self {
-			Self::DeviceUnavailable(direction) => {
-				write!(formatter, "The {} is not connected.", device(direction))
+			Self::DeviceUnavailable(role) => {
+				write!(formatter, "The {} is not connected.", device(role))
 			},
-			Self::DeviceInUse(direction) => write!(
+			Self::DeviceInUse(role) => write!(
 				formatter,
 				"Another app uses the {} in exclusive mode. Close the app, or select Shared mode.",
-				device(direction)
+				device(role)
 			),
-			Self::ExclusiveModeNotAllowed(direction) => write!(
+			Self::ExclusiveModeNotAllowed(role) => write!(
 				formatter,
 				"Windows does not allow exclusive mode for the {}. In Sound settings, turn on \"Allow applications to take exclusive control of this device\", or select Shared mode.",
-				device(direction)
+				device(role)
 			),
-			Self::UnsupportedFormat(direction) => {
+			Self::UnsupportedFormat(role) => {
 				write!(
 					formatter,
 					"The format of the {} is not supported.",
-					device(direction)
+					device(role)
 				)
 			},
-			Self::Device { direction, cause } => {
-				write!(formatter, "Could not open the {}: {cause}", device(direction))
+			Self::Device { role, cause } => {
+				write!(formatter, "Could not open the {}: {cause}", device(role))
 			},
 			Self::Route(error) => {
 				write!(formatter, "Could not create the route: {error}.")
 			},
-			Self::StreamPanicked(direction) => write!(
+			Self::StreamPanicked(role) => write!(
 				formatter,
 				"An internal error stopped the stream of the {}. Refresh the devices to restart it.",
-				device(direction)
+				device(role)
 			),
 			Self::ThreadsUnavailable => {
 				formatter.write_str("Could not start the audio threads.")

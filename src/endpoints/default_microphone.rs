@@ -19,10 +19,6 @@ impl DefaultRoles {
 	pub fn is_every_role(self) -> bool {
 		self.console && self.multimedia && self.communications
 	}
-
-	pub fn is_any_role(self) -> bool {
-		self.console || self.multimedia || self.communications
-	}
 }
 
 /// Reads which default microphone roles of Windows point to `endpoint`.

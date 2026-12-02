@@ -96,9 +96,14 @@ fn reveal_when_focused(focus: FocusHandle) -> impl IntoElement {
 			{
 				return;
 			}
+			let clip_bounds = window.content_mask().bounds;
 			let navigation = cx.global_mut::<KeyboardNavigation>();
 			navigation.should_reveal_focus = false;
 			let visible_bounds = navigation.content_scroll.bounds();
+			// A control of the dock lies outside of the content that scrolls.
+			if clip_bounds.bottom() > visible_bounds.bottom() {
+				return;
+			}
 			let mut offset = navigation.content_scroll.offset();
 			let space_above =
 				control_bounds.top() - REVEAL_MARGIN - visible_bounds.top();

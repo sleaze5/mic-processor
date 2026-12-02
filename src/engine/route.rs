@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
-use rtrb::{Consumer, Producer, RingBuffer};
+use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{
 	Adjustable, Async, FixedAsync, Resampler, ResamplerConstructionError,
@@ -13,6 +13,7 @@ use rubato::{
 use super::chain::{ChainController, ChainProcessor, create_chain};
 use super::channel_mix::{ChannelMixer, SharedChannelMix};
 use super::drift::DriftController;
+use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
 use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
 
 /// One second of processed audio, plus room for the largest block.
@@ -31,6 +32,8 @@ const MIX_PIECE_FRAMES: usize = 256;
 /// The queue holds this much audio beyond the block and device periods, to
 /// absorb scheduling jitter of the audio threads.
 const QUEUE_MARGIN_FRAMES: usize = 96;
+/// How many monitor queues can be on their way to or from the capture thread.
+const MONITOR_HANDOVER_CAPACITY: usize = 4;
 
 /// Everything that the processing of one route depends on.
 #[derive(Clone, Debug)]
@@ -59,6 +62,10 @@ pub struct Route {
 pub struct RouteControls {
 	channel_mix: Arc<SharedChannelMix>,
 	chain: ChainController,
+	waveforms: Waveforms,
+	buffered_frames: usize,
+	monitor_queues: Producer<Producer<f32>>,
+	retired_monitor_queues: Consumer<Producer<f32>>,
 }
 
 impl RouteControls {
@@ -68,6 +75,35 @@ impl RouteControls {
 		}
 		self.channel_mix.store(mix);
 		Ok(())
+	}
+
+	/// Takes the next span of the waveforms, or `None` when no new span exists.
+	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
+		self.waveforms.take_span()
+	}
+
+	/// Adds an output that renders the processed signal to a monitor device until
+	/// the returned processor is dropped. It never changes the primary output.
+	pub fn create_monitor(
+		&mut self,
+		format: StreamFormat,
+		render_period_frames: usize,
+	) -> Result<RenderProcessor, RouteError> {
+		// The capture thread returned these queues, so that their memory is released
+		// here.
+		while self.retired_monitor_queues.pop().is_ok() {}
+		let (producer, consumer) = RingBuffer::new(QUEUE_CAPACITY_FRAMES);
+		let processor = RenderProcessor::new(
+			format,
+			render_period_frames,
+			self.buffered_frames,
+			consumer,
+			Arc::default(),
+		)?;
+		self.monitor_queues
+			.push(producer)
+			.map_err(|_| RouteError::MonitorUnavailable)?;
+		Ok(processor)
 	}
 
 	pub fn chain(&self) -> &ChainController {
@@ -83,8 +119,7 @@ impl RouteControls {
 /// device frames for the output come out.
 pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 	let input_rate = parameters.input_format.sample_rate;
-	let output_rate = parameters.output_format.sample_rate;
-	if input_rate == 0 || output_rate == 0 {
+	if input_rate == 0 {
 		return Err(RouteError::UnsupportedSampleRate);
 	}
 	if parameters.channel_mix.channel_count() != parameters.input_format.channel_count {
@@ -93,6 +128,11 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 
 	let meters = Arc::new(RouteMeters::default());
 	let (producer, consumer) = RingBuffer::new(QUEUE_CAPACITY_FRAMES);
+	let (monitor_queues, arriving_monitor_queues) =
+		RingBuffer::new(MONITOR_HANDOVER_CAPACITY);
+	let (retired_queues, retired_monitor_queues) =
+		RingBuffer::new(MONITOR_HANDOVER_CAPACITY);
+	let (mixed_waveform, processed_waveform, waveforms) = create_waveforms();
 	let channel_mix = Arc::new(SharedChannelMix::new(&parameters.channel_mix));
 	let (chain_controller, chain_processor) =
 		create_chain(parameters.block_size.samples());
@@ -112,33 +152,34 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 			block_size: parameters.block_size.samples(),
 			chain: chain_processor,
 			queue: producer,
+			monitor: MonitorFeed {
+				arriving_queues: arriving_monitor_queues,
+				queue: None,
+				retired_queues,
+			},
+			mixed_waveform,
+			processed_waveform,
 			meters: Arc::clone(&meters),
 		},
 	};
 
-	let target_frames = parameters.block_size.samples()
-		+ to_processing_frames(parameters.capture_period_frames, input_rate) / 2
-		+ to_processing_frames(parameters.render_period_frames, output_rate) / 2
-		+ QUEUE_MARGIN_FRAMES;
-	let nominal_ratio = f64::from(output_rate) / f64::from(PROCESSING_SAMPLE_RATE);
-	let resampler = create_resampler(nominal_ratio, FixedAsync::Output)?;
-	let render = RenderProcessor {
-		format: parameters.output_format,
-		queue: consumer,
-		resampler_input: vec![0.0; resampler.input_frames_max()],
-		resampled: vec![0.0; resampler.output_frames_max()],
-		resampled_position: 0,
-		resampled_length: 0,
-		resampler,
-		nominal_ratio,
-		drift: DriftController::new(target_frames),
-		prime_frames: target_frames
-			+ to_processing_frames(parameters.render_period_frames, output_rate),
-		is_primed: false,
-		meters: Arc::clone(&meters),
+	let buffered_frames = parameters.block_size.samples()
+		+ to_processing_frames(parameters.capture_period_frames, input_rate) / 2;
+	let render = RenderProcessor::new(
+		parameters.output_format,
+		parameters.render_period_frames,
+		buffered_frames,
+		consumer,
+		Arc::clone(&meters.output),
+	)?;
+	let controls = RouteControls {
+		channel_mix,
+		chain: chain_controller,
+		waveforms,
+		buffered_frames,
+		monitor_queues,
+		retired_monitor_queues,
 	};
-
-	let controls = RouteControls { channel_mix, chain: chain_controller };
 	Ok(Route { capture, render, meters, controls })
 }
 
@@ -157,7 +198,6 @@ impl CaptureProcessor {
 	pub fn process(&mut self, packet: &[u8]) {
 		let frame_bytes = self.format.bytes_per_frame();
 		let sample_bytes = self.format.encoding.bytes_per_sample();
-		let mut unmixed_level = Measurement::default();
 		self.mixer.follow_changes();
 		for piece in packet.chunks(MIX_PIECE_FRAMES * frame_bytes) {
 			self.mixed.clear();
@@ -166,9 +206,7 @@ impl CaptureProcessor {
 				let gains = self.mixer.next_gains();
 				for (sample_source, gain) in frame.chunks_exact(sample_bytes).zip(gains)
 				{
-					let sample = self.format.encoding.decode(sample_source);
-					unmixed_level.add(sample);
-					mixed_sample += sample * gain;
+					mixed_sample += self.format.encoding.decode(sample_source) * gain;
 				}
 				self.mixed.push(mixed_sample);
 			}
@@ -177,7 +215,6 @@ impl CaptureProcessor {
 				None => self.blocks.push(&self.mixed),
 			}
 		}
-		self.blocks.meters.unmixed_input.record(unmixed_level);
 	}
 }
 
@@ -220,6 +257,9 @@ struct BlockQueue {
 	block_size: usize,
 	chain: ChainProcessor,
 	queue: Producer<f32>,
+	monitor: MonitorFeed,
+	mixed_waveform: WaveformProducer,
+	processed_waveform: WaveformProducer,
 	meters: Arc<RouteMeters>,
 }
 
@@ -237,8 +277,11 @@ impl BlockQueue {
 
 	fn finish_block(&mut self) {
 		self.meters.mixed_input.record(Measurement::of(&self.block));
+		self.mixed_waveform.record(&self.block);
 		self.chain.process(&mut self.block);
 		self.meters.processed_output.record(Measurement::of(&self.block));
+		self.processed_waveform.record(&self.block);
+		self.monitor.push(&self.block);
 		match self.queue.write_chunk_uninit(self.block.len()) {
 			Ok(chunk) => {
 				chunk.fill_from_iter(self.block.iter().copied());
@@ -248,6 +291,35 @@ impl BlockQueue {
 			},
 		}
 		self.block.clear();
+	}
+}
+
+/// Queues processed audio for the monitor device while one exists.
+struct MonitorFeed {
+	arriving_queues: Consumer<Producer<f32>>,
+	queue: Option<Producer<f32>>,
+	retired_queues: Producer<Producer<f32>>,
+}
+
+impl MonitorFeed {
+	fn push(&mut self, block: &[f32]) {
+		if let Some(queue) = self.queue.take_if(|queue| queue.is_abandoned())
+			// The UI thread releases the memory of the queue.
+			&& let Err(PushError::Full(queue)) = self.retired_queues.push(queue)
+		{
+			self.queue = Some(queue);
+			return;
+		}
+		if self.queue.is_none() {
+			self.queue = self.arriving_queues.pop().ok();
+		}
+		// A monitor device that fell behind loses this block. The primary output
+		// keeps its own queue.
+		if let Some(queue) = &mut self.queue
+			&& let Ok(chunk) = queue.write_chunk_uninit(block.len())
+		{
+			chunk.fill_from_iter(block.iter().copied());
+		}
 	}
 }
 
@@ -267,10 +339,49 @@ pub struct RenderProcessor {
 	/// and after each underrun.
 	prime_frames: usize,
 	is_primed: bool,
-	meters: Arc<RouteMeters>,
+	meters: Arc<OutputMeters>,
 }
 
 impl RenderProcessor {
+	/// `buffered_frames` is the audio that the capture side delivers at once, on
+	/// average.
+	fn new(
+		format: StreamFormat,
+		render_period_frames: usize,
+		buffered_frames: usize,
+		queue: Consumer<f32>,
+		meters: Arc<OutputMeters>,
+	) -> Result<Self, RouteError> {
+		if format.sample_rate == 0 {
+			return Err(RouteError::UnsupportedSampleRate);
+		}
+		let period_frames =
+			to_processing_frames(render_period_frames, format.sample_rate);
+		let target_frames = buffered_frames + period_frames / 2 + QUEUE_MARGIN_FRAMES;
+		let nominal_ratio =
+			f64::from(format.sample_rate) / f64::from(PROCESSING_SAMPLE_RATE);
+		let resampler = create_resampler(nominal_ratio, FixedAsync::Output)?;
+		Ok(Self {
+			format,
+			queue,
+			resampler_input: vec![0.0; resampler.input_frames_max()],
+			resampled: vec![0.0; resampler.output_frames_max()],
+			resampled_position: 0,
+			resampled_length: 0,
+			resampler,
+			nominal_ratio,
+			drift: DriftController::new(target_frames),
+			prime_frames: target_frames + period_frames,
+			is_primed: false,
+			meters,
+		})
+	}
+
+	/// The meters of this output.
+	pub fn meters(&self) -> Arc<OutputMeters> {
+		Arc::clone(&self.meters)
+	}
+
 	/// Fills `device_buffer` with whole frames in the output format. Writes
 	/// silence until the queue holds enough audio.
 	pub fn render(&mut self, device_buffer: &mut [u8]) {
@@ -338,14 +449,19 @@ impl RenderProcessor {
 /// Values that the audio threads publish for the UI.
 #[derive(Default)]
 pub struct RouteMeters {
-	unmixed_input: LevelMeter,
 	mixed_input: LevelMeter,
 	processed_output: LevelMeter,
+	output: Arc<OutputMeters>,
+	overrun_count: AtomicU64,
+}
+
+/// Values that the render thread of one output publishes for the UI.
+#[derive(Default)]
+pub struct OutputMeters {
 	queued_frames: AtomicU32,
 	/// The bits of the `f64` speed correction of the output, in parts per million.
 	drift_correction_ppm: AtomicU64,
 	underrun_count: AtomicU64,
-	overrun_count: AtomicU64,
 }
 
 /// The level of one signal tap since the UI took it last, as linear values
@@ -358,7 +474,6 @@ pub struct SignalLevel {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SignalLevels {
-	pub unmixed_input: SignalLevel,
 	pub mixed_input: SignalLevel,
 	pub processed_output: SignalLevel,
 }
@@ -367,12 +482,24 @@ impl RouteMeters {
 	/// Returns the levels since the last call, and starts new measurements.
 	pub fn take_levels(&self) -> SignalLevels {
 		SignalLevels {
-			unmixed_input: self.unmixed_input.take(),
 			mixed_input: self.mixed_input.take(),
 			processed_output: self.processed_output.take(),
 		}
 	}
 
+	/// The meters of the primary output.
+	pub fn output(&self) -> &OutputMeters {
+		&self.output
+	}
+
+	/// The number of blocks that the capture thread dropped because the queue
+	/// was full.
+	pub fn overrun_count(&self) -> u64 {
+		self.overrun_count.load(Relaxed)
+	}
+}
+
+impl OutputMeters {
 	/// The duration of the processed audio that waits in the queue between the
 	/// capture and render threads.
 	pub fn queue_latency(&self) -> Duration {
@@ -391,12 +518,6 @@ impl RouteMeters {
 	/// The number of times that the output needed audio and the queue was empty.
 	pub fn underrun_count(&self) -> u64 {
 		self.underrun_count.load(Relaxed)
-	}
-
-	/// The number of blocks that the capture thread dropped because the queue
-	/// was full.
-	pub fn overrun_count(&self) -> u64 {
-		self.overrun_count.load(Relaxed)
 	}
 }
 
@@ -464,6 +585,7 @@ pub enum RouteError {
 	UnsupportedSampleRate,
 	ChannelMixMismatch,
 	ResamplerUnavailable,
+	MonitorUnavailable,
 }
 
 impl fmt::Display for RouteError {
@@ -474,6 +596,9 @@ impl fmt::Display for RouteError {
 				"the channel mix does not match the channels of the input device"
 			},
 			Self::ResamplerUnavailable => "could not create a resampler",
+			Self::MonitorUnavailable => {
+				"the input device delivers no audio for monitoring"
+			},
 		})
 	}
 }

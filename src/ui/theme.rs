@@ -19,15 +19,21 @@ pub const CONTENT_MAX_WIDTH: Rems = Rems(65.0);
 pub const COLUMN_MIN_WIDTH: Rems = Rems(25.0);
 /// Two pickers share a row when each can be at least this wide.
 pub const PICKER_MIN_WIDTH: Rems = Rems(16.5);
+/// The space between a menu and the edge of the window.
+pub const MENU_MARGIN: Pixels = px(8.0);
 pub const MENU_MIN_WIDTH: Rems = Rems(17.5);
 pub const MENU_MAX_WIDTH: Rems = Rems(30.0);
 pub const MENU_MAX_HEIGHT: Rems = Rems(21.25);
+pub const WAVEFORM_HEIGHT: Rems = Rems(5.5);
+pub const MONITORING_WIDTH: Rems = Rems(19.0);
+/// Below this width, monitoring moves under the waveforms.
+pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
 pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
 pub const WEIGHT_WIDTH: Rems = Rems(2.125);
 pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);
 pub const ICON_SIZE: Rems = Rems(0.875);
 pub const STATUS_DOT_SIZE: Pixels = px(6.0);
-pub const METER_HEIGHT: Pixels = px(8.0);
+pub const METER_HEIGHT: Pixels = px(6.0);
 pub const METER_PEAK_WIDTH: Pixels = px(2.0);
 pub const SLIDER_TRACK_HEIGHT: Pixels = px(4.0);
 pub const SLIDER_THUMB_SIZE: Pixels = px(12.0);
@@ -108,18 +114,6 @@ pub fn accent() -> Rgba {
 
 pub fn accent_tint() -> Rgba {
 	rgba(0x6c_b4_8a_24)
-}
-
-pub fn primary_button() -> Rgba {
-	rgb(0x2b_4a_39)
-}
-
-pub fn primary_button_border() -> Rgba {
-	rgb(0x4a_8a_66)
-}
-
-pub fn primary_button_hover() -> Rgba {
-	rgb(0x34_5a_45)
 }
 
 pub fn meter_track() -> Rgba {

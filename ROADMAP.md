@@ -16,7 +16,7 @@ A checked item builds, and its tests pass. An item that needs real devices is ch
 - [x] Engine core: decoding of 16-bit, 24-bit, 32-bit, and float formats, the channel mix, resampling to 48 kHz, blocks, the queue, drift correction, and mono to every output channel
 - [x] Simulation tests of the engine core: clock drift of 1000 ppm, every block size, 44.1 kHz input and output, the channel mix, and scheduling jitter
 - [x] WASAPI streams on their own threads with the Pro Audio MMCSS task, event-driven, in Shared, Shared Raw with a visible fallback, and Exclusive mode
-- [x] A basic GPUI window: the route, the formats, the status, real peak meters of the three signal taps, the queue latency, the underrun and overrun counts, and the input device list
+- [x] A basic GPUI window: the route, the formats, the status, real peak meters of the signal taps, the queue latency, the underrun and overrun counts, and the input device list
 
 ## 2. Route on real devices
 
@@ -74,19 +74,19 @@ Each effect gets measurement tests with independent expected values. The control
 
 - [x] Decide how to build the controls: they are building blocks in `src/ui/controls.rs`, on official GPUI `0.2.2`, without `gpui-component`
 - [x] Draw the title bar in GPUI, with the window controls of Windows 11, snap layouts, and resize edges
-- [ ] Keyboard access for the select, slider, and switch, with visible focus
+- [x] Keyboard access for the select, slider, and switch, with visible focus
 - [ ] A text field for typed values, such as channel weights and effect parameters
 - [ ] Write the design system in `docs/DESIGN.md` and the theme module: colors, type, spacing, and states
-- [x] Device controls: input device, capture mode with its active mode, output device, virtual microphone, and block size with its duration
-- [x] Manual selection of an output device and virtual microphone for other cables, with a feedback warning for an output that is no VB-Audio cable
-- [x] Channel mix controls: a weight slider per channel, the effective percentages, Left only, Right only, Equal mix, and Only for each channel of a multichannel device, applied live with a 20 ms ramp
+- [x] Device controls: input device, capture mode with its active mode, output device, default microphone of Windows, and block size with its duration
+- [x] Selection of any output device, with a feedback warning for an output that is no VB-Audio cable. The app detects the virtual microphone of a VB-Audio cable on its own.
+- [x] Channel mix controls, as the first stage of the chain: a weight slider per channel, the effective percentages, Left only, Right only, Equal mix, and Only for each channel of a multichannel device, applied live with a 20 ms ramp
 - [x] Signal dock: the formats before and after the mono mix, the total latency with its parts in a tooltip, and dropouts when they happen
 - [ ] Effect cards: a parameter summary, an expandable editor, the bypass switch, reorder with an accessible alternative to dragging, and Remove
 - [ ] Add effect menu with exactly the six effect types
 - [ ] Parametric EQ editor like ReaEQ: a logarithmic response graph with a grid and numbered band nodes that the user drags, a tab for each band, a slider and a typed value for frequency, gain, and bandwidth, and Add band, Remove band, and Reset
 - [ ] Effect editors for the compressor, gate, limiter, and RNNoise like ReaComp and ReaGate: a slider and a typed value for each control, with input, output, and gain reduction meters beside them
 - [ ] Gain reduction meters for the limiter, gate, and compressor
-- [ ] Live waveforms of the three signal taps: 2 seconds of history, about 30 updates per second, preallocated min and max buffers, the input channels apart, and no work while the window is hidden
+- [x] Live waveforms of the mixed input and the processed output: about 30 updates per second, minimum and maximum per 10 ms, on a decibel scale
 - [x] Peak and RMS meters in dBFS with clip lights, in the signal dock at the bottom of the window
 - [ ] Compact diagnostics: processing load. The active capture mode, engine status, effect latency, block duration, and underrun and overrun counts show already.
 
@@ -102,10 +102,10 @@ Each effect gets measurement tests with independent expected values. The control
 
 ## 8. Monitoring
 
-- [ ] A second output with its own queue and drift correction, off by default
-- [ ] The default playback device of Windows, unless it would feed back, and a monitor device override
+- [x] A second output with its own queue and drift correction, off by default. Built and tested in the simulation: check it on real devices.
+- [x] The default playback device of Windows, unless it is the output device, and a monitor device override
 - [ ] Monitoring volume that never changes the primary output
-- [ ] A disconnected monitor device stops only monitoring
+- [ ] A disconnected monitor device stops only monitoring. Built: check it on real devices.
 
 ## 9. Windows integration
 

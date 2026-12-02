@@ -1,7 +1,6 @@
-//! The GPUI window: the title bar, the notices, the cards of the route, the diagnostics, and
-//! the signal dock at the bottom.
+//! The GPUI window: the title bar, the notices, the cards of the route, the
+//! diagnostics, and the signal dock at the bottom.
 
-mod cable_panel;
 mod chain_panel;
 mod channel_mix_panel;
 mod controls;
@@ -10,12 +9,16 @@ mod formats;
 mod icons;
 mod input_panel;
 mod keyboard;
+mod monitoring_panel;
+mod output_panel;
 mod route_notice;
 mod signal_dock;
 mod theme;
 mod title_bar;
+mod waveform;
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -24,7 +27,7 @@ use gpui::{
 	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
 	point, prelude::*, px, size,
 };
-use mic_processor::engine::SignalLevel;
+use mic_processor::engine::{SignalLevel, WaveformSpan};
 use windows::UI::ViewManagement::UISettings;
 
 use crate::app::{RouteController, RouteStatus};
@@ -42,9 +45,12 @@ const RMS_SMOOTHING_PER_REFRESH: f32 = 0.3;
 /// The clip light stays on for 2 seconds after the peak reached full scale.
 const CLIP_HOLD_REFRESHES: u32 = 60;
 
-/// Wide enough for the input and channel mix cards side by side.
+/// The waveforms keep 16 seconds, more than the widest dock shows.
+const WAVEFORM_CAPACITY_SPANS: usize = 1600;
+
+/// Wide enough for the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
-const DEFAULT_WINDOW_HEIGHT: Pixels = px(820.0);
+const DEFAULT_WINDOW_HEIGHT: Pixels = px(900.0);
 /// The space that stays for the taskbar on a small display.
 const DISPLAY_MARGIN: Pixels = px(96.0);
 
@@ -57,7 +63,7 @@ pub fn run() {
 		let bounds = Bounds::centered(None, size(DEFAULT_WINDOW_WIDTH, height), cx);
 		let options = WindowOptions {
 			window_bounds: Some(WindowBounds::Windowed(bounds)),
-			window_min_size: Some(size(px(560.0), px(480.0))),
+			window_min_size: Some(size(px(560.0), px(560.0))),
 			titlebar: Some(TitlebarOptions {
 				title: Some(mic_processor::metadata::DISPLAY_NAME.into()),
 				appears_transparent: true,
@@ -96,8 +102,9 @@ fn windows_text_scale() -> f32 {
 enum SelectId {
 	Input,
 	Output,
-	VirtualMicrophone,
+	DefaultMicrophone,
 	BlockSize,
+	Monitor,
 }
 
 /// The level that a meter shows, with the ballistics of the meter.
@@ -128,8 +135,10 @@ impl DisplayedLevel {
 
 struct MainWindow {
 	controller: RouteController,
-	/// The unmixed input, the mixed input, and the processed output.
-	displayed_levels: [DisplayedLevel; 3],
+	/// The mixed input and the processed output.
+	displayed_levels: [DisplayedLevel; 2],
+	/// The newest span is the last.
+	waveform_spans: VecDeque<WaveformSpan>,
 	open_menu: Option<(SelectId, OpenMenu)>,
 	/// The focus returns here when the menu closes.
 	focus_before_menu: Option<FocusHandle>,
@@ -150,7 +159,7 @@ impl MainWindow {
 				cx.background_executor().timer(REFRESH_INTERVAL).await;
 				let update = this.update(cx, |main_window, cx| {
 					if main_window.controller.poll() {
-						main_window.update_levels();
+						main_window.update_signals();
 						cx.notify();
 					}
 				});
@@ -192,7 +201,8 @@ impl MainWindow {
 		});
 		Self {
 			controller: RouteController::new(),
-			displayed_levels: [DisplayedLevel::default(); 3],
+			displayed_levels: [DisplayedLevel::default(); 2],
+			waveform_spans: VecDeque::with_capacity(WAVEFORM_CAPACITY_SPANS),
 			open_menu: None,
 			focus_before_menu: None,
 			content_scroll,
@@ -205,18 +215,23 @@ impl MainWindow {
 		}
 	}
 
-	fn update_levels(&mut self) {
+	fn update_signals(&mut self) {
 		let measured = self
 			.controller
 			.engine()
 			.map(|engine| engine.meters().take_levels())
 			.unwrap_or_default();
-		let [unmixed_input, mixed_input, processed_output] = self.displayed_levels;
+		let [mixed_input, processed_output] = self.displayed_levels;
 		self.displayed_levels = [
-			unmixed_input.follow(measured.unmixed_input),
 			mixed_input.follow(measured.mixed_input),
 			processed_output.follow(measured.processed_output),
 		];
+		while let Some(span) = self.controller.take_waveform_span() {
+			if self.waveform_spans.len() == WAVEFORM_CAPACITY_SPANS {
+				self.waveform_spans.pop_front();
+			}
+			self.waveform_spans.push_back(span);
+		}
 	}
 
 	fn open_menu_of(&self, select: SelectId) -> Option<OpenMenu> {
@@ -354,20 +369,17 @@ impl Render for MainWindow {
 													.flex_basis(theme::COLUMN_MIN_WIDTH)
 													.min_w_0()
 													.child(
-														self.render_channel_mix(
-															window, cx,
-														)
-														.flex_1(),
+														self.render_output(window, cx)
+															.flex_1(),
 													),
 											),
 									)
-									.child(self.render_cable(window, cx))
-									.child(self.render_chain(cx))
+									.child(self.render_chain(window, cx))
 									.child(self.render_diagnostics(cx)),
 							),
 					)
 					.child(controls::scroll_indicator(self.content_scroll.clone())),
 			)
-			.child(self.render_signal_dock())
+			.child(self.render_signal_dock(window, cx))
 	}
 }

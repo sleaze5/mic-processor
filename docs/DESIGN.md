@@ -40,13 +40,15 @@ The user must never see UI that looks like a default Windows dialog or control. 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
 - `src/ui/title_bar.rs`: the title bar with the status dot, the drag area, and the window controls.
-- `src/ui/controls.rs`: `card` and `card_header` for each part of the route, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `primary_button`, `switch`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/controls.rs`: `card` and `card_header` for each part of the route, `chain_stage` for one step of the chain, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `switch`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.
 - `src/ui/theme.rs`: the colors, the sizes, which follow the text size of Windows, the content width, and the monospace font.
-- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with a peak and RMS meter for each signal tap, the formats of the route, the latency, and dropouts.
+- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the waveform and the peak and RMS meter of each signal tap, monitoring, the formats of the route, the latency, and dropouts.
+- `src/ui/waveform.rs`: the scrolling waveform of one signal tap, on a decibel scale with grid lines.
+- `src/ui/monitoring_panel.rs`: the monitoring section of the dock.
 - `src/ui/diagnostics_panel.rs`: the collapsed card with exact formats, periods, the latency parts, the drift correction, dropouts, and endpoint IDs.
 
 ## Honest UI

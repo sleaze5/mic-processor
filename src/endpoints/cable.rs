@@ -4,7 +4,7 @@ use super::{Endpoint, EndpointDirection, EndpointId};
 
 /// A virtual audio cable: what plays into its output device comes out of its
 /// virtual microphone, which other apps record. The virtual microphone is
-/// unknown until the user selects it for a cable that the app does not detect.
+/// unknown for an output device that the app does not detect as a cable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cable {
 	pub output: EndpointId,

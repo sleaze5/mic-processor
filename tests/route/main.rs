@@ -1,6 +1,7 @@
 //! The processing of one route on simulated device clocks: drift, resampling,
 //! channel mixing, and the output format.
 
+mod monitor;
 mod simulation;
 
 use std::time::Duration;

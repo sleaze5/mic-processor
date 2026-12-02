@@ -92,6 +92,7 @@ impl MainWindow {
 			options: inputs.iter().map(endpoint_option).collect(),
 			empty_text: "No input devices. Connect a microphone.",
 			open_menu: self.open_menu_of(SelectId::Input),
+			opens_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(
@@ -130,6 +131,7 @@ impl MainWindow {
 				.collect(),
 			empty_text: "No block sizes.",
 			open_menu: self.open_menu_of(SelectId::BlockSize),
+			opens_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(

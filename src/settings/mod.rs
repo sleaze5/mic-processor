@@ -13,7 +13,7 @@ use crate::endpoints::{Cable, EndpointId};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix};
 use crate::metadata;
 
-const SETTINGS_VERSION: u32 = 1;
+const SETTINGS_VERSION: u32 = 2;
 const FILE_NAME: &str = "settings.json";
 const BACKUP_FILE_NAME: &str = "settings.json.bak";
 const TEMPORARY_FILE_NAME: &str = "settings.json.tmp";
@@ -22,7 +22,7 @@ const TEMPORARY_FILE_NAME: &str = "settings.json.tmp";
 /// version. The entry at index 0 migrates version 1 to version 2. The array
 /// length makes the compiler check that each older version has a migration.
 type Migration = fn(Map<String, Value>) -> Map<String, Value>;
-const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [];
+const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [add_monitor];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -39,6 +39,9 @@ pub struct Settings {
 	/// to an equal mix.
 	#[serde(deserialize_with = "default_on_error")]
 	pub channel_mix: Option<ChannelMix>,
+	/// The monitor device, or `None` for the default playback device of Windows.
+	#[serde(deserialize_with = "default_on_error")]
+	pub monitor: Option<EndpointId>,
 }
 
 #[derive(Serialize)]
@@ -107,6 +110,12 @@ impl SettingsFile {
 		);
 		Settings::default()
 	}
+}
+
+/// Version 1 had no monitor device.
+fn add_monitor(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("monitor".to_owned(), Value::Null);
+	document
 }
 
 fn parse_settings(text: &str) -> Option<Settings> {

@@ -104,7 +104,7 @@ fn microphone_reaches_the_virtual_microphone_only_while_the_route_runs() {
 		record_first_channel(&virtual_microphone, SPEECH_RECORDING_MILLISECONDS);
 	let processed_peak = engine.meters().take_levels().processed_output.peak;
 	assert_eq!(engine.failure(), None);
-	assert_eq!(engine.meters().underrun_count(), 0);
+	assert_eq!(engine.meters().output().underrun_count(), 0);
 	drop(engine);
 	let after_stop =
 		record_first_channel(&virtual_microphone, SILENCE_RECORDING_MILLISECONDS);

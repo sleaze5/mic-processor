@@ -129,8 +129,8 @@ pub fn run_route(
 				read_float_channels(&device_buffer, output.format.channel_count);
 			first_channel.extend_from_slice(&last_buffer_channels[0]);
 			if next_render > settle_seconds {
-				max_settled_queue_latency =
-					max_settled_queue_latency.max(route.meters.queue_latency());
+				max_settled_queue_latency = max_settled_queue_latency
+					.max(route.meters.output().queue_latency());
 			}
 			render_events += 1;
 			next_render = f64::from(render_events) * output.event_interval_seconds()
@@ -141,7 +141,7 @@ pub fn run_route(
 	RouteRun {
 		first_channel,
 		last_buffer_channels,
-		underrun_count: route.meters.underrun_count(),
+		underrun_count: route.meters.output().underrun_count(),
 		overrun_count: route.meters.overrun_count(),
 		max_settled_queue_latency,
 	}

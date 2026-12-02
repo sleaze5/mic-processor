@@ -9,6 +9,7 @@ mod drift;
 mod format;
 mod route;
 mod streams;
+mod waveform;
 
 pub use block_size::BlockSize;
 pub use capture_mode::CaptureMode;
@@ -19,10 +20,13 @@ pub use chain::{
 pub use channel_mix::{ChannelMix, InvalidChannelWeight};
 pub use format::{SampleEncoding, StreamFormat};
 pub use route::{
-	CaptureProcessor, RenderProcessor, Route, RouteControls, RouteError, RouteMeters,
-	RouteParameters, SignalLevel, SignalLevels, create_route,
+	CaptureProcessor, OutputMeters, RenderProcessor, Route, RouteControls, RouteError,
+	RouteMeters, RouteParameters, SignalLevel, SignalLevels, create_route,
 };
-pub use streams::{Engine, EngineError, EngineRoute, LatencyParts, RouteDetails};
+pub use streams::{
+	Engine, EngineError, EngineRoute, LatencyParts, RouteDetails, StreamRole,
+};
+pub use waveform::{SampleRange, WaveformSpan};
 
 /// The sample rate of all processing. Every input is resampled to it, and every
 /// output is resampled from it.

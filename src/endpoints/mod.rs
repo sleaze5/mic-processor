@@ -4,6 +4,7 @@
 mod cable;
 mod default_microphone;
 mod enumeration;
+mod monitor_selection;
 mod policy_config;
 mod route_selection;
 mod watcher;
@@ -14,7 +15,11 @@ pub use cable::{Cable, find_vb_audio_cables, is_vb_audio_cable};
 pub use default_microphone::{
 	DefaultRoles, default_microphone_roles, set_default_microphone,
 };
-pub use enumeration::{EndpointListError, default_capture_endpoint, list_endpoints};
+pub use enumeration::{
+	EndpointListError, default_capture_endpoint, default_render_endpoint,
+	list_endpoints,
+};
+pub use monitor_selection::{MonitorBlocker, select_monitor};
 pub use route_selection::{RouteBlocker, RouteSelection, select_route};
 pub use watcher::EndpointWatcher;
 

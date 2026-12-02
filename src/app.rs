@@ -1,12 +1,15 @@
-//! The lifecycle of the route: settings, endpoints, the engine, and the default
-//! microphone of Windows.
+//! The lifecycle of the route: settings, endpoints, the engine, monitoring, and
+//! the default microphone of Windows.
 
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	RouteBlocker, RouteSelection, default_capture_endpoint, default_microphone_roles,
-	find_vb_audio_cables, list_endpoints, select_route, set_default_microphone,
+	MonitorBlocker, RouteBlocker, RouteSelection, default_capture_endpoint,
+	default_microphone_roles, default_render_endpoint, find_vb_audio_cables,
+	list_endpoints, select_monitor, select_route, set_default_microphone,
 };
-use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix, Engine, EngineRoute};
+use mic_processor::engine::{
+	BlockSize, CaptureMode, ChannelMix, Engine, EngineRoute, WaveformSpan,
+};
 use mic_processor::settings::{Settings, SettingsFile};
 
 pub enum RouteStatus {
@@ -22,7 +25,13 @@ pub struct RouteController {
 	engine: Option<Engine>,
 	status: RouteStatus,
 	watcher: Option<EndpointWatcher>,
+	default_microphone: Option<EndpointId>,
 	default_roles: DefaultRoles,
+	default_playback: Option<EndpointId>,
+	/// Off at each start, so that the app never plays the microphone unasked.
+	is_monitoring: bool,
+	/// Why monitoring is on but does not play.
+	monitor_problem: Option<String>,
 	/// The result of the last action that the user started, such as a failed
 	/// save.
 	notice: Option<String>,
@@ -41,7 +50,11 @@ impl RouteController {
 			engine: None,
 			status: RouteStatus::Running,
 			watcher: EndpointWatcher::start().ok(),
+			default_microphone: None,
 			default_roles: DefaultRoles::default(),
+			default_playback: None,
+			is_monitoring: false,
+			monitor_problem: None,
 			notice: None,
 			is_processing: true,
 		};
@@ -73,6 +86,23 @@ impl RouteController {
 		&self.status
 	}
 
+	pub fn default_microphone(&self) -> Option<&EndpointId> {
+		self.default_microphone.as_ref()
+	}
+
+	pub fn default_playback(&self) -> Option<&EndpointId> {
+		self.default_playback.as_ref()
+	}
+
+	pub fn is_monitoring(&self) -> bool {
+		self.is_monitoring
+	}
+
+	pub fn monitor_problem(&self) -> Option<&str> {
+		self.monitor_problem.as_deref()
+	}
+
+	/// The roles of Windows for which the default microphone is the default.
 	pub fn default_roles(&self) -> DefaultRoles {
 		self.default_roles
 	}
@@ -105,6 +135,11 @@ impl RouteController {
 		)
 	}
 
+	/// Takes the next span of the waveforms from the running engine.
+	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
+		self.engine.as_mut()?.controls_mut().take_waveform_span()
+	}
+
 	/// Runs on every UI refresh: follows endpoint changes, shows stream failures,
 	/// and releases removed effects. Returns whether the window must render again.
 	pub fn poll(&mut self) -> bool {
@@ -118,6 +153,9 @@ impl RouteController {
 			engine.controls_mut().chain_mut().release_removed_effects();
 			if let Some(failure) = engine.failure() {
 				self.status = RouteStatus::Failed(failure.to_string());
+			}
+			if let Some(failure) = engine.monitor_failure() {
+				self.monitor_problem = Some(failure.to_string());
 			}
 		}
 		was_running || has_endpoint_change || self.engine().is_some()
@@ -147,22 +185,14 @@ impl RouteController {
 		self.save_settings_and_restart();
 	}
 
-	/// Selects an output device. A VB-Audio cable brings its virtual microphone.
-	/// For any other device, the user selects the virtual microphone.
+	/// Selects an output device. A VB-Audio cable brings its virtual microphone, so
+	/// that the route never captures its own output.
 	pub fn select_output(&mut self, output: EndpointId) {
 		let cable = find_vb_audio_cables(&self.endpoints)
 			.into_iter()
 			.find(|cable| cable.output == output)
 			.unwrap_or(Cable { output, virtual_microphone: None });
 		self.settings.cable = Some(cable);
-		self.save_settings_and_restart();
-	}
-
-	pub fn select_virtual_microphone(&mut self, virtual_microphone: EndpointId) {
-		let Some(cable) = &mut self.settings.cable else {
-			return;
-		};
-		cable.virtual_microphone = Some(virtual_microphone);
 		self.save_settings_and_restart();
 	}
 
@@ -185,13 +215,23 @@ impl RouteController {
 		self.apply_processing();
 	}
 
-	pub fn set_virtual_microphone_as_default(&mut self) {
-		let Some(virtual_microphone) = self.virtual_microphone() else {
-			return;
-		};
-		match set_default_microphone(&virtual_microphone) {
+	pub fn set_monitoring(&mut self, is_monitoring: bool) {
+		self.is_monitoring = is_monitoring;
+		self.apply_monitoring();
+	}
+
+	/// Selects a monitor device, or with `None` the default playback device of
+	/// Windows.
+	pub fn select_monitor(&mut self, monitor: Option<EndpointId>) {
+		self.settings.monitor = monitor;
+		self.save_settings();
+		self.apply_monitoring();
+	}
+
+	pub fn set_default_microphone(&mut self, microphone: &EndpointId) {
+		match set_default_microphone(microphone) {
 			Ok(roles) => {
-				self.default_roles = roles;
+				self.refresh_defaults();
 				self.notice = (!roles.is_every_role()).then(|| {
 					"Windows refused some roles. Set the default microphone in Sound settings."
 						.to_owned()
@@ -213,20 +253,18 @@ impl RouteController {
 		}
 	}
 
-	fn virtual_microphone(&self) -> Option<EndpointId> {
-		self.settings.cable.as_ref()?.virtual_microphone.clone()
-	}
-
 	/// Restarts a route that does not run, such as after its saved device
 	/// reconnected. A running route keeps running.
 	fn follow_endpoint_change(&mut self) {
 		if !self.list_endpoints() {
 			return;
 		}
-		self.refresh_default_roles();
+		self.refresh_defaults();
 		let is_running =
 			self.engine.as_ref().is_some_and(|engine| engine.failure().is_none());
-		if !is_running {
+		if is_running {
+			self.follow_monitor_change();
+		} else {
 			self.restart_route();
 		}
 	}
@@ -245,12 +283,13 @@ impl RouteController {
 		}
 	}
 
-	fn refresh_default_roles(&mut self) {
+	fn refresh_defaults(&mut self) {
+		self.default_playback = default_render_endpoint().ok().flatten();
+		self.default_microphone = default_capture_endpoint().ok().flatten();
 		self.default_roles = self
-			.virtual_microphone()
-			.and_then(|virtual_microphone| {
-				default_microphone_roles(&virtual_microphone).ok()
-			})
+			.default_microphone
+			.as_ref()
+			.and_then(|microphone| default_microphone_roles(microphone).ok())
 			.unwrap_or_default();
 	}
 
@@ -276,7 +315,54 @@ impl RouteController {
 			},
 			Err(blocker) => self.status = RouteStatus::Blocked(blocker),
 		}
-		self.refresh_default_roles();
+		self.refresh_defaults();
+		self.apply_monitoring();
+	}
+
+	/// The monitor device that the settings select, for an output device.
+	fn selected_monitor(&self) -> Option<Result<EndpointId, MonitorBlocker>> {
+		let cable = self.settings.cable.as_ref()?;
+		Some(select_monitor(
+			self.settings.monitor.as_ref(),
+			self.default_playback.as_ref(),
+			&cable.output,
+			&self.endpoints,
+		))
+	}
+
+	fn apply_monitoring(&mut self) {
+		self.monitor_problem = None;
+		let monitor = self.selected_monitor();
+		let Some(engine) = &mut self.engine else {
+			return;
+		};
+		engine.stop_monitor();
+		if !self.is_monitoring {
+			return;
+		}
+		self.monitor_problem = match monitor {
+			Some(Ok(monitor)) => {
+				engine.start_monitor(&monitor).err().map(|error| error.to_string())
+			},
+			Some(Err(blocker)) => Some(blocker.to_string()),
+			None => None,
+		};
+	}
+
+	/// Restarts monitoring when its device changed, such as after the default
+	/// playback device changed, or after a device reconnected.
+	fn follow_monitor_change(&mut self) {
+		if !self.is_monitoring {
+			return;
+		}
+		let monitor = self.selected_monitor().and_then(Result::ok);
+		let is_playing = self.engine.as_ref().is_some_and(|engine| {
+			engine.monitor_failure().is_none()
+				&& engine.monitor_device() == monitor.as_ref()
+		});
+		if monitor.is_none() || !is_playing {
+			self.apply_monitoring();
+		}
 	}
 
 	/// Saves endpoints that the selection chose by default, so that a later

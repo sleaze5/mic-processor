@@ -1,0 +1,152 @@
+//! The output card: the output device and the default microphone of Windows.
+
+use gpui::{AnyElement, Context, Div, Window, div, prelude::*};
+use mic_processor::endpoints::{Endpoint, EndpointDirection, is_vb_audio_cable};
+
+use super::controls::{
+	SelectSetup, button, card, card_header, field, muted_text, notice, select,
+};
+use super::input_panel::endpoint_option;
+use super::{MainWindow, SelectId, formats, icons};
+
+impl MainWindow {
+	pub(super) fn render_output(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+		let settings = self.controller.settings();
+		let output = self
+			.controller
+			.endpoint(settings.cable.as_ref().map(|cable| &cable.output));
+		let roles = self.controller.default_roles();
+		let has_split_roles =
+			self.controller.default_microphone().is_some() && !roles.is_every_role();
+		card()
+			.child(card_header(&self.icon_font, icons::SPEAKERS, "Output", div()))
+			.child(self.render_output_picker(window, cx))
+			.when(output.is_some_and(|output| !is_vb_audio_cable(output)), |card| {
+				card.child(notice(
+					&self.icon_font,
+					"The output device is not a VB-Audio cable. If it plays through speakers, the microphone can pick it up and feed back.",
+				))
+			})
+			.child(field(
+				"Default microphone in Windows",
+				self.render_default_microphone_select(window, cx),
+			))
+			.child(muted_text(
+				"Other apps record this device unless you select another one in them.",
+			))
+			.child(div().flex().child(
+				button("open-sound-settings", "Open Sound settings").on_click(
+					cx.listener(|main_window, _, _, cx| {
+						main_window.controller.open_sound_settings();
+						cx.notify();
+					}),
+				),
+			))
+			.when(has_split_roles, |card| {
+				card.child(notice(
+					&self.icon_font,
+					format!("{}. Windows uses another microphone for the rest.", partial_roles_text(roles)),
+				))
+			})
+	}
+
+	fn render_output_picker(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let outputs: Vec<Endpoint> =
+			self.controller.endpoints_in(EndpointDirection::Render).cloned().collect();
+		let selected_output =
+			self.controller.settings().cable.as_ref().map(|cable| cable.output.clone());
+		let detail = match (
+			self.controller.engine(),
+			self.controller.endpoint(selected_output.as_ref()),
+		) {
+			(Some(engine), _) => formats::stream_format(engine.details().output_format),
+			(None, Some(endpoint)) => formats::endpoint_format(endpoint),
+			(None, None) => String::new(),
+		};
+		let setup = SelectSetup {
+			id: "output-select",
+			selected_label: self
+				.endpoint_label(selected_output.as_ref(), "Select an output device"),
+			selected_detail: Some(detail.into()),
+			selected_index: outputs
+				.iter()
+				.position(|output| Some(&output.id) == selected_output.as_ref()),
+			options: outputs.iter().map(endpoint_option).collect(),
+			empty_text: "No output devices. Install VB-CABLE.",
+			open_menu: self.open_menu_of(SelectId::Output),
+			opens_upward: false,
+			icon_font: self.icon_font.clone(),
+		};
+		select(
+			setup,
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) =
+					main_window.follow_select_event(SelectId::Output, event, window, cx)
+				{
+					main_window.controller.select_output(outputs[index].id.clone());
+				}
+			},
+			window,
+			cx,
+		)
+	}
+
+	fn render_default_microphone_select(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let microphones: Vec<Endpoint> =
+			self.controller.endpoints_in(EndpointDirection::Capture).cloned().collect();
+		let default_microphone = self.controller.default_microphone();
+		let setup = SelectSetup {
+			id: "default-microphone-select",
+			selected_label: self
+				.endpoint_label(default_microphone, "Select the default microphone"),
+			selected_detail: None,
+			// A microphone that is the default for only some roles stays selectable.
+			selected_index: microphones
+				.iter()
+				.position(|microphone| Some(&microphone.id) == default_microphone)
+				.filter(|_| self.controller.default_roles().is_every_role()),
+			options: microphones.iter().map(endpoint_option).collect(),
+			empty_text: "No recording devices.",
+			open_menu: self.open_menu_of(SelectId::DefaultMicrophone),
+			opens_upward: false,
+			icon_font: self.icon_font.clone(),
+		};
+		select(
+			setup,
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) = main_window.follow_select_event(
+					SelectId::DefaultMicrophone,
+					event,
+					window,
+					cx,
+				) {
+					main_window
+						.controller
+						.set_default_microphone(&microphones[index].id);
+				}
+			},
+			window,
+			cx,
+		)
+	}
+}
+
+fn partial_roles_text(roles: mic_processor::endpoints::DefaultRoles) -> String {
+	let role_names: Vec<&str> = [
+		(roles.console, "console"),
+		(roles.multimedia, "multimedia"),
+		(roles.communications, "communications"),
+	]
+	.into_iter()
+	.filter_map(|(is_default, role)| is_default.then_some(role))
+	.collect();
+	format!("Default for {}", role_names.join(" and "))
+}

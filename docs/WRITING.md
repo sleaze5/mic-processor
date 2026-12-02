@@ -152,7 +152,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - cable: A virtual audio device whose output device passes audio to its virtual microphone, such as VB-CABLE. Not: virtual device, loopback.
 - endpoint: In code and documents only: a Windows Core Audio render or capture endpoint with a stable endpoint ID. In UI text, write "device". Not: device (in code for an endpoint).
 - default microphone: The recording device that Windows uses by default for a role. Not: default recording device (in UI text).
-- monitor device: The playback device for monitoring.
+- monitor device: The playback device for monitoring. With Default, it is the default playback device of Windows.
 
 ### Route and engine
 
@@ -171,7 +171,8 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - frame: One sample of every channel at one time. Not: sample (for a multichannel frame).
 - block: The samples that the effect chain processes at once. The block size is their count. Not: buffer (for a block), chunk, frame (for a block).
 - channel mix: The percentage weights that mix the input channels into mono. Not: downmix, pan, balance.
-- signal tap: One of the 3 points that the UI shows: the unmixed input, the mixed input, and the processed output. Not: probe, scope.
+- signal tap: One of the 2 points that the UI shows: the mixed input and the processed output. Not: probe, scope.
+- waveform: The picture of a signal tap over time. Not: graph, oscilloscope.
 - peak, dBFS, dBTP, and gain reduction: As in audio engineering.
 
 ### Processing

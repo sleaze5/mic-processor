@@ -92,7 +92,7 @@ impl fmt::Display for RouteBlocker {
 			Self::CableNotSelected => "Install VB-CABLE, or select an output device.",
 			Self::OutputUnavailable => "The output device is not connected.",
 			Self::InputIsVirtualMicrophone => {
-				"The input device is the virtual microphone. Select another input device."
+				"The input device records the output device. Select another input device."
 			},
 		})
 	}
