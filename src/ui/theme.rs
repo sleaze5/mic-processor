@@ -18,8 +18,6 @@ pub const SEGMENT_HEIGHT: Rems = Rems(1.375);
 pub const PANEL_PADDING: Pixels = px(12.0);
 pub const PANEL_HEADER_HEIGHT: Rems = Rems(2.125);
 pub const PICKER_HEIGHT: Rems = Rems(2.625);
-/// The content stays readable on wide windows instead of stretching.
-pub const CONTENT_MAX_WIDTH: Rems = Rems(68.0);
 /// Two cards share a row when each can be at least this wide.
 pub const COLUMN_MIN_WIDTH: Rems = Rems(25.0);
 /// Two pickers share a row when each can be at least this wide.
@@ -46,8 +44,9 @@ pub const EQUALIZER_NODE_SIZE: Pixels = px(20.0);
 pub const METER_TEXT_WIDTH: Rems = Rems(3.5);
 pub const METER_NAME_WIDTH: Rems = Rems(2.5);
 pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.25);
-/// Two groups of parameters share a row when each can be at least this wide.
-pub const GROUP_MIN_WIDTH: Rems = Rems(22.0);
+/// Groups of parameters share a row when the window has this width for each, with
+/// its part of the padding.
+pub const GROUP_MIN_WIDTH: Rems = Rems(21.0);
 pub const GROUP_HEADER_HEIGHT: Rems = Rems(1.625);
 /// A parameter that has no meaning with the current choices is dimmed.
 pub const INACTIVE_OPACITY: f32 = 0.4;

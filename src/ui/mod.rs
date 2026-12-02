@@ -57,8 +57,8 @@ const PEAK_HOLD_REFRESHES: u32 = 45;
 /// The clip light stays on for 2 seconds after the peak reached full scale.
 const CLIP_HOLD_REFRESHES: u32 = 60;
 
-/// The waveforms keep 16 seconds, more than the widest dock shows.
-const WAVEFORM_CAPACITY_SPANS: usize = 1600;
+/// The waveforms keep 40 seconds, more than a dock of 4000 pixels shows.
+const WAVEFORM_CAPACITY_SPANS: usize = 4000;
 
 /// Wide enough for the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
@@ -403,8 +403,6 @@ impl Render for MainWindow {
 							.child(
 								div()
 									.w_full()
-									.max_w(theme::CONTENT_MAX_WIDTH)
-									.mx_auto()
 									.flex()
 									.flex_col()
 									.gap_3()

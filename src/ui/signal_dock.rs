@@ -48,8 +48,6 @@ impl MainWindow {
 			.child(
 				div()
 					.w_full()
-					.max_w(theme::CONTENT_MAX_WIDTH)
-					.mx_auto()
 					.flex()
 					.flex_col()
 					.gap_3()

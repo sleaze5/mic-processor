@@ -54,7 +54,7 @@ impl MainWindow {
 		if groups.len() == 1 {
 			return div().children(groups.into_iter().map(|(_, rows)| rows));
 		}
-		group_grid(groups)
+		group_grid(groups, window)
 	}
 
 	/// The parameters below each other.
@@ -412,23 +412,23 @@ impl MainWindow {
 	}
 }
 
-/// Panels of related parameters, 2 in a row where they fit.
-fn group_grid(groups: Vec<(&'static str, Div)>) -> Div {
-	let has_odd_count = groups.len() % 2 == 1;
-	let cell = || {
-		div().flex().flex_col().flex_grow().flex_basis(theme::GROUP_MIN_WIDTH).min_w_0()
+/// Panels of related parameters, in as many columns as fit. 2 columns come before 3,
+/// so that 4 groups never leave one alone.
+fn group_grid(groups: Vec<(&'static str, Div)>, window: &Window) -> Div {
+	let column_width = theme::GROUP_MIN_WIDTH.to_pixels(window.rem_size());
+	let fits = |column_count: usize| {
+		window.viewport_size().width >= column_width * column_count as f32
 	};
-	div()
-		.flex()
-		.flex_wrap()
-		.gap_2()
-		.children(
-			groups
-				.into_iter()
-				.map(|(title, rows)| cell().child(group_panel(title).child(rows))),
-		)
-		// The last of an odd number of groups keeps the width of its column.
-		.when(has_odd_count, |grid| grid.child(cell().h_0()))
+	let column_count = match groups.len() {
+		count if fits(count) => count,
+		_ if fits(2) => 2,
+		_ => 1,
+	};
+	div().grid().grid_cols(u16::try_from(column_count).unwrap_or(1)).gap_2().children(
+		groups.into_iter().map(|(title, rows)| {
+			div().flex().flex_col().min_w_0().child(group_panel(title).child(rows))
+		}),
+	)
 }
 
 fn is_value_character(character: char) -> bool {

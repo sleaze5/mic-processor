@@ -53,7 +53,7 @@ Each component extends the system. Do not optimize one component at the cost of 
 
 - Put the route at the top, the chain below it, Diagnostics last, and the signals in the dock.
 - Parts that share a row stack when one is narrower than its minimum width in the theme.
-- The content stops at its maximum width, and the dock keeps its place.
+- The content and the dock use the full width of the window. Groups of parameters take more columns on a wide window.
 
 ### Effects
 
@@ -97,7 +97,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.
-- `src/ui/theme.rs`: the colors, the sizes, which follow the text size of Windows, the content width, and the monospace font.
+- `src/ui/theme.rs`: the colors, the sizes, which follow the text size of Windows, and the monospace font.
 - `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the waveforms and the level meters of the signal taps, monitoring, the formats of the route, the latency, and dropouts.
 - `src/ui/waveform.rs`: the scrolling waveforms of both signal taps over each other, on a decibel scale with labeled grid lines.
 - `src/ui/meter.rs`: the level bar with its green, yellow, and red zones, the RMS and held peak marks, and the decibel scale.
