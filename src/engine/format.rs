@@ -1,5 +1,3 @@
-use std::fmt;
-
 /// How a device stream stores one sample. Every encoding is little-endian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SampleEncoding {
@@ -83,22 +81,5 @@ pub struct StreamFormat {
 impl StreamFormat {
 	pub fn bytes_per_frame(&self) -> usize {
 		self.channel_count * self.encoding.bytes_per_sample()
-	}
-}
-
-impl fmt::Display for StreamFormat {
-	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-		let encoding = match self.encoding {
-			SampleEncoding::Float32 => "32-bit float",
-			SampleEncoding::Int16 => "16-bit",
-			SampleEncoding::Int24 => "24-bit",
-			SampleEncoding::Int32 => "32-bit",
-		};
-		let channels = if self.channel_count == 1 { "channel" } else { "channels" };
-		write!(
-			formatter,
-			"{} Hz · {} {channels} · {encoding}",
-			self.sample_rate, self.channel_count
-		)
 	}
 }
