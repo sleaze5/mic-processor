@@ -23,6 +23,7 @@ mod text_field;
 mod theme;
 mod title_bar;
 mod transfer_curve;
+mod tray_menu;
 mod waveform;
 
 use std::cell::Cell;
@@ -41,7 +42,7 @@ use windows::UI::ViewManagement::UISettings;
 
 use crate::app::{RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
-use crate::tray::{MainWindowHandle, Tray};
+use crate::tray::{Tray, WindowHandle};
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
 use equalizer_editor::BandId;
@@ -115,9 +116,9 @@ fn windows_text_scale() -> f32 {
 }
 
 /// The handle for the tray icon, or `None` when Windows gives none.
-fn main_window_handle(window: &Window) -> Option<MainWindowHandle> {
+fn native_handle(window: &Window) -> Option<WindowHandle> {
 	match HasWindowHandle::window_handle(window).ok()?.as_raw() {
-		RawWindowHandle::Win32(handle) => Some(MainWindowHandle(handle.hwnd.get())),
+		RawWindowHandle::Win32(handle) => Some(WindowHandle(handle.hwnd.get())),
 		_ => None,
 	}
 }
@@ -212,7 +213,7 @@ struct MainWindow {
 
 impl MainWindow {
 	fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-		let main_window_handle = main_window_handle(window);
+		let main_window_handle = native_handle(window);
 		let tray = main_window_handle.and_then(Tray::start);
 		if tray.is_some()
 			&& let Some(handle) = main_window_handle
@@ -222,27 +223,7 @@ impl MainWindow {
 				false
 			});
 		}
-		let refresh = cx.spawn(async move |this, cx| {
-			loop {
-				cx.background_executor().timer(REFRESH_INTERVAL).await;
-				let update = this.update(cx, |main_window, cx| {
-					if main_window.tray.as_ref().is_some_and(Tray::is_exit_requested) {
-						cx.quit();
-						return;
-					}
-					if main_window.controller.poll() {
-						main_window.update_signals();
-						// A hidden window draws nothing.
-						if main_window_handle.is_none_or(MainWindowHandle::is_visible) {
-							cx.notify();
-						}
-					}
-				});
-				if update.is_err() {
-					break;
-				}
-			}
-		});
+		let refresh = Self::start_refresh(main_window_handle, cx);
 		window.set_rem_size(px(theme::BASE_TEXT_SIZE * windows_text_scale()));
 		let installed_fonts = window.text_system().all_font_names();
 		let icon_font = icons::FONTS
@@ -250,7 +231,10 @@ impl MainWindow {
 			.find(|font| installed_fonts.iter().any(|installed| installed == font))
 			.unwrap_or(icons::FONTS[0]);
 		let content_scroll = ScrollHandle::new();
-		cx.set_global(KeyboardNavigation::new(content_scroll.clone()));
+		cx.set_global(KeyboardNavigation::new(
+			Window::window_handle(window),
+			content_scroll.clone(),
+		));
 		let this = cx.weak_entity();
 		let tab_navigation = cx.intercept_keystrokes(move |event, window, cx| {
 			let keystroke = &event.keystroke;
@@ -262,12 +246,16 @@ impl MainWindow {
 				return;
 			}
 			cx.stop_propagation();
-			// The main window may already be closed.
-			let _ = this.update(cx, |main_window, cx| {
-				main_window.close_menu(window);
-				main_window.commit_value_edit();
-				cx.notify();
-			});
+			if cx.global::<KeyboardNavigation>().main_window()
+				== Window::window_handle(window)
+			{
+				// The main window may already be closed.
+				let _ = this.update(cx, |main_window, cx| {
+					main_window.close_menu(window);
+					main_window.commit_value_edit();
+					cx.notify();
+				});
+			}
 			if keystroke.modifiers.shift {
 				window.focus_prev();
 			} else {
@@ -301,6 +289,44 @@ impl MainWindow {
 			_refresh: refresh,
 			_tab_navigation: tab_navigation,
 		}
+	}
+
+	fn start_refresh(
+		main_window_handle: Option<WindowHandle>,
+		cx: &Context<Self>,
+	) -> Task<()> {
+		cx.spawn(async move |this, cx| {
+			let mut tray_menu = None;
+			loop {
+				cx.background_executor().timer(REFRESH_INTERVAL).await;
+				let is_menu_requested = this.update(cx, |main_window, cx| {
+					if main_window.tray.as_ref().is_some_and(Tray::is_exit_requested) {
+						cx.quit();
+						return false;
+					}
+					if main_window.controller.poll() {
+						main_window.update_signals();
+						// A hidden window draws nothing.
+						if main_window_handle.is_none_or(WindowHandle::is_visible) {
+							cx.notify();
+						}
+					}
+					main_window.tray.as_ref().is_some_and(Tray::take_menu_request)
+				});
+				let Ok(is_menu_requested) = is_menu_requested else {
+					break;
+				};
+				// The new window draws the state of the main window at once, so it
+				// must not open during an update of it.
+				if is_menu_requested && let Some(main_window) = this.upgrade() {
+					let previous = tray_menu.take();
+					tray_menu = cx
+						.update(|cx| tray_menu::open(main_window, previous, cx))
+						.ok()
+						.flatten();
+				}
+			}
+		})
 	}
 
 	fn update_signals(&mut self) {

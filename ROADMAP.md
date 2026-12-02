@@ -125,8 +125,9 @@ Each effect gets measurement tests with independent expected values. The control
 - [ ] Optional restore of the previous default microphone on exit, only for roles that still point to the virtual microphone
 - [ ] Endpoint volume and mute of the input device and the virtual microphone, apart from preamp and monitoring gain
 - [ ] Keep recording volume at 100%, through volume change notifications, without loops, and with respect for mute
-- [x] Tray icon: a click opens the window. The menu has Open window and Exit.
-- [ ] Tray menu: processing, monitoring, a Profiles submenu, and Start with Windows
+- [x] Tray icon: a click opens the window.
+- [x] Tray menu: processing, monitoring, the profiles, Open window, and Exit
+- [ ] Tray menu: Start with Windows
 - [x] Close to tray, while the route runs
 - [ ] Start with Windows through the per-user Run value, and start minimized
 - [x] Single instance: a second start opens the window of the first

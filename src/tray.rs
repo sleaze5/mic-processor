@@ -12,21 +12,25 @@ use mic_processor::metadata;
 use windows::Win32::Foundation::{
 	ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
+use windows::Win32::Graphics::Gdi::{
+	GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
 	NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION,
 	NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-	AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
-	DefWindowProcW, DestroyMenu, DispatchMessageW, FindWindowW, GetCursorPos,
-	GetMessageW, GetSystemMetrics, GetWindowThreadProcessId, HICON, IMAGE_ICON,
-	IsIconic, IsWindowVisible, LR_SHARED, LoadImageW, MF_SEPARATOR, MF_STRING, MSG,
-	PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
-	SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindowAsync,
-	TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, WINDOW_EX_STYLE, WM_APP,
-	WM_CONTEXTMENU, WM_NULL, WM_USER, WNDCLASSW, WS_OVERLAPPED,
+	AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW,
+	FindWindowW, GWL_STYLE, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
+	HICON, HWND_TOPMOST, IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW,
+	MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+	SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED,
+	SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW,
+	SetWindowPos, ShowWindowAsync, USER_DEFAULT_SCREEN_DPI, WINDOW_EX_STYLE, WM_APP,
+	WM_CONTEXTMENU, WM_USER, WNDCLASSW, WS_OVERLAPPED, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -37,19 +41,20 @@ const ICON_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(1));
 const ICON_MESSAGE: u32 = WM_APP + 1;
 /// Another instance sends this message when the user starts the app again.
 const OPEN_MESSAGE: u32 = WM_APP + 2;
+const EXIT_MESSAGE: u32 = WM_APP + 3;
+/// Carries the menu window and its size.
+const SHOW_MENU_MESSAGE: u32 = WM_APP + 4;
 /// Windows sends this event when the user selects the icon with the keyboard.
 const NIN_KEYSELECT: u32 = WM_USER + 1;
-const OPEN_COMMAND: usize = 1;
-const EXIT_COMMAND: usize = 2;
 /// A running instance that still starts has no tray window yet.
 const FIND_ATTEMPTS: u32 = 20;
 const FIND_INTERVAL: Duration = Duration::from_millis(100);
 
-/// The window of the app, as Windows identifies it.
+/// A window of the app, as Windows identifies it.
 #[derive(Clone, Copy)]
-pub struct MainWindowHandle(pub isize);
+pub struct WindowHandle(pub isize);
 
-impl MainWindowHandle {
+impl WindowHandle {
 	pub fn hide(self) {
 		// SAFETY: A stale handle only makes the call fail. The result is whether the
 		// window was visible.
@@ -77,29 +82,64 @@ impl MainWindowHandle {
 	}
 }
 
+/// What the user asked for at the icon.
+#[derive(Default)]
+struct Requests {
+	menu: AtomicBool,
+	exit: AtomicBool,
+}
+
 pub struct Tray {
-	exit_requested: Arc<AtomicBool>,
+	window: WindowHandle,
+	requests: Arc<Requests>,
 }
 
 impl Tray {
 	/// Adds the tray icon. Returns `None` when Windows refuses it, so that the
 	/// window must not hide.
-	pub fn start(main_window: MainWindowHandle) -> Option<Self> {
-		let exit_requested = Arc::new(AtomicBool::new(false));
+	pub fn start(main_window: WindowHandle) -> Option<Self> {
+		let requests = Arc::new(Requests::default());
 		let (started_sender, started) = mpsc::channel();
 		thread::Builder::new()
 			.name("tray".to_owned())
 			.spawn({
-				let exit_requested = Arc::clone(&exit_requested);
-				move || run_tray_thread(main_window, exit_requested, &started_sender)
+				let requests = Arc::clone(&requests);
+				move || run_tray_thread(main_window, requests, &started_sender)
 			})
 			.ok()?;
-		started.recv().ok()?.then_some(Self { exit_requested })
+		Some(Self { window: started.recv().ok()??, requests })
 	}
 
 	/// Whether the user selected Exit.
 	pub fn is_exit_requested(&self) -> bool {
-		self.exit_requested.load(Relaxed)
+		self.requests.exit.load(Relaxed)
+	}
+
+	/// Whether the user asked for the menu since the last call.
+	pub fn take_menu_request(&self) -> bool {
+		self.requests.menu.swap(false, Relaxed)
+	}
+
+	/// Shows a hidden window as the menu at the icon. Its size is in logical pixels.
+	pub fn show_menu(&self, menu: WindowHandle, width: i16, height: i16) {
+		let size = (isize::from(height) << 16) | isize::from(width);
+		self.post(SHOW_MENU_MESSAGE, WPARAM(menu.0.cast_unsigned()), LPARAM(size));
+	}
+
+	pub fn open_main_window(&self) {
+		self.post(OPEN_MESSAGE, WPARAM::default(), LPARAM::default());
+	}
+
+	/// Removes the icon, then requests the exit.
+	pub fn exit(&self) {
+		self.post(EXIT_MESSAGE, WPARAM::default(), LPARAM::default());
+	}
+
+	fn post(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
+		// SAFETY: The message carries plain values, and a stale handle only makes the
+		// call fail.
+		let _ =
+			unsafe { PostMessageW(Some(self.window.hwnd()), message, wparam, lparam) };
 	}
 }
 
@@ -139,8 +179,10 @@ pub fn open_running_instance() -> bool {
 }
 
 struct TrayState {
-	main_window: MainWindowHandle,
-	exit_requested: Arc<AtomicBool>,
+	main_window: WindowHandle,
+	requests: Arc<Requests>,
+	/// Where the user asked for the menu, in physical pixels.
+	menu_anchor: POINT,
 	/// Windows sends this message after Explorer restarted, without the icons.
 	taskbar_created_message: u32,
 }
@@ -150,19 +192,28 @@ thread_local! {
 }
 
 fn run_tray_thread(
-	main_window: MainWindowHandle,
-	exit_requested: Arc<AtomicBool>,
-	started: &mpsc::Sender<bool>,
+	main_window: WindowHandle,
+	requests: Arc<Requests>,
+	started: &mpsc::Sender<Option<WindowHandle>>,
 ) {
 	// SAFETY: The message name is a valid string.
 	let taskbar_created_message =
 		unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
-	STATE.set(Some(TrayState { main_window, exit_requested, taskbar_created_message }));
-	let has_started =
-		create_tray_window().is_ok_and(|tray_window| add_icon(tray_window).is_ok());
+	STATE.set(Some(TrayState {
+		main_window,
+		requests,
+		menu_anchor: POINT::default(),
+		taskbar_created_message,
+	}));
+	let tray_window =
+		create_tray_window().ok().filter(|tray_window| add_icon(*tray_window).is_ok());
 	// The window that waits for the result may already be closed.
-	let _ = started.send(has_started);
-	if !has_started {
+	let _ =
+		started
+			.send(tray_window.map(|window| {
+				WindowHandle(window.0.expose_provenance().cast_signed())
+			}));
+	if tray_window.is_none() {
 		return;
 	}
 	let mut message = MSG::default();
@@ -223,9 +274,9 @@ extern "system" fn follow_message(
 	}
 	match (message, main_window) {
 		(ICON_MESSAGE, Some(main_window)) => {
-			match low_word(lparam) {
+			match u32::from(low_word(lparam.0)) {
 				NIN_SELECT | NIN_KEYSELECT => main_window.show(),
-				WM_CONTEXTMENU => show_menu(tray_window, main_window),
+				WM_CONTEXTMENU => request_menu(wparam),
 				_ => {},
 			}
 			LRESULT(0)
@@ -234,54 +285,97 @@ extern "system" fn follow_message(
 			main_window.show();
 			LRESULT(0)
 		},
+		(EXIT_MESSAGE, _) => {
+			exit(tray_window);
+			LRESULT(0)
+		},
+		(SHOW_MENU_MESSAGE, _) => {
+			let anchor = STATE.with_borrow(|state| {
+				state.as_ref().map_or_else(POINT::default, |state| state.menu_anchor)
+			});
+			let menu = WindowHandle(wparam.0.cast_signed());
+			let (width, height) = (low_word(lparam.0), low_word(lparam.0 >> 16));
+			show_menu(menu, width.into(), height.into(), anchor);
+			LRESULT(0)
+		},
 		// SAFETY: The arguments are those that Windows passed.
 		_ => unsafe { DefWindowProcW(tray_window, message, wparam, lparam) },
 	}
 }
 
-/// The event of the icon is the low word.
 #[expect(clippy::cast_sign_loss, reason = "The mask keeps 16 bits.")]
 #[expect(clippy::cast_possible_truncation, reason = "The mask keeps 16 bits.")]
-fn low_word(lparam: LPARAM) -> u32 {
-	(lparam.0 & 0xFFFF) as u32
+fn low_word(value: isize) -> u16 {
+	(value & 0xFFFF) as u16
 }
 
-fn show_menu(tray_window: HWND, main_window: MainWindowHandle) {
-	// SAFETY: The menu lives until its end here, and the tray window belongs to this
-	// thread. Windows needs the foreground window and the empty message so that a
-	// click outside closes the menu.
-	let command = unsafe {
-		let Ok(menu) = CreatePopupMenu() else {
-			return;
+/// The words are the signed position of the icon or the pointer.
+fn request_menu(position: WPARAM) {
+	let position = position.0.cast_signed();
+	STATE.with_borrow_mut(|state| {
+		if let Some(state) = state {
+			state.menu_anchor = POINT {
+				x: low_word(position).cast_signed().into(),
+				y: low_word(position >> 16).cast_signed().into(),
+			};
+			state.requests.menu.store(true, Relaxed);
+		}
+	});
+}
+
+/// Shows the menu window of the app at the icon. Its size is in logical pixels.
+fn show_menu(menu: WindowHandle, width: i32, height: i32, anchor: POINT) {
+	// SAFETY: A stale handle only makes the calls fail, and the output values outlive
+	// each call.
+	unsafe {
+		let monitor = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
+		let mut info = MONITORINFO {
+			cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(0),
+			..MONITORINFO::default()
 		};
-		let mut position = POINT::default();
-		let _ = AppendMenuW(menu, MF_STRING, OPEN_COMMAND, w!("Open window"));
-		let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-		let _ = AppendMenuW(menu, MF_STRING, EXIT_COMMAND, w!("Exit"));
-		let _ = GetCursorPos(&raw mut position);
-		let _ = SetForegroundWindow(tray_window);
-		let command = TrackPopupMenu(
-			menu,
-			TPM_RETURNCMD | TPM_NONOTIFY,
-			position.x,
-			position.y,
-			None,
-			tray_window,
-			None,
+		if !GetMonitorInfoW(monitor, &raw mut info).as_bool() {
+			return;
+		}
+		let (mut dpi, mut dpi_y) = (USER_DEFAULT_SCREEN_DPI, 0);
+		// Without the scale of the monitor, the menu has its size at 100%.
+		let _ =
+			GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut dpi_y);
+		let area = info.rcWork;
+		let scaled = |length: i32| {
+			length * dpi.cast_signed() / USER_DEFAULT_SCREEN_DPI.cast_signed()
+		};
+		let width = scaled(width).min(area.right - area.left);
+		let height = scaled(height).min(area.bottom - area.top);
+		let x = anchor.x.clamp(area.left, area.right - width);
+		let y = (anchor.y - height).clamp(area.top, area.bottom - height);
+		// GPUI gives every window a frame.
+		SetWindowLongPtrW(
+			menu.hwnd(),
+			GWL_STYLE,
+			isize::try_from(WS_POPUP.0).unwrap_or(0),
 		);
-		let _ = PostMessageW(
-			Some(tray_window),
-			WM_NULL,
-			WPARAM::default(),
-			LPARAM::default(),
+		// The first move lets the window follow the scale of the monitor, which
+		// changes its size.
+		let _ = SetWindowPos(
+			menu.hwnd(),
+			Some(HWND_TOPMOST),
+			x,
+			y,
+			0,
+			0,
+			SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
 		);
-		let _ = DestroyMenu(menu);
-		usize::try_from(command.0).unwrap_or(0)
-	};
-	match command {
-		OPEN_COMMAND => main_window.show(),
-		EXIT_COMMAND => exit(tray_window),
-		_ => {},
+		let _ = SetWindowPos(
+			menu.hwnd(),
+			Some(HWND_TOPMOST),
+			x,
+			y,
+			width,
+			height,
+			SWP_SHOWWINDOW,
+		);
+		// The menu closes when it loses the foreground.
+		let _ = SetForegroundWindow(menu.hwnd());
 	}
 }
 
@@ -295,7 +389,7 @@ fn exit(tray_window: HWND) {
 	}
 	STATE.with_borrow(|state| {
 		if let Some(state) = state {
-			state.exit_requested.store(true, Relaxed);
+			state.requests.exit.store(true, Relaxed);
 		}
 	});
 }

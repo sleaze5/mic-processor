@@ -248,11 +248,6 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Contr
 }
 
 pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Control {
-	let (track_color, thumb_color, border_color) = if is_on {
-		(theme::accent(), theme::window_background(), theme::accent())
-	} else {
-		(theme::control(), theme::text_muted(), theme::control_border())
-	};
 	Control::new(id, |switch| {
 		switch
 			.flex()
@@ -263,31 +258,45 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 			.text_xs()
 			.text_color(theme::text())
 			.when(!label.is_empty(), |switch| switch.child(label))
-			.child(div().text_color(theme::text_muted()).child(if is_on {
-				"On"
-			} else {
-				"Off"
-			}))
-			.child(
-				div()
-					.w(theme::SWITCH_WIDTH)
-					.h(theme::SWITCH_HEIGHT)
-					.p(px(2.0))
-					.rounded(theme::RADIUS)
-					.bg(track_color)
-					.border_1()
-					.border_color(border_color)
-					.flex()
-					.when(is_on, Styled::justify_end)
-					.child(
-						div()
-							.w(theme::SWITCH_THUMB_WIDTH)
-							.h(theme::SWITCH_THUMB_HEIGHT)
-							.rounded(theme::RADIUS)
-							.bg(thumb_color),
-					),
-			)
+			.child(switch_state(is_on))
 	})
+}
+
+/// The text and the track of a switch, without its label.
+pub fn switch_state(is_on: bool) -> Div {
+	let (track_color, thumb_color, border_color) = if is_on {
+		(theme::accent(), theme::window_background(), theme::accent())
+	} else {
+		(theme::control(), theme::text_muted(), theme::control_border())
+	};
+	div()
+		.flex()
+		.items_center()
+		.gap_2()
+		.child(div().text_color(theme::text_muted()).child(if is_on {
+			"On"
+		} else {
+			"Off"
+		}))
+		.child(
+			div()
+				.w(theme::SWITCH_WIDTH)
+				.h(theme::SWITCH_HEIGHT)
+				.p(px(2.0))
+				.rounded(theme::RADIUS)
+				.bg(track_color)
+				.border_1()
+				.border_color(border_color)
+				.flex()
+				.when(is_on, Styled::justify_end)
+				.child(
+					div()
+						.w(theme::SWITCH_THUMB_WIDTH)
+						.h(theme::SWITCH_THUMB_HEIGHT)
+						.rounded(theme::RADIUS)
+						.bg(thumb_color),
+				),
+		)
 }
 
 /// A small button with one glyph and a tooltip that names its action.

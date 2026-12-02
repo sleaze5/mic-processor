@@ -2,8 +2,8 @@
 //! scroll position that keeps a focused control in view.
 
 use gpui::{
-	App, ClickEvent, Div, ElementId, FocusHandle, Global, IntoElement, Pixels,
-	RenderOnce, ScrollHandle, Stateful, Window, canvas, div, prelude::*, px,
+	AnyWindowHandle, App, ClickEvent, Div, ElementId, FocusHandle, Global, IntoElement,
+	Pixels, RenderOnce, ScrollHandle, Stateful, Window, canvas, div, prelude::*, px,
 };
 
 use super::theme;
@@ -13,18 +13,28 @@ const REVEAL_MARGIN: Pixels = px(16.0);
 
 /// How the user moves through the window. The focus border shows only after the
 /// user pressed a key, so that a click shows none.
-#[derive(Default)]
 pub struct KeyboardNavigation {
 	is_focus_visible: bool,
 	should_reveal_focus: bool,
+	/// The window whose content scrolls.
+	main_window: AnyWindowHandle,
 	content_scroll: ScrollHandle,
 }
 
 impl Global for KeyboardNavigation {}
 
 impl KeyboardNavigation {
-	pub fn new(content_scroll: ScrollHandle) -> Self {
-		Self { content_scroll, ..Self::default() }
+	pub fn new(main_window: AnyWindowHandle, content_scroll: ScrollHandle) -> Self {
+		Self {
+			is_focus_visible: false,
+			should_reveal_focus: false,
+			main_window,
+			content_scroll,
+		}
+	}
+
+	pub fn main_window(&self) -> AnyWindowHandle {
+		self.main_window
 	}
 
 	pub fn show_focus(&mut self) {
@@ -109,6 +119,8 @@ fn reveal_when_focused(focus: FocusHandle) -> impl IntoElement {
 		move |control_bounds, window, cx| {
 			if !focus.is_focused(window)
 				|| !cx.global::<KeyboardNavigation>().should_reveal_focus
+				|| cx.global::<KeyboardNavigation>().main_window
+					!= window.window_handle()
 			{
 				return;
 			}
