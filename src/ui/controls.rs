@@ -46,7 +46,7 @@ impl Panel {
 	fn new(header: impl IntoElement, background: Rgba) -> Self {
 		Self {
 			header: header.into_any_element(),
-			content: div().flex().flex_col().gap_3().p_3(),
+			content: div().flex().flex_col().gap_3().p(theme::PANEL_PADDING),
 			background,
 			has_content: false,
 		}
@@ -75,7 +75,7 @@ impl RenderOnce for Panel {
 			.child(
 				div()
 					.flex_none()
-					.px_3()
+					.px(theme::PANEL_PADDING)
 					.bg(theme::panel_header())
 					.when(self.has_content, |strip| {
 						strip.border_b_1().border_color(theme::border())

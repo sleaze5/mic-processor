@@ -48,11 +48,7 @@ impl MainWindow {
 					"Effects process the mono signal from top to bottom.",
 				))
 		} else {
-			let mut cards = div().flex().flex_col().gap_2();
-			for view in &views {
-				cards = cards.child(self.render_effect(view, window, cx));
-			}
-			cards
+			self.render_effects(&views, window, cx)
 		};
 		let add_effect = div().flex().child(
 			div().w(theme::PICKER_MIN_WIDTH).child(self.render_add_effect(window, cx)),

@@ -15,6 +15,7 @@ pub const LINE_HEIGHT: f32 = 1.35;
 pub const CONTROL_HEIGHT: Rems = Rems(1.5);
 /// A segment and the border of its control fill the height of a control.
 pub const SEGMENT_HEIGHT: Rems = Rems(1.375);
+pub const PANEL_PADDING: Pixels = px(12.0);
 pub const PANEL_HEADER_HEIGHT: Rems = Rems(2.125);
 pub const PICKER_HEIGHT: Rems = Rems(2.625);
 /// The content stays readable on wide windows instead of stretching.
@@ -32,6 +33,11 @@ pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
 /// Below this width, monitoring moves above the waveforms.
 pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
+pub const DRAG_STRIP_WIDTH: Pixels = px(20.0);
+pub const GRIP_DOT_SIZE: Pixels = px(2.0);
+pub const GRIP_GAP: Pixels = px(3.0);
+/// The line of a drop lies in the middle of the gap between two effects.
+pub const DROP_LINE_OFFSET: Pixels = px(5.0);
 pub const TRANSFER_CURVE_SIZE: Rems = Rems(8.0);
 pub const CURVE_MARK_SIZE: Pixels = px(6.0);
 pub const EQUALIZER_HEIGHT: Rems = Rems(15.0);

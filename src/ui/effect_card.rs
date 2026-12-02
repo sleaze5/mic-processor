@@ -8,6 +8,7 @@ use super::controls::{
 	Panel, SelectOption, SelectSetup, chain_stage, icon, icon_button, muted_text,
 	select, switch,
 };
+use super::effect_drag::drag_strip;
 use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
 use super::meter::{level_bar, level_scale, reduction_bar, voice_bar};
@@ -155,6 +156,7 @@ impl MainWindow {
 			.items_center()
 			.gap_2()
 			.min_h(theme::PANEL_HEADER_HEIGHT)
+			.child(drag_strip(view))
 			.child(title)
 			.child(switch(key.element_id("bypass"), "Bypass", is_bypassed).on_click(
 				cx.listener(move |main_window, _, _, cx| {

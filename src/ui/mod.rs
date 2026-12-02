@@ -6,6 +6,7 @@ mod channel_mix_panel;
 mod controls;
 mod diagnostics_panel;
 mod effect_card;
+mod effect_drag;
 mod equalizer_editor;
 mod formats;
 mod icons;
@@ -173,6 +174,8 @@ struct MainWindow {
 	/// The user selected Custom, so every channel shows.
 	is_custom_mix: bool,
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
+	/// The index of the effect before which a dragged effect lands.
+	drop_gap: Option<usize>,
 	expanded_effects: HashSet<EffectKey>,
 	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
 	/// The parameter whose slider the user drags.
@@ -247,6 +250,7 @@ impl MainWindow {
 			dragged_channel: None,
 			is_custom_mix: false,
 			channel_track_bounds: Vec::new(),
+			drop_gap: None,
 			expanded_effects: HashSet::new(),
 			displayed_effects: HashMap::new(),
 			dragged_parameter: None,
