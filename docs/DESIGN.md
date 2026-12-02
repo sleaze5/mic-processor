@@ -93,6 +93,8 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/effect_drag.rs`: the grip strip of an effect, the preview while the user drags it, and the line where it lands.
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
+- `src/ui/profile_panel.rs`: the profile strip of the chain, with the selection and the forms of its actions.
+- `src/ui/text_field.rs`: a field for one line of text, such as the name of a profile.
 - `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.

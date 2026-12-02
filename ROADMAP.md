@@ -104,13 +104,10 @@ Each effect gets measurement tests with independent expected values. The control
 
 ## 7. Profiles
 
-The groundwork in section 4 saves one profile. This section adds more of them.
-
-- [ ] Move the channel mix from the settings to the profiles, with a settings migration
-- [ ] Create, save, duplicate, rename, delete, and switch profiles
+- [x] Move the channel mix from the settings to the profiles
+- [x] Create, duplicate, rename, copy, delete, and switch profiles. Every change saves at once.
 - [ ] Save the EQ bandwidth units
-- [ ] Handle a channel mix for another channel count, and unsaved edits before a switch
-- [ ] Switch profiles without a restart of the route
+- [x] Switch profiles without a restart of the route
 
 ## 8. Monitoring
 

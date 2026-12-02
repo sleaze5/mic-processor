@@ -2,7 +2,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use mic_processor::dsp::{EffectKind, EffectState};
-use mic_processor::profiles::{Profile, ProfileEffect, ProfileFile};
+use mic_processor::engine::ChannelMix;
+use mic_processor::profiles::{
+	DEFAULT_PROFILE_NAME, Profile, ProfileEffect, ProfileError, ProfileLibrary,
+};
 
 /// A directory for one test that is deleted when the test ends.
 struct TestDirectory(PathBuf);
@@ -26,7 +29,7 @@ impl Drop for TestDirectory {
 #[test]
 fn saved_effects_keep_their_order_parameters_and_bypass() {
 	let directory = TestDirectory::new("round-trip");
-	let file = ProfileFile::in_directory(&directory.0);
+	let library = ProfileLibrary::in_directory(&directory.0);
 	let (loud, quiet) =
 		(EffectState::new(EffectKind::Preamp), EffectState::new(EffectKind::Preamp));
 	loud.values().set(0, 12.5);
@@ -36,10 +39,11 @@ fn saved_effects_keep_their_order_parameters_and_bypass() {
 			ProfileEffect::new(&loud, false),
 			ProfileEffect::new(&quiet, true),
 		],
+		channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
 	};
 
-	file.save(&profile).unwrap();
-	let loaded = file.load();
+	library.save("Voice", &profile).unwrap();
+	let loaded = library.load("Voice");
 
 	assert_eq!(loaded, profile);
 	let gains: Vec<f32> =
@@ -60,7 +64,7 @@ fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 	)
 	.unwrap();
 
-	let profile = ProfileFile::in_directory(&directory.0).load();
+	let profile = ProfileLibrary::in_directory(&directory.0).load(DEFAULT_PROFILE_NAME);
 
 	let states: Vec<EffectState> =
 		profile.effects.iter().map(ProfileEffect::to_state).collect();
@@ -83,7 +87,7 @@ fn version_1_gate_keeps_its_closing_level() {
 	)
 	.unwrap();
 
-	let profile = ProfileFile::in_directory(&directory.0).load();
+	let profile = ProfileLibrary::in_directory(&directory.0).load(DEFAULT_PROFILE_NAME);
 
 	// Version 1 closed the gate 4 dB below the threshold.
 	assert_eq!(
@@ -94,4 +98,60 @@ fn version_1_gate_keeps_its_closing_level() {
 		profile.effects[0].parameters["threshold"].to_bits(),
 		(-32.0_f32).to_bits()
 	);
+}
+
+fn profile_with(kind: EffectKind) -> Profile {
+	Profile {
+		effects: vec![ProfileEffect::new(&EffectState::new(kind), false)],
+		channel_mix: None,
+	}
+}
+
+#[test]
+fn profiles_are_created_renamed_and_deleted_by_name() {
+	let directory = TestDirectory::new("library");
+	let library = ProfileLibrary::in_directory(&directory.0);
+	assert_eq!(library.names(), ["Default"]);
+
+	library.create("  Voice chat ", &profile_with(EffectKind::Preamp)).unwrap();
+	library.create("Stream", &profile_with(EffectKind::Compressor)).unwrap();
+	assert_eq!(library.names(), ["Stream", "Voice chat"]);
+
+	library.rename("Voice chat", "Discord").unwrap();
+	assert_eq!(library.names(), ["Discord", "Stream"]);
+	assert_eq!(library.load("Discord"), profile_with(EffectKind::Preamp));
+
+	library.delete("Discord").unwrap();
+	assert_eq!(library.names(), ["Stream"]);
+	assert!(matches!(library.delete("Stream"), Err(ProfileError::LastProfile)));
+	assert_eq!(library.load("Stream"), profile_with(EffectKind::Compressor));
+}
+
+#[test]
+fn names_never_overwrite_a_profile_or_leave_the_directory() {
+	let directory = TestDirectory::new("names");
+	let library = ProfileLibrary::in_directory(&directory.0);
+	library.create("Stream", &profile_with(EffectKind::Preamp)).unwrap();
+	library.create("Voice", &profile_with(EffectKind::Compressor)).unwrap();
+
+	for taken in ["stream", "STREAM "] {
+		let created = library.create(taken, &Profile::default());
+		assert!(matches!(created, Err(ProfileError::NameTaken)), "{taken}");
+		let renamed = library.rename("Voice", taken);
+		assert!(matches!(renamed, Err(ProfileError::NameTaken)), "{taken}");
+	}
+	for invalid in ["", "   ", "..", "a/b", "a\\b", "c:x", "what?", "NUL", "x.json"] {
+		let created = library.create(invalid, &Profile::default());
+		assert!(matches!(created, Err(ProfileError::InvalidName)), "{invalid}");
+	}
+	assert!(matches!(
+		library.create(&"x".repeat(41), &Profile::default()),
+		Err(ProfileError::InvalidName)
+	));
+	// A change of the case alone is no other profile.
+	library.rename("Stream", "STREAM").unwrap();
+
+	assert_eq!(library.names(), ["STREAM", "Voice"]);
+	assert_eq!(library.load("STREAM"), profile_with(EffectKind::Preamp));
+	assert_eq!(library.load("Voice"), profile_with(EffectKind::Compressor));
 }

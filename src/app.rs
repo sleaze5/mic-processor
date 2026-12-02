@@ -12,6 +12,7 @@ use mic_processor::engine::{
 	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
 	EngineRoute, WaveformSpan,
 };
+use mic_processor::profiles::{DEFAULT_PROFILE_NAME, Profile, ProfileError, ProfileLibrary};
 use mic_processor::settings::{Settings, SettingsFile};
 
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
@@ -28,6 +29,7 @@ pub struct RouteController {
 	endpoints: Vec<Endpoint>,
 	engine: Option<Engine>,
 	chain_editor: ChainEditor,
+	profile_names: Vec<String>,
 	status: RouteStatus,
 	watcher: Option<EndpointWatcher>,
 	default_microphone: Option<EndpointId>,
@@ -48,12 +50,15 @@ impl RouteController {
 		let settings_file = SettingsFile::in_app_data();
 		let settings =
 			settings_file.as_ref().map(SettingsFile::load).unwrap_or_default();
+		let profile_name =
+			settings.profile.clone().unwrap_or_else(|| DEFAULT_PROFILE_NAME.to_owned());
 		let mut controller = Self {
 			settings_file,
 			settings,
 			endpoints: Vec::new(),
 			engine: None,
-			chain_editor: ChainEditor::load(),
+			chain_editor: ChainEditor::load(profile_name),
+			profile_names: Vec::new(),
 			status: RouteStatus::Running,
 			watcher: EndpointWatcher::start().ok(),
 			default_microphone: None,
@@ -64,6 +69,8 @@ impl RouteController {
 			notice: None,
 			is_processing: true,
 		};
+		controller.move_channel_mix_into_profile();
+		controller.refresh_profile_names();
 		controller.refresh_endpoints();
 		controller
 	}
@@ -133,7 +140,7 @@ impl RouteController {
 			.map(|engine| engine.details().input_format.channel_count)
 			.or_else(|| self.endpoint(self.settings.input.as_ref())?.channel_count)?;
 		Some(
-			self.settings
+			self.chain_editor
 				.channel_mix
 				.clone()
 				.filter(|mix| mix.channel_count() == channel_count)
@@ -177,7 +184,8 @@ impl RouteController {
 	pub fn select_input(&mut self, input: EndpointId) {
 		self.settings.input = Some(input);
 		// A new input device starts with an equal mix of its channels.
-		self.settings.channel_mix = None;
+		self.chain_editor.channel_mix = None;
+		self.save_profile();
 		self.save_settings_and_restart();
 	}
 
@@ -210,15 +218,125 @@ impl RouteController {
 		{
 			self.notice = Some(format!("Could not change the channel mix: {error}."));
 		}
-		self.settings.channel_mix = Some(mix);
+		self.chain_editor.channel_mix = Some(mix);
 		if should_save {
-			self.save_settings();
+			self.save_profile();
 		}
 	}
 
 	pub fn set_processing(&mut self, is_processing: bool) {
 		self.is_processing = is_processing;
 		self.apply_processing();
+	}
+
+	pub fn profile_names(&self) -> &[String] {
+		&self.profile_names
+	}
+
+	pub fn profile_name(&self) -> &str {
+		self.chain_editor.profile_name()
+	}
+
+	/// Switches the sound to another profile without a restart of the route. Every
+	/// edit was already saved.
+	pub fn select_profile(&mut self, name: &str) {
+		let outcome =
+			self.edit_chain(|editor, chain| editor.switch(name.to_owned(), chain));
+		self.show_chain_error(outcome);
+		self.remember_profile();
+		if let Some(mix) = self.channel_mix()
+			&& let Some(engine) = self.engine()
+			&& let Err(error) = engine.controls().set_channel_mix(&mix)
+		{
+			self.notice = Some(format!("Could not change the channel mix: {error}."));
+		}
+	}
+
+	/// Creates an empty profile and selects it.
+	pub fn create_profile(&mut self, name: &str) -> Result<(), ProfileError> {
+		self.add_profile(name, &Profile::default())
+	}
+
+	/// Creates a copy of the current profile and selects it.
+	pub fn duplicate_profile(&mut self, name: &str) -> Result<(), ProfileError> {
+		let profile = self.chain_editor.profile();
+		self.add_profile(name, &profile)
+	}
+
+	fn add_profile(
+		&mut self,
+		name: &str,
+		profile: &Profile,
+	) -> Result<(), ProfileError> {
+		let Some(library) = self.chain_editor.library() else {
+			return Ok(());
+		};
+		// The first profile has a file only after its first change.
+		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
+		let name = library.create(name, profile)?;
+		self.select_profile(&name);
+		Ok(())
+	}
+
+	pub fn rename_profile(&mut self, name: &str) -> Result<(), ProfileError> {
+		let Some(library) = self.chain_editor.library() else {
+			return Ok(());
+		};
+		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
+		let name = library.rename(self.chain_editor.profile_name(), name)?;
+		self.chain_editor.set_profile_name(name);
+		self.remember_profile();
+		Ok(())
+	}
+
+	/// Deletes the current profile and selects the first other one.
+	pub fn delete_profile(&mut self) -> Result<(), ProfileError> {
+		let Some(library) = self.chain_editor.library() else {
+			return Ok(());
+		};
+		let deleted = self.chain_editor.profile_name().to_owned();
+		library.delete(&deleted)?;
+		if let Some(next) = library.names().into_iter().next() {
+			self.select_profile(&next);
+		}
+		Ok(())
+	}
+
+	/// Replaces the sound of another profile with that of the current one.
+	pub fn copy_profile_to(&mut self, target: &str) -> Result<(), ProfileError> {
+		if let Some(library) = self.chain_editor.library() {
+			library.save(target, &self.chain_editor.profile())?;
+		}
+		Ok(())
+	}
+
+	fn remember_profile(&mut self) {
+		self.settings.profile = Some(self.chain_editor.profile_name().to_owned());
+		self.save_settings();
+		self.refresh_profile_names();
+	}
+
+	fn refresh_profile_names(&mut self) {
+		self.profile_names =
+			self.chain_editor.library().map(ProfileLibrary::names).unwrap_or_default();
+		// A profile without changes has no file yet.
+		let current = self.chain_editor.profile_name().to_owned();
+		if !self.profile_names.contains(&current) {
+			self.profile_names.push(current);
+			self.profile_names.sort_by_key(|name| name.to_lowercase());
+		}
+	}
+
+	/// Settings before version 3 held the channel mix.
+	fn move_channel_mix_into_profile(&mut self) {
+		let Some(mix) = self.settings.channel_mix.take() else {
+			return;
+		};
+		if self.chain_editor.channel_mix.is_none() {
+			self.chain_editor.channel_mix = Some(mix);
+			self.save_profile();
+		}
+		self.save_settings();
 	}
 
 	pub fn effects(&self) -> &[ChainedEffect] {
@@ -314,8 +432,12 @@ impl RouteController {
 
 	fn finish_chain_edit(&mut self, outcome: Result<(), ChainError>) {
 		self.show_chain_error(outcome);
+		self.save_profile();
+	}
+
+	fn save_profile(&mut self) {
 		if let Err(error) = self.chain_editor.save() {
-			self.notice = Some(format!("Could not save the effects: {error}"));
+			self.notice = Some(format!("Could not save the profile: {error}"));
 		}
 	}
 
@@ -493,7 +615,7 @@ impl RouteController {
 			capture_mode: self.settings.capture_mode,
 			output: selection.cable.output.clone(),
 			block_size: self.settings.block_size,
-			channel_mix: self.settings.channel_mix.clone(),
+			channel_mix: self.chain_editor.channel_mix.clone(),
 		};
 		match Engine::start(&route) {
 			Ok(engine) => {

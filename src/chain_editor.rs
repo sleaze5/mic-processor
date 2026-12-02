@@ -1,9 +1,10 @@
-//! The effects that the user chose. They outlive the running chain, so each start
-//! of the route rebuilds the chain from them.
+//! The sound that the user chose: the effects and the channel mix of the profile.
+//! They outlive the running chain, so each start of the route rebuilds the chain
+//! from them.
 
 use mic_processor::dsp::{EffectKind, EffectState};
-use mic_processor::engine::{ChainController, ChainError, EffectId};
-use mic_processor::profiles::{Profile, ProfileEffect, ProfileFile};
+use mic_processor::engine::{ChainController, ChainError, ChannelMix, EffectId};
+use mic_processor::profiles::{Profile, ProfileEffect, ProfileLibrary};
 
 /// Identifies an effect in the UI while the app runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -24,21 +25,82 @@ pub struct ChainedEffect {
 }
 
 pub struct ChainEditor {
-	file: Option<ProfileFile>,
+	library: Option<ProfileLibrary>,
+	profile_name: String,
 	effects: Vec<ChainedEffect>,
+	pub channel_mix: Option<ChannelMix>,
 	next_key: u64,
 }
 
 impl ChainEditor {
-	pub fn load() -> Self {
-		let file = ProfileFile::in_app_data();
-		let profile = file.as_ref().map(ProfileFile::load).unwrap_or_default();
-		let mut editor = Self { file, effects: Vec::new(), next_key: 0 };
-		for effect in &profile.effects {
-			let chained = editor.chained(effect.to_state(), effect.is_bypassed);
-			editor.effects.push(chained);
-		}
+	pub fn load(profile_name: String) -> Self {
+		let mut editor = Self {
+			library: ProfileLibrary::in_app_data(),
+			profile_name,
+			effects: Vec::new(),
+			channel_mix: None,
+			next_key: 0,
+		};
+		editor.read_profile();
 		editor
+	}
+
+	pub fn library(&self) -> Option<&ProfileLibrary> {
+		self.library.as_ref()
+	}
+
+	pub fn profile_name(&self) -> &str {
+		&self.profile_name
+	}
+
+	/// Keeps the sound under another name, such as after a rename.
+	pub fn set_profile_name(&mut self, profile_name: String) {
+		self.profile_name = profile_name;
+	}
+
+	/// The sound as a profile.
+	pub fn profile(&self) -> Profile {
+		Profile {
+			effects: self
+				.effects
+				.iter()
+				.map(|effect| ProfileEffect::new(&effect.state, effect.is_bypassed))
+				.collect(),
+			channel_mix: self.channel_mix.clone(),
+		}
+	}
+
+	/// Replaces the sound with that of another profile, also in the running chain.
+	pub fn switch(
+		&mut self,
+		profile_name: String,
+		chain: Option<&mut ChainController>,
+	) -> Result<(), ChainError> {
+		let old_ids: Vec<EffectId> =
+			self.effects.iter().filter_map(|effect| effect.id).collect();
+		self.profile_name = profile_name;
+		self.read_profile();
+		let Some(chain) = chain else {
+			return Ok(());
+		};
+		for id in old_ids {
+			chain.remove(id)?;
+		}
+		self.rebuild(chain)
+	}
+
+	fn read_profile(&mut self) {
+		let profile = self
+			.library
+			.as_ref()
+			.map(|library| library.load(&self.profile_name))
+			.unwrap_or_default();
+		self.effects = profile
+			.effects
+			.iter()
+			.map(|effect| self.chained(effect.to_state(), effect.is_bypassed))
+			.collect();
+		self.channel_mix = profile.channel_mix;
 	}
 
 	pub fn effects(&self) -> &[ChainedEffect] {
@@ -154,16 +216,10 @@ impl ChainEditor {
 	}
 
 	pub fn save(&self) -> std::io::Result<()> {
-		let Some(file) = &self.file else {
-			return Ok(());
-		};
-		file.save(&Profile {
-			effects: self
-				.effects
-				.iter()
-				.map(|effect| ProfileEffect::new(&effect.state, effect.is_bypassed))
-				.collect(),
-		})
+		match &self.library {
+			Some(library) => library.save(&self.profile_name, &self.profile()),
+			None => Ok(()),
+		}
 	}
 
 	fn index_of(&self, key: EffectKey) -> Option<usize> {

@@ -12,6 +12,7 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Panel {
+		let profile = self.render_profile(window, cx);
 		let channel_mix = self.render_channel_mix(window, cx);
 		let is_processing = self.controller.is_processing();
 		let chain = self.controller.engine().map(|engine| engine.controls().chain());
@@ -60,6 +61,7 @@ impl MainWindow {
 					"Processing is off. The output is the dry signal.",
 				))
 			})
+			.child(profile)
 			.child(channel_mix)
 			.child(body)
 			.child(add_effect)

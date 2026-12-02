@@ -43,8 +43,9 @@ fn customized_settings() -> Settings {
 			)),
 		}),
 		block_size: BlockSize::try_from(960).unwrap(),
-		channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
+		channel_mix: None,
 		monitor: Some(EndpointId::new("{0.0.0.00000000}.{headphones}")),
+		profile: Some("Stream".to_owned()),
 	}
 }
 
@@ -80,7 +81,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 2,
+			"version": 3,
 			"input": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"cable": {
@@ -88,18 +89,18 @@ fn saved_file_has_the_versioned_format() {
 				"virtual_microphone": "{0.0.1.00000000}.{cable-output}",
 			},
 			"block_size": 960,
-			"channel_mix": [70.0, 30.0],
 			"monitor": "{0.0.0.00000000}.{headphones}",
+			"profile": "Stream",
 		})
 	);
 }
 
 #[test]
-fn version_1_file_keeps_its_settings_and_monitors_the_default_device() {
+fn version_1_file_keeps_its_settings_and_its_channel_mix() {
 	let directory = TestDirectory::new("version-1");
 	fs::write(
 		directory.file("settings.json"),
-		r#"{ "version": 1, "input": "microphone", "capture_mode": "shared", "block_size": 256 }"#,
+		r#"{ "version": 1, "input": "microphone", "capture_mode": "shared", "block_size": 256, "channel_mix": [70, 30] }"#,
 	)
 	.unwrap();
 
@@ -111,6 +112,7 @@ fn version_1_file_keeps_its_settings_and_monitors_the_default_device() {
 			input: Some(EndpointId::new("microphone")),
 			capture_mode: CaptureMode::Shared,
 			block_size: BlockSize::try_from(256).unwrap(),
+			channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
 			..Settings::default()
 		}
 	);
@@ -135,7 +137,7 @@ fn invalid_field_gets_its_default_and_keeps_the_others() {
 #[test]
 fn unreadable_files_move_to_the_backup() {
 	for (case, contents) in [
-		("newer-version", r#"{ "version": 3, "capture_mode": "shared" }"#),
+		("newer-version", r#"{ "version": 4, "capture_mode": "shared" }"#),
 		("invalid-json", "{ not json"),
 		("missing-version", r#"{ "capture_mode": "shared" }"#),
 	] {

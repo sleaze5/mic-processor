@@ -13,7 +13,8 @@ const CROSSFADE_SAMPLES: usize = 480;
 /// A change of the effects or their order fades the chain out and back in over
 /// 5 ms each way, because the timing of the output changes.
 const FADE_SAMPLES: usize = 240;
-const COMMAND_CAPACITY: usize = 64;
+/// A switch of the profile removes every effect, and adds and bypasses as many.
+const COMMAND_CAPACITY: usize = 4 * MAX_EFFECTS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectId(u64);

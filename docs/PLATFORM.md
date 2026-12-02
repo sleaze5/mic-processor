@@ -37,7 +37,7 @@ The app keeps its data in `%LOCALAPPDATA%\MicProcessor\`. The data directory is 
 settings.json
 settings.json.bak   # A settings file that the app could not use
 settings.json.tmp   # The temporary file of an atomic write
-profiles\           # One file for each profile, with the same backup and temporary files
+profiles\           # One file for each profile, named after it, with the same backup and temporary files
 ```
 
 Logs come later.

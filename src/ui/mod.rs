@@ -16,8 +16,10 @@ mod meter;
 mod monitoring_panel;
 mod output_panel;
 mod parameter_controls;
+mod profile_panel;
 mod route_notice;
 mod signal_dock;
+mod text_field;
 mod theme;
 mod title_bar;
 mod transfer_curve;
@@ -45,6 +47,7 @@ use effect_card::DisplayedEffect;
 use equalizer_editor::BandId;
 use keyboard::KeyboardNavigation;
 use parameter_controls::{ParameterId, ValueEdit};
+use profile_panel::ProfileForm;
 use title_bar::{TitleBarStatus, title_bar};
 
 /// About 30 updates per second keep the meters smooth without wasted redraws.
@@ -129,6 +132,8 @@ enum SelectId {
 	Monitor,
 	AddEffect,
 	ChannelMix,
+	Profile,
+	CopyTarget,
 	Parameter(ParameterId),
 }
 
@@ -192,6 +197,7 @@ struct MainWindow {
 	dragged_parameter: Option<ParameterId>,
 	parameter_track_bounds: HashMap<ParameterId, Rc<Cell<Bounds<Pixels>>>>,
 	value_edit: Option<ValueEdit>,
+	profile_form: Option<ProfileForm>,
 	selected_bands: HashMap<EffectKey, usize>,
 	/// The equalizer band whose node the user drags.
 	dragged_band: Option<BandId>,
@@ -285,6 +291,7 @@ impl MainWindow {
 			dragged_parameter: None,
 			parameter_track_bounds: HashMap::new(),
 			value_edit: None,
+			profile_form: None,
 			selected_bands: HashMap::new(),
 			dragged_band: None,
 			equalizer_bounds: HashMap::new(),

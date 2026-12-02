@@ -17,7 +17,7 @@ pub(crate) type Migration = fn(Map<String, Value>) -> Map<String, Value>;
 pub(crate) struct VersionedFile {
 	pub directory: PathBuf,
 	/// The file name without its extension.
-	pub name: &'static str,
+	pub name: String,
 	pub version: u32,
 	/// The entry at index 0 migrates version 1 to version 2.
 	pub migrations: &'static [Migration],

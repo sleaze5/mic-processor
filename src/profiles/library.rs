@@ -1,0 +1,169 @@
+use std::path::PathBuf;
+use std::{fmt, fs, io};
+
+use super::{MIGRATIONS, PROFILE_VERSION, Profile};
+use crate::storage::{VersionedFile, data_directory};
+
+pub const DEFAULT_PROFILE_NAME: &str = "Default";
+const DIRECTORY_NAME: &str = "profiles";
+const EXTENSION: &str = "json";
+const MAX_NAME_LENGTH: usize = 40;
+/// Windows gives these names to devices, also with an extension.
+const RESERVED_NAMES: [&str; 22] = [
+	"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+	"com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8",
+	"lpt9",
+];
+
+/// The profiles of the user, with one file for each.
+pub struct ProfileLibrary {
+	directory: PathBuf,
+}
+
+impl ProfileLibrary {
+	pub fn in_directory(directory: impl Into<PathBuf>) -> Self {
+		Self { directory: directory.into() }
+	}
+
+	pub fn in_app_data() -> Option<Self> {
+		Some(Self::in_directory(data_directory()?.join(DIRECTORY_NAME)))
+	}
+
+	/// The names in alphabetical order. Without a file, the default profile is the
+	/// only one.
+	pub fn names(&self) -> Vec<String> {
+		let mut names: Vec<String> = fs::read_dir(&self.directory)
+			.into_iter()
+			.flatten()
+			.filter_map(|entry| {
+				let path = entry.ok()?.path();
+				let is_profile =
+					path.extension().is_some_and(|extension| extension == EXTENSION);
+				let name = path.file_stem()?.to_str()?.to_owned();
+				(is_profile && validate_name(&name).is_ok()).then_some(name)
+			})
+			.collect();
+		if names.is_empty() {
+			names.push(DEFAULT_PROFILE_NAME.to_owned());
+		}
+		names.sort_by_key(|name| name.to_lowercase());
+		names
+	}
+
+	/// Reads a profile. An effect that this version does not know is left out, and a
+	/// missing profile is empty.
+	pub fn load(&self, name: &str) -> Profile {
+		self.file(name).load()
+	}
+
+	/// Writes a profile, in place of the one with this name.
+	pub fn save(&self, name: &str, profile: &Profile) -> io::Result<()> {
+		self.file(name).save(profile)
+	}
+
+	/// Creates a profile and returns its name without outer spaces.
+	pub fn create(
+		&self,
+		name: &str,
+		profile: &Profile,
+	) -> Result<String, ProfileError> {
+		let name = validate_name(name)?;
+		if self.contains(name) {
+			return Err(ProfileError::NameTaken);
+		}
+		self.save(name, profile)?;
+		Ok(name.to_owned())
+	}
+
+	/// Renames a profile and returns its new name without outer spaces.
+	pub fn rename(&self, from: &str, to: &str) -> Result<String, ProfileError> {
+		let to = validate_name(to)?;
+		let is_other_case = from.to_lowercase() == to.to_lowercase();
+		if self.contains(to) && !is_other_case {
+			return Err(ProfileError::NameTaken);
+		}
+		fs::rename(self.path(from), self.path(to))?;
+		Ok(to.to_owned())
+	}
+
+	/// Deletes a profile. The last one stays.
+	pub fn delete(&self, name: &str) -> Result<(), ProfileError> {
+		if self.names().len() <= 1 {
+			return Err(ProfileError::LastProfile);
+		}
+		fs::remove_file(self.path(name))?;
+		Ok(())
+	}
+
+	/// Windows compares file names without their case.
+	fn contains(&self, name: &str) -> bool {
+		let name = name.to_lowercase();
+		self.names().iter().any(|existing| existing.to_lowercase() == name)
+	}
+
+	fn path(&self, name: &str) -> PathBuf {
+		self.directory.join(format!("{name}.{EXTENSION}"))
+	}
+
+	fn file(&self, name: &str) -> VersionedFile {
+		VersionedFile {
+			directory: self.directory.clone(),
+			name: name.to_owned(),
+			version: PROFILE_VERSION,
+			migrations: &MIGRATIONS,
+		}
+	}
+}
+
+/// The name without outer spaces, if Windows accepts it as a file name.
+fn validate_name(name: &str) -> Result<&str, ProfileError> {
+	let name = name.trim();
+	let has_invalid_character = name.chars().any(|character| {
+		character.is_control()
+			|| matches!(
+				character,
+				'<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '.'
+			)
+	});
+	let is_valid = !name.is_empty()
+		&& name.chars().count() <= MAX_NAME_LENGTH
+		&& !has_invalid_character
+		&& !RESERVED_NAMES.contains(&name.to_lowercase().as_str());
+	if is_valid { Ok(name) } else { Err(ProfileError::InvalidName) }
+}
+
+#[derive(Debug)]
+pub enum ProfileError {
+	InvalidName,
+	NameTaken,
+	LastProfile,
+	File(io::Error),
+}
+
+impl From<io::Error> for ProfileError {
+	fn from(error: io::Error) -> Self {
+		Self::File(error)
+	}
+}
+
+impl fmt::Display for ProfileError {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		match self {
+			Self::InvalidName => write!(
+				formatter,
+				"Use 1 to {MAX_NAME_LENGTH} characters without < > : \" / \\ | ? * or a period."
+			),
+			Self::NameTaken => {
+				formatter.write_str("Another profile has this name. Use another name.")
+			},
+			Self::LastProfile => formatter.write_str(
+				"The last profile cannot be deleted. Create another one first.",
+			),
+			Self::File(error) => {
+				write!(formatter, "Could not change the profile file: {error}")
+			},
+		}
+	}
+}
+
+impl std::error::Error for ProfileError {}

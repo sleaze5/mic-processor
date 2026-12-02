@@ -196,6 +196,8 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Save: Keep a profile or a setting in a file. Not: store, persist (in UI text).
 - Create: Make a new profile. Not: new (as a verb), make.
 - Duplicate: Create a copy of a profile.
+- Copy to: Replace the sound of another profile with that of the current one. Not: overwrite, paste.
+- Cancel: Close a form without a change.
 - Rename: Give a profile a new name. Not: change name, edit name.
 - Delete: Permanently erase a profile. Not: erase, destroy, remove (for a profile).
 - Dismiss: Hide a notice. Not: close (for a notice).

@@ -1,26 +1,32 @@
-//! Saved sound: the effects, their order, parameters, and bypass states. A device
-//! never goes into a profile.
+//! Saved sound: the channel mix, the effects, their order, parameters, and bypass
+//! states. A device never goes into a profile.
+
+mod library;
 
 use std::collections::BTreeMap;
-use std::io;
-use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::dsp::{EffectKind, EffectState};
-use crate::storage::{Migration, VersionedFile, data_directory, default_on_error};
+use crate::engine::ChannelMix;
+use crate::storage::{Migration, default_on_error};
 
-const PROFILE_VERSION: u32 = 2;
-const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [negate_gate_hysteresis];
-const DIRECTORY_NAME: &str = "profiles";
-const DEFAULT_NAME: &str = "Default";
+pub use library::{DEFAULT_PROFILE_NAME, ProfileError, ProfileLibrary};
+
+const PROFILE_VERSION: u32 = 3;
+const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] =
+	[negate_gate_hysteresis, add_channel_mix];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
 	#[serde(deserialize_with = "effects_without_errors")]
 	pub effects: Vec<ProfileEffect>,
+	/// A mix for another channel count than that of the input device gives way to
+	/// an equal mix.
+	#[serde(deserialize_with = "default_on_error")]
+	pub channel_mix: Option<ChannelMix>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -58,33 +64,6 @@ impl ProfileEffect {
 	}
 }
 
-/// The file of one profile.
-pub struct ProfileFile(VersionedFile);
-
-impl ProfileFile {
-	pub fn in_directory(directory: impl Into<PathBuf>) -> Self {
-		Self(VersionedFile {
-			directory: directory.into(),
-			name: DEFAULT_NAME,
-			version: PROFILE_VERSION,
-			migrations: &MIGRATIONS,
-		})
-	}
-
-	pub fn in_app_data() -> Option<Self> {
-		Some(Self::in_directory(data_directory()?.join(DIRECTORY_NAME)))
-	}
-
-	/// Reads the profile. An effect that this version does not know is left out.
-	pub fn load(&self) -> Profile {
-		self.0.load()
-	}
-
-	pub fn save(&self, profile: &Profile) -> io::Result<()> {
-		self.0.save(profile)
-	}
-}
-
 fn effects_without_errors<'de, D: Deserializer<'de>>(
 	deserializer: D,
 ) -> Result<Vec<ProfileEffect>, D::Error> {
@@ -118,5 +97,11 @@ fn negate_gate_hysteresis(mut document: Map<String, Value>) -> Map<String, Value
 			*hysteresis = Value::from(-distance);
 		}
 	}
+	document
+}
+
+/// Before version 3, the settings held the channel mix.
+fn add_channel_mix(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("channel_mix".to_owned(), Value::Null);
 	document
 }

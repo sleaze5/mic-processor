@@ -11,10 +11,11 @@ use crate::endpoints::{Cable, EndpointId};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix};
 use crate::storage::{Migration, VersionedFile, data_directory, default_on_error};
 
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 /// The array length makes the compiler check that each older version has a
 /// migration.
-const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [add_monitor];
+const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] =
+	[add_monitor, add_profile];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -27,13 +28,15 @@ pub struct Settings {
 	pub cable: Option<Cable>,
 	#[serde(deserialize_with = "default_on_error")]
 	pub block_size: BlockSize,
-	/// The mix of the input device. A mix for another channel count gives way
-	/// to an equal mix.
-	#[serde(deserialize_with = "default_on_error")]
+	/// The mix that versions before 3 kept here. The app moves it into the profile.
+	#[serde(deserialize_with = "default_on_error", skip_serializing)]
 	pub channel_mix: Option<ChannelMix>,
 	/// The monitor device, or `None` for the default playback device of Windows.
 	#[serde(deserialize_with = "default_on_error")]
 	pub monitor: Option<EndpointId>,
+	/// The name of the profile in use, or `None` for the default one.
+	#[serde(deserialize_with = "default_on_error")]
+	pub profile: Option<String>,
 }
 
 /// The settings file in one directory.
@@ -43,7 +46,7 @@ impl SettingsFile {
 	pub fn in_directory(directory: impl Into<PathBuf>) -> Self {
 		Self(VersionedFile {
 			directory: directory.into(),
-			name: "settings",
+			name: "settings".to_owned(),
 			version: SETTINGS_VERSION,
 			migrations: &MIGRATIONS,
 		})
@@ -66,5 +69,11 @@ impl SettingsFile {
 /// Version 1 had no monitor device.
 fn add_monitor(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("monitor".to_owned(), Value::Null);
+	document
+}
+
+/// Version 2 had one profile.
+fn add_profile(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("profile".to_owned(), Value::Null);
 	document
 }
