@@ -1,7 +1,8 @@
 use mic_processor::dsp::EffectKind;
 
 use crate::measurement::{
-	amplitude_of, assert_decibels, decibels, effect_with, process, sample_count,
+	amplitude_at, amplitude_of, assert_decibels, decibels, effect_with, process,
+	sample_count, sine,
 };
 
 /// Constant levels, as pairs of dBFS and seconds.
@@ -114,5 +115,25 @@ fn transfer_curve_is_the_response_of_the_audio() {
 			let output = gated(&parameters, &[(f64::from(input), 3.0)]);
 			assert_decibels(f64::from(curve), level_at(&output, 2.9), 0.05);
 		}
+	}
+}
+
+#[test]
+fn detector_filters_decide_what_opens_the_gate_and_never_color_the_output() {
+	// 100 Hz and 10 kHz lie 3 octaves outside of the filters, which is 36 dB.
+	let parameters = [
+		("threshold", -30.0),
+		("range", 60.0),
+		("hysteresis", 0.0),
+		("detector_high_pass", 800.0),
+		("detector_low_pass", 1250.0),
+	];
+	for (frequency, expected) in [(100.0, -70.0), (1000.0, -10.0), (10_000.0, -70.0)] {
+		let gate = effect_with(EffectKind::NoiseGate, &parameters);
+
+		let output = process(&gate, &sine(frequency, amplitude_of(-10.0), 3.0));
+
+		let level = decibels(amplitude_at(&output[sample_count(2.0)..], frequency));
+		assert_decibels(level, expected, 0.1);
 	}
 }

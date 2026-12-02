@@ -165,3 +165,29 @@ fn transfer_curve_is_the_response_of_the_audio() {
 		assert_decibels(f64::from(curve), measured, 0.02);
 	}
 }
+
+#[test]
+fn detector_high_pass_keeps_rumble_from_compressing() {
+	let reduction_of_rumble = |high_pass| {
+		let compressor = effect_with(
+			EffectKind::Compressor,
+			&[
+				("threshold", -20.0),
+				("ratio", 100.0),
+				("knee", 0.0),
+				("detector", 1.0),
+				("rms_window", 300.0),
+				("detector_high_pass", high_pass),
+			],
+		);
+		process(&compressor, &crate::measurement::sine(50.0, 1.0, 3.0));
+		f64::from(compressor.meters().take().gain_reduction_decibels)
+	};
+
+	// The RMS level of a full-scale sine is -3.01 dBFS, and a ratio of 100 removes
+	// 99% of what exceeds the threshold.
+	assert_decibels(reduction_of_rumble(20.0), (20.0 - 3.01) * 0.99, 0.1);
+	// A Butterworth high pass at 100 Hz lowers 50 Hz by 12.30 dB.
+	assert_decibels(reduction_of_rumble(100.0), (20.0 - 3.01 - 12.30) * 0.99, 0.1);
+	assert_decibels(reduction_of_rumble(400.0), 0.0, 0.01);
+}

@@ -1,6 +1,7 @@
 //! The parts that the compressor and the noise gate share: the level detector,
 //! the envelope, the lookahead delay, and the output levels.
 
+use super::biquad::{Biquad, Coefficients, FilterShape};
 use super::smoothing::SmoothedValue;
 use super::{Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_gain};
 
@@ -15,7 +16,26 @@ const FLOOR_LEVEL: f32 = 1e-6;
 
 pub(super) const DETECTORS: &[&str] = &["Peak", "RMS"];
 
-pub(super) fn detector_parameters() -> [Parameter; 2] {
+/// The filters of the detector are off at the ends of the audible range.
+const LOWEST_HERTZ: f32 = 20.0;
+const HIGHEST_HERTZ: f32 = 20_000.0;
+/// The quality factor of a Butterworth filter, with 12 dB per octave.
+const FILTER_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// The places of the parameters of the detector after its first one.
+const RMS_WINDOW_OFFSET: usize = 1;
+const HIGH_PASS_OFFSET: usize = 2;
+const LOW_PASS_OFFSET: usize = 3;
+
+pub(super) fn detector_parameters() -> [Parameter; 4] {
+	let filter = |key, label, default, description| {
+		let range = (LOWEST_HERTZ, HIGHEST_HERTZ);
+		Parameter::number(key, label, Unit::Hertz, range, default)
+			.logarithmic()
+			.with_decimals(0)
+			.in_group("Detection")
+			.described(description)
+	};
 	[
 		Parameter::choice("detector", "Detector", DETECTORS, 0)
 			.in_group("Detection")
@@ -31,6 +51,18 @@ pub(super) fn detector_parameters() -> [Parameter; 2] {
 		.active_when("detector", 1)
 		.in_group("Detection")
 		.described("The time that the RMS detector averages."),
+		filter(
+			"detector_high_pass",
+			"High pass",
+			LOWEST_HERTZ,
+			"The detector ignores sound below this frequency, such as rumble. The output keeps it. The minimum turns it off.",
+		),
+		filter(
+			"detector_low_pass",
+			"Low pass",
+			HIGHEST_HERTZ,
+			"The detector ignores sound above this frequency, such as hiss. The output keeps it. The maximum turns it off.",
+		),
 	]
 }
 
@@ -67,16 +99,32 @@ pub(super) fn level_parameters() -> [Parameter; 2] {
 /// Measures the level of a signal in dBFS.
 #[derive(Default)]
 pub(super) struct LevelDetector {
+	high_pass: Biquad,
+	low_pass: Biquad,
 	peak: f32,
 	mean_square: f32,
 }
 
 impl LevelDetector {
-	pub fn next_decibels(&mut self, sample: f32, settings: DetectorSettings) -> f32 {
+	pub fn next_decibels(&mut self, sample: f32, settings: &DetectorSettings) -> f32 {
+		let sample = self.filter(sample, settings);
 		self.peak = sample.abs().max(self.peak * settings.peak_fall);
 		self.mean_square += (sample * sample - self.mean_square) * settings.rms_share;
 		let level = if settings.is_rms { self.mean_square.sqrt() } else { self.peak };
 		20.0 * level.max(FLOOR_LEVEL).log10()
+	}
+
+	fn filter(&mut self, sample: f32, settings: &DetectorSettings) -> f32 {
+		let mut filtered = f64::from(sample);
+		if let Some(coefficients) = &settings.high_pass {
+			filtered = self.high_pass.next(filtered, coefficients);
+		}
+		if let Some(coefficients) = &settings.low_pass {
+			filtered = self.low_pass.next(filtered, coefficients);
+		}
+		#[expect(clippy::cast_possible_truncation, reason = "A sample fits in f32.")]
+		let filtered = filtered as f32;
+		filtered
 	}
 
 	pub fn reset(&mut self) {
@@ -85,19 +133,29 @@ impl LevelDetector {
 }
 
 /// The settings of the detector for one block.
-#[derive(Clone, Copy)]
 pub(super) struct DetectorSettings {
 	is_rms: bool,
 	peak_fall: f32,
 	rms_share: f32,
+	high_pass: Option<Coefficients>,
+	low_pass: Option<Coefficients>,
 }
 
 impl DetectorSettings {
-	pub fn new(is_rms: bool, rms_window_milliseconds: f32) -> Self {
+	/// Reads the parameters of the detector, which start at `first`.
+	pub fn read(values: &ParameterValues, first: usize) -> Self {
+		let high_pass = values.get(first + HIGH_PASS_OFFSET);
+		let low_pass = values.get(first + LOW_PASS_OFFSET);
+		let filter =
+			|shape, frequency| Coefficients::new(shape, frequency, 0.0, FILTER_Q);
 		Self {
-			is_rms,
+			is_rms: values.choice(first) == 1,
 			peak_fall: decay(PEAK_FALL_MILLISECONDS),
-			rms_share: 1.0 - decay(rms_window_milliseconds),
+			rms_share: 1.0 - decay(values.get(first + RMS_WINDOW_OFFSET)),
+			high_pass: (high_pass > LOWEST_HERTZ)
+				.then(|| filter(FilterShape::HighPass, high_pass)),
+			low_pass: (low_pass < HIGHEST_HERTZ)
+				.then(|| filter(FilterShape::LowPass, low_pass)),
 		}
 	}
 }
@@ -174,12 +232,4 @@ impl OutputLevels {
 
 fn level_gain(decibels: f32) -> f32 {
 	if decibels <= SILENT_DECIBELS { 0.0 } else { decibels_to_gain(decibels) }
-}
-
-pub(super) fn detector_settings(
-	values: &ParameterValues,
-	detector: usize,
-	rms_window: usize,
-) -> DetectorSettings {
-	DetectorSettings::new(values.choice(detector) == 1, values.get(rms_window))
 }

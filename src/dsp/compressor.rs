@@ -1,8 +1,8 @@
 use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
-	LevelDetector, LookaheadDelay, OutputLevels, decay, detector_parameters,
-	detector_settings, level_parameters, lookahead_parameter, to_samples,
+	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, decay,
+	detector_parameters, level_parameters, lookahead_parameter, to_samples,
 };
 use super::smoothing::SmoothedValue;
 use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
@@ -66,11 +66,10 @@ const RELEASE: usize = 4;
 const AUTOMATIC_RELEASE: usize = 5;
 const LOOKAHEAD: usize = 6;
 const DETECTOR: usize = 7;
-const RMS_WINDOW: usize = 8;
-const MAKEUP: usize = 9;
-const AUTOMATIC_MAKEUP: usize = 10;
-const WET: usize = 11;
-const DRY: usize = 12;
+const MAKEUP: usize = 11;
+const AUTOMATIC_MAKEUP: usize = 12;
+const WET: usize = 13;
+const DRY: usize = 14;
 
 /// The slow envelope of the automatic release follows long loud passages.
 const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
@@ -149,7 +148,7 @@ impl Effect for Compressor {
 
 	fn process(&mut self, block: &mut [f32]) {
 		let values = &self.values;
-		let settings = detector_settings(values, DETECTOR, RMS_WINDOW);
+		let settings = DetectorSettings::read(values, DETECTOR);
 		let (threshold, ratio, knee) =
 			(values.get(THRESHOLD), values.get(RATIO), values.get(KNEE));
 		let attack = decay(values.get(ATTACK));
@@ -161,7 +160,7 @@ impl Effect for Compressor {
 		self.levels.set_targets(values.get(WET), values.get(DRY));
 		let mut largest_reduction = 0.0_f32;
 		for sample in block {
-			let level = self.detector.next_decibels(*sample, settings);
+			let level = self.detector.next_decibels(*sample, &settings);
 			let target = static_reduction(level, threshold, ratio, knee);
 			self.reduction = follow(self.reduction, target, attack, release);
 			self.slow_reduction =

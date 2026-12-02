@@ -65,7 +65,7 @@ The effects need this groundwork first. Each item is one commit.
 
 The order goes from the easiest effect to the hardest. The preamp proves the groundwork. The compressor and the gate share one detector. The limiter needs the true peak detector, RNNoise needs the frame adapter, and the Parametric EQ needs its own editor.
 
-Each effect gets measurement tests with independent expected values. The controls follow ReaPlugs, such as ReaEQ, ReaComp, and ReaGate, in the UI of this app. Each effect exposes every direct control that microphone processing needs. No effect has a sidechain input, sidechain filters, or MIDI.
+Each effect gets measurement tests with independent expected values. The controls follow ReaPlugs, such as ReaEQ, ReaComp, and ReaGate, in the UI of this app. Each effect exposes every direct control that microphone processing needs. No effect has a sidechain input or MIDI. The detectors of the compressor and the gate can filter their own input.
 
 1. Preamp
 2. Compressor
@@ -75,8 +75,8 @@ Each effect gets measurement tests with independent expected values. The control
 6. Parametric EQ
 
 - [x] Preamp: gain in dB from a slider or a typed value, smoothing, reset to 0 dB, and polarity inversion
-- [x] Compressor: threshold, ratio, knee, attack, release, automatic release, lookahead, peak detection or RMS detection with an RMS window in ms, makeup gain, automatic makeup gain, dry and wet levels, and gain reduction. It has no output limit, because the chain keeps its headroom until the limiter.
-- [x] Noise gate and downward expander: gate or expander mode, threshold, hysteresis, ratio for the expander, range, attack, hold, release, lookahead, peak detection or RMS detection with an RMS window in ms, dry and wet levels, and gain reduction
+- [x] Compressor: threshold, ratio, knee, attack, release, automatic release, lookahead, peak detection or RMS detection with an RMS window in ms, a high pass and a low pass for the detector, makeup gain, automatic makeup gain, dry and wet levels, and gain reduction. It has no output limit, because the chain keeps its headroom until the limiter.
+- [x] Noise gate and downward expander: gate or expander mode, threshold, hysteresis, ratio for the expander, range, attack, hold, release, lookahead, peak detection or RMS detection with an RMS window in ms, a high pass and a low pass for the detector, dry and wet levels, and gain reduction
 - [x] True Peak Limiter: port `../true-peak-limiter`: lookahead, release, input gain, ceiling in dBTP, gain reduction, and reported latency
 - [x] True Peak Limiter: replace its detection of 16x with 48 taps per phase by 8x with 24 taps per phase, a quarter of the work, and skip it while no peak can reach the ceiling
 - [x] True Peak Limiter: verify the ceiling with an independent true peak meter of 32 points and 256 taps. The tolerance is 0.02 dB.

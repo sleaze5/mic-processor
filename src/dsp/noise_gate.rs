@@ -1,8 +1,8 @@
 use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
-	LevelDetector, LookaheadDelay, OutputLevels, decay, detector_parameters,
-	detector_settings, level_parameters, lookahead_parameter, to_samples,
+	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, decay,
+	detector_parameters, level_parameters, lookahead_parameter, to_samples,
 };
 use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
 
@@ -74,9 +74,8 @@ const HOLD: usize = 6;
 const RELEASE: usize = 7;
 const LOOKAHEAD: usize = 8;
 const DETECTOR: usize = 9;
-const RMS_WINDOW: usize = 10;
-const WET: usize = 11;
-const DRY: usize = 12;
+const WET: usize = 13;
+const DRY: usize = 14;
 const EXPANDER: usize = 1;
 
 pub(super) struct NoiseGate {
@@ -172,7 +171,7 @@ impl Effect for NoiseGate {
 
 	fn process(&mut self, block: &mut [f32]) {
 		let values = Arc::clone(&self.values);
-		let settings = detector_settings(&values, DETECTOR, RMS_WINDOW);
+		let settings = DetectorSettings::read(&values, DETECTOR);
 		let (threshold, hysteresis) = (values.get(THRESHOLD), values.get(HYSTERESIS));
 		let curve = Curve::read(&values);
 		let hold_samples = to_samples(values.get(HOLD));
@@ -181,7 +180,7 @@ impl Effect for NoiseGate {
 		self.levels.set_targets(values.get(WET), values.get(DRY));
 		let mut largest_attenuation = 0.0_f32;
 		for sample in block {
-			let level = self.detector.next_decibels(*sample, settings);
+			let level = self.detector.next_decibels(*sample, &settings);
 			self.follow_level(level, threshold, hysteresis, hold_samples);
 			let target =
 				if self.is_open { 0.0 } else { closed_attenuation(level, &curve) };
