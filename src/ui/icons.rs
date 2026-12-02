@@ -10,6 +10,7 @@ pub const INFO: &str = "\u{E946}";
 pub const ARROW_RIGHT: &str = "\u{E72A}";
 pub const CHEVRON_DOWN: &str = "\u{E70D}";
 pub const CHEVRON_RIGHT: &str = "\u{E76C}";
+pub const CHECK: &str = "\u{E73E}";
 pub const WARNING: &str = "\u{E7BA}";
 pub const MINIMIZE: &str = "\u{E921}";
 pub const MAXIMIZE: &str = "\u{E922}";

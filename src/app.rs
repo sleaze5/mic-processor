@@ -64,8 +64,9 @@ impl RouteController {
 		self.endpoints.iter().filter(move |endpoint| endpoint.direction == direction)
 	}
 
+	/// The running engine, or `None` after a stream failed.
 	pub fn engine(&self) -> Option<&Engine> {
-		self.engine.as_ref()
+		self.engine.as_ref().filter(|engine| engine.failure().is_none())
 	}
 
 	pub fn status(&self) -> &RouteStatus {
@@ -78,6 +79,10 @@ impl RouteController {
 
 	pub fn notice(&self) -> Option<&str> {
 		self.notice.as_deref()
+	}
+
+	pub fn dismiss_notice(&mut self) {
+		self.notice = None;
 	}
 
 	pub fn is_processing(&self) -> bool {
@@ -101,9 +106,12 @@ impl RouteController {
 	}
 
 	/// Runs on every UI refresh: follows endpoint changes, shows stream failures,
-	/// and releases removed effects.
-	pub fn poll(&mut self) {
-		if self.watcher.as_ref().is_some_and(EndpointWatcher::take_change) {
+	/// and releases removed effects. Returns whether the window must render again.
+	pub fn poll(&mut self) -> bool {
+		let was_running = self.engine().is_some();
+		let has_endpoint_change =
+			self.watcher.as_ref().is_some_and(EndpointWatcher::take_change);
+		if has_endpoint_change {
 			self.follow_endpoint_change();
 		}
 		if let Some(engine) = &mut self.engine {
@@ -112,6 +120,7 @@ impl RouteController {
 				self.status = RouteStatus::Failed(failure.to_string());
 			}
 		}
+		was_running || has_endpoint_change || self.engine().is_some()
 	}
 
 	/// Lists the endpoints again and restarts the route with them.

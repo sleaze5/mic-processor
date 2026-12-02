@@ -1,16 +1,42 @@
-//! The colors and sizes of the UI.
+//! The colors and sizes of the UI. Sizes that hold text are in rems, so that
+//! they follow the text size of Windows.
 
-use gpui::{Pixels, Rgba, px, rgb, rgba};
+use gpui::{Pixels, Rems, Rgba, px, rgb, rgba};
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(36.0);
 pub const CAPTION_BUTTON_WIDTH: Pixels = px(46.0);
-pub const CONTROL_HEIGHT: Pixels = px(28.0);
-pub const PICKER_HEIGHT: Pixels = px(44.0);
+pub const CAPTION_GLYPH_SIZE: Pixels = px(10.0);
+/// The text size of one rem at the text size 100% of Windows.
+pub const BASE_TEXT_SIZE: f32 = 16.0;
+pub const CONTROL_HEIGHT: Rems = Rems(1.75);
+pub const SEGMENT_HEIGHT: Rems = Rems(1.5);
+/// The height of a segmented control, so that all card titles share a line.
+pub const CARD_HEADER_HEIGHT: Rems = Rems(1.875);
+pub const PICKER_HEIGHT: Rems = Rems(3.125);
 /// The content stays readable on wide windows instead of stretching.
-pub const CONTENT_MAX_WIDTH: Pixels = px(1040.0);
+pub const CONTENT_MAX_WIDTH: Rems = Rems(65.0);
 /// Two cards share a row when each can be at least this wide.
-pub const COLUMN_MIN_WIDTH: Pixels = px(400.0);
-pub const ICON_SIZE: Pixels = px(14.0);
+pub const COLUMN_MIN_WIDTH: Rems = Rems(25.0);
+/// Two pickers share a row when each can be at least this wide.
+pub const PICKER_MIN_WIDTH: Rems = Rems(16.5);
+pub const MENU_MIN_WIDTH: Rems = Rems(17.5);
+pub const MENU_MAX_WIDTH: Rems = Rems(30.0);
+pub const MENU_MAX_HEIGHT: Rems = Rems(21.25);
+pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
+pub const WEIGHT_WIDTH: Rems = Rems(2.125);
+pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);
+pub const ICON_SIZE: Rems = Rems(0.875);
+pub const STATUS_DOT_SIZE: Pixels = px(6.0);
+pub const METER_HEIGHT: Pixels = px(8.0);
+pub const METER_PEAK_WIDTH: Pixels = px(2.0);
+pub const SLIDER_TRACK_HEIGHT: Pixels = px(4.0);
+pub const SLIDER_THUMB_SIZE: Pixels = px(12.0);
+pub const SCROLL_INDICATOR_WIDTH: Pixels = px(4.0);
+pub const SWITCH_WIDTH: Pixels = px(30.0);
+pub const SWITCH_HEIGHT: Pixels = px(16.0);
+pub const SWITCH_THUMB_SIZE: Pixels = px(10.0);
+/// The focus ring surrounds a control, with a small gap.
+pub const FOCUS_RING_OFFSET: Pixels = px(4.0);
 /// Technical values, such as formats and endpoint IDs, use a monospace font
 /// that every Windows version has.
 pub const MONOSPACE_FONT: &str = "Consolas";
@@ -55,6 +81,15 @@ pub fn border_strong() -> Rgba {
 	rgb(0x3a_3e_45)
 }
 
+/// The boundary of a control, with a contrast of 3:1 on every background.
+pub fn control_border() -> Rgba {
+	rgb(0x6a_70_7a)
+}
+
+pub fn focus_ring() -> Rgba {
+	rgb(0xb8_e0_c6)
+}
+
 pub fn text() -> Rgba {
 	rgb(0xe6_e8_eb)
 }
@@ -64,7 +99,7 @@ pub fn text_muted() -> Rgba {
 }
 
 pub fn text_faint() -> Rgba {
-	rgb(0x6e_74_7c)
+	rgb(0x8a_90_99)
 }
 
 pub fn accent() -> Rgba {
@@ -79,12 +114,12 @@ pub fn primary_button() -> Rgba {
 	rgb(0x2b_4a_39)
 }
 
-pub fn primary_button_hover() -> Rgba {
-	rgb(0x34_5a_45)
+pub fn primary_button_border() -> Rgba {
+	rgb(0x4a_8a_66)
 }
 
-pub fn meter_peak() -> Rgba {
-	rgb(0x2f_5a_43)
+pub fn primary_button_hover() -> Rgba {
+	rgb(0x34_5a_45)
 }
 
 pub fn meter_track() -> Rgba {

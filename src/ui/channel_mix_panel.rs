@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{Bounds, Context, Div, Window, div, prelude::*, px};
+use gpui::{Bounds, Context, Div, Window, div, prelude::*};
 use mic_processor::engine::ChannelMix;
 
 use super::controls::{
@@ -28,7 +28,7 @@ impl MainWindow {
 					"Channel mix",
 					div(),
 				))
-				.child(muted_text("Select an input device."));
+				.child(muted_text("The channels of the input device appear here."));
 		};
 		let channel_count = mix.channel_count();
 		self.channel_track_bounds
@@ -142,7 +142,7 @@ impl MainWindow {
 					.flex_none()
 					.items_center()
 					.justify_center()
-					.size(px(24.0))
+					.size(theme::SEGMENT_HEIGHT)
 					.rounded_sm()
 					.bg(theme::inset())
 					.border_1()
@@ -155,7 +155,7 @@ impl MainWindow {
 			.child(weight_slider)
 			.child(
 				div()
-					.w(px(34.0))
+					.w(theme::WEIGHT_WIDTH)
 					.flex_none()
 					.flex()
 					.justify_end()
@@ -165,7 +165,7 @@ impl MainWindow {
 			)
 			.child(
 				div()
-					.w(px(58.0))
+					.w(theme::PERCENTAGE_WIDTH)
 					.flex_none()
 					.flex()
 					.justify_end()

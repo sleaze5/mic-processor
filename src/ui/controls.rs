@@ -5,11 +5,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-	AnyElement, AnyView, App, Bounds, Context, Div, ElementId, MouseButton,
-	MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, SharedString,
-	Stateful, Window, anchored, canvas, deferred, div, point, prelude::*, px, relative,
+	AnyElement, AnyView, App, Bounds, Context, Div, ElementId, FocusHandle,
+	KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+	MouseUpEvent, Pixels, Point, Rgba, ScrollHandle, SharedString, Stateful, Window,
+	anchored, canvas, deferred, div, fill, point, prelude::*, px, relative, size,
 };
 
+use super::keyboard::Control;
 use super::{icons, theme};
 
 /// Floating layers, from lowest to highest. A full-window layer catches the
@@ -56,7 +58,7 @@ pub fn card_header(
 		.items_center()
 		.justify_between()
 		.gap_3()
-		.min_h(px(24.0))
+		.min_h(theme::CARD_HEADER_HEIGHT)
 		.child(
 			div()
 				.flex()
@@ -113,18 +115,26 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 		.child(text.into())
 }
 
-/// A message inside a card that the user should act on or know.
+/// A message that the user should act on or know. The caller adds its action, if
+/// any, as a child.
 pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
 	div()
 		.flex()
-		.items_start()
+		.items_center()
 		.gap_2()
 		.px_3()
 		.py_2()
 		.rounded_md()
 		.bg(theme::warning_tint())
-		.child(icon(icon_font, icons::WARNING, theme::warning()).mt(px(1.0)))
-		.child(div().flex_1().text_xs().text_color(theme::text()).child(text.into()))
+		.child(icon(icon_font, icons::WARNING, theme::warning()))
+		.child(
+			div()
+				.flex_1()
+				.min_w_0()
+				.text_xs()
+				.text_color(theme::text())
+				.child(text.into()),
+		)
 }
 
 /// A fact for power users: a small label and a value. Technical values use the
@@ -134,7 +144,7 @@ pub fn fact(label: &'static str, value: impl Into<SharedString>) -> Div {
 		.flex()
 		.flex_col()
 		.gap(px(2.0))
-		.min_w(px(180.0))
+		.min_w(theme::FACT_MIN_WIDTH)
 		.flex_1()
 		.child(div().text_xs().text_color(theme::text_faint()).child(label))
 		.child(
@@ -146,12 +156,38 @@ pub fn fact(label: &'static str, value: impl Into<SharedString>) -> Div {
 		)
 }
 
-pub fn button(
+pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Control {
+	let label = label.into();
+	Control::new(id, |button| {
+		button_frame(button)
+			.border_color(theme::control_border())
+			.bg(theme::control())
+			.text_color(theme::text())
+			.hover(|button| button.bg(theme::hover()))
+			.active(|button| button.bg(theme::selected()))
+			.child(label)
+	})
+}
+
+/// The main action of a card. A card has at most one.
+pub fn primary_button(
 	id: impl Into<ElementId>,
 	label: impl Into<SharedString>,
-) -> Stateful<Div> {
-	div()
-		.id(id)
+) -> Control {
+	let label = label.into();
+	Control::new(id, |button| {
+		button_frame(button)
+			.border_color(theme::primary_button_border())
+			.bg(theme::primary_button())
+			.text_color(theme::text())
+			.hover(|button| button.bg(theme::primary_button_hover()))
+			.active(|button| button.bg(theme::primary_button()))
+			.child(label)
+	})
+}
+
+fn button_frame(button: Stateful<Div>) -> Stateful<Div> {
+	button
 		.flex()
 		.flex_none()
 		.items_center()
@@ -160,66 +196,51 @@ pub fn button(
 		.px_3()
 		.rounded_md()
 		.border_1()
-		.border_color(theme::border())
 		.text_xs()
 		.font_weight(gpui::FontWeight::MEDIUM)
-		.text_color(theme::text_muted())
 		.cursor_pointer()
-		.hover(|button| button.bg(theme::hover()).text_color(theme::text()))
-		.child(label.into())
 }
 
-/// The main action of a card. A card has at most one.
-pub fn primary_button(
-	id: impl Into<ElementId>,
-	label: impl Into<SharedString>,
-) -> Stateful<Div> {
-	div()
-		.id(id)
-		.flex()
-		.flex_none()
-		.items_center()
-		.justify_center()
-		.h(theme::CONTROL_HEIGHT)
-		.px_3()
-		.rounded_md()
-		.bg(theme::primary_button())
-		.text_xs()
-		.font_weight(gpui::FontWeight::MEDIUM)
-		.text_color(theme::text())
-		.cursor_pointer()
-		.hover(|button| button.bg(theme::primary_button_hover()))
-		.child(label.into())
-}
-
-pub fn switch(
-	id: impl Into<ElementId>,
-	label: &'static str,
-	is_on: bool,
-) -> Stateful<Div> {
-	let track_color = if is_on { theme::accent() } else { theme::meter_track() };
-	div()
-		.id(id)
-		.flex()
-		.items_center()
-		.gap_2()
-		.cursor_pointer()
-		.text_xs()
-		.text_color(theme::text_muted())
-		.child(label)
-		.child(
-			div()
-				.w(px(30.0))
-				.h(px(16.0))
-				.p(px(2.0))
-				.rounded_full()
-				.bg(track_color)
-				.border_1()
-				.border_color(theme::border_strong())
-				.flex()
-				.when(is_on, Styled::justify_end)
-				.child(div().size(px(10.0)).rounded_full().bg(theme::text())),
-		)
+pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Control {
+	let (track_color, thumb_color, border_color) = if is_on {
+		(theme::accent(), theme::window_background(), theme::accent())
+	} else {
+		(theme::control(), theme::text_muted(), theme::control_border())
+	};
+	Control::new(id, |switch| {
+		switch
+			.flex()
+			.items_center()
+			.gap_2()
+			.h(theme::SEGMENT_HEIGHT)
+			.cursor_pointer()
+			.text_xs()
+			.text_color(theme::text())
+			.child(label)
+			.child(div().text_color(theme::text_muted()).child(if is_on {
+				"On"
+			} else {
+				"Off"
+			}))
+			.child(
+				div()
+					.w(theme::SWITCH_WIDTH)
+					.h(theme::SWITCH_HEIGHT)
+					.p(px(2.0))
+					.rounded_full()
+					.bg(track_color)
+					.border_1()
+					.border_color(border_color)
+					.flex()
+					.when(is_on, Styled::justify_end)
+					.child(
+						div()
+							.size(theme::SWITCH_THUMB_SIZE)
+							.rounded_full()
+							.bg(thumb_color),
+					),
+			)
+	})
 }
 
 /// A row of mutually exclusive options. `selected` is `None` when no option
@@ -240,30 +261,43 @@ pub fn segmented<V: 'static>(
 		.rounded_md()
 		.bg(theme::inset())
 		.border_1()
-		.border_color(theme::border())
+		.border_color(theme::control_border())
 		.children(labels.iter().enumerate().map(|(index, label)| {
 			let on_select = Rc::clone(&on_select);
 			let is_selected = selected == Some(index);
-			div()
-				.id((id, index))
-				.flex()
-				.items_center()
-				.h(px(22.0))
-				.px_3()
-				.rounded_sm()
-				.text_xs()
-				.font_weight(gpui::FontWeight::MEDIUM)
-				.cursor_pointer()
-				.when(is_selected, |segment| {
-					segment.bg(theme::selected()).text_color(theme::text())
-				})
-				.when(!is_selected, |segment| {
-					segment
-						.text_color(theme::text_muted())
-						.hover(|segment| segment.text_color(theme::text()))
-				})
-				.on_click(cx.listener(move |view, _, _, cx| on_select(view, index, cx)))
-				.child(*label)
+			Control::new((id, index), |segment| {
+				segment
+					.flex()
+					.items_center()
+					.h(theme::SEGMENT_HEIGHT)
+					.px_3()
+					.rounded_sm()
+					.border_1()
+					.text_xs()
+					.font_weight(gpui::FontWeight::MEDIUM)
+					.cursor_pointer()
+					.map(|segment| {
+						if is_selected {
+							segment
+								.border_color(theme::control_border())
+								.bg(theme::selected())
+								.text_color(theme::text())
+						} else {
+							segment
+								.border_color(theme::inset())
+								.text_color(theme::text_muted())
+								.hover(|segment| {
+									segment.bg(theme::hover()).text_color(theme::text())
+								})
+						}
+					})
+					.child(*label)
+			})
+			.on_click(cx.listener(move |view, _, _, cx| {
+				if !is_selected {
+					on_select(view, index, cx);
+				}
+			}))
 		}))
 }
 
@@ -306,114 +340,264 @@ pub struct SelectSetup {
 	pub selected_detail: Option<SharedString>,
 	pub selected_index: Option<usize>,
 	pub options: Vec<SelectOption>,
-	pub is_open: bool,
+	/// The text of the menu when it has no options.
+	pub empty_text: &'static str,
+	/// The open menu, or `None` while the menu of this select is closed.
+	pub open_menu: Option<OpenMenu>,
+	pub icon_font: SharedString,
+}
+
+/// The open menu of a select. It holds the keyboard focus.
+#[derive(Clone)]
+pub struct OpenMenu {
+	pub highlighted: usize,
+	pub focus: FocusHandle,
+	pub scroll: ScrollHandle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectEvent {
+	/// Opens the menu with this option highlighted.
+	Open(usize),
+	Close,
+	Highlight(usize),
+	/// Selects an option that differs from the selected one, and closes the menu.
+	Choose(usize),
 }
 
 /// A button that opens a menu of options below it.
 pub fn select<V: 'static>(
 	setup: SelectSetup,
-	on_toggle: impl Fn(&mut V, &mut Context<V>) + 'static,
-	on_choose: impl Fn(&mut V, usize, &mut Context<V>) + 'static,
+	on_event: impl Fn(&mut V, SelectEvent, &mut Window, &mut Context<V>) + 'static,
 	window: &Window,
 	cx: &Context<V>,
 ) -> AnyElement {
-	let on_toggle = Rc::new(on_toggle);
-	let is_picker = setup.selected_detail.is_some();
-	let trigger = div()
-		.id(setup.id)
-		.flex()
-		.items_center()
-		.justify_between()
-		.gap_2()
-		.h(if is_picker { theme::PICKER_HEIGHT } else { theme::CONTROL_HEIGHT })
-		.px_3()
-		.rounded_md()
-		.border_1()
-		.border_color(if setup.is_open {
-			theme::border_strong()
-		} else {
-			theme::border()
-		})
-		.bg(theme::control())
-		.cursor_pointer()
-		.hover(|trigger| trigger.bg(theme::hover()))
-		.on_click(cx.listener({
-			let on_toggle = Rc::clone(&on_toggle);
-			move |view, _, _, cx| on_toggle(view, cx)
-		}))
-		.child(
-			div()
-				.flex()
-				.flex_col()
-				.min_w_0()
-				.child(div().truncate().text_sm().child(setup.selected_label))
-				.children(setup.selected_detail.map(|detail| {
-					div()
-						.truncate()
-						.text_xs()
-						.font_family(theme::MONOSPACE_FONT)
-						.text_color(theme::text_muted())
-						.child(detail)
-				})),
-		)
-		.child(div().flex_none().text_xs().text_color(theme::text_muted()).child("▾"));
-	let mut container = div().flex().flex_col().min_w_0().child(trigger);
-	if setup.is_open {
-		let on_choose = Rc::new(on_choose);
-		let menu = div()
-			.id(SharedString::from(format!("{}-menu", setup.id)))
-			.mt_1()
-			.min_w(px(280.0))
-			.max_h(px(340.0))
-			.overflow_y_scroll()
-			.p_1()
-			.rounded_lg()
-			.bg(theme::overlay())
+	let on_event = Rc::new(on_event);
+	let is_open = setup.open_menu.is_some();
+	let first_highlighted = setup.selected_index.unwrap_or(0);
+	let trigger = Control::new(setup.id, |trigger| {
+		trigger
+			.flex()
+			.items_center()
+			.justify_between()
+			.gap_2()
+			.h(if setup.selected_detail.is_some() {
+				theme::PICKER_HEIGHT
+			} else {
+				theme::CONTROL_HEIGHT
+			})
+			.px_3()
+			.rounded_md()
 			.border_1()
-			.border_color(theme::border_strong())
-			// Without occlusion, the pointer layer below the menu would take the
-			// press on an option and close the menu before the click.
-			.occlude()
-			.children(setup.options.into_iter().enumerate().map(|(index, option)| {
-				let on_choose = Rc::clone(&on_choose);
-				div()
-					.id(index)
-					.flex()
-					.justify_between()
-					.items_center()
-					.gap_4()
-					.px_2()
-					.py_1()
-					.rounded_md()
-					.text_sm()
-					.cursor_pointer()
-					.when(setup.selected_index == Some(index), |row| {
-						row.bg(theme::selected())
-					})
-					.hover(|row| row.bg(theme::hover()))
-					.on_click(
-						cx.listener(move |view, _, _, cx| on_choose(view, index, cx)),
-					)
-					.child(option.label)
-					.child(
-						div()
-							.text_xs()
-							.font_family(theme::MONOSPACE_FONT)
-							.text_color(theme::text_muted())
-							.child(option.detail),
-					)
-			}));
-		container = container
-			.child(float_over_window(pointer_layer(window).on_mouse_down(
-				MouseButton::Left,
-				cx.listener(move |view, _: &MouseDownEvent, _, cx| on_toggle(view, cx)),
-			)))
+			.border_color(if is_open {
+				theme::accent()
+			} else {
+				theme::control_border()
+			})
+			.bg(theme::control())
+			.cursor_pointer()
+			.hover(|trigger| trigger.bg(theme::hover()))
+			.active(|trigger| trigger.bg(theme::selected()))
+			.on_key_down(cx.listener({
+				let on_event = Rc::clone(&on_event);
+				move |view, event: &KeyDownEvent, window, cx| {
+					if matches!(event.keystroke.key.as_str(), "up" | "down") {
+						cx.stop_propagation();
+						on_event(
+							view,
+							SelectEvent::Open(first_highlighted),
+							window,
+							cx,
+						);
+					}
+				}
+			}))
 			.child(
-				deferred(anchored().snap_to_window().child(menu))
-					.with_priority(MENU_PRIORITY),
-			);
+				div()
+					.flex()
+					.flex_col()
+					.flex_1()
+					.min_w_0()
+					.child(div().truncate().text_sm().child(setup.selected_label))
+					.children(
+						setup.selected_detail.filter(|detail| !detail.is_empty()).map(
+							|detail| {
+								div()
+									.truncate()
+									.text_xs()
+									.font_family(theme::MONOSPACE_FONT)
+									.text_color(theme::text_muted())
+									.child(detail)
+							},
+						),
+					),
+			)
+			.child(icon(&setup.icon_font, icons::CHEVRON_DOWN, theme::text_muted()))
+	})
+	.on_click(cx.listener({
+		let on_event = Rc::clone(&on_event);
+		move |view, _, window, cx| {
+			on_event(view, SelectEvent::Open(first_highlighted), window, cx);
+		}
+	}));
+	let mut container = div().flex().flex_col().min_w_0().child(trigger);
+	if let Some(open_menu) = setup.open_menu {
+		let dismiss_layer = pointer_layer(window).on_mouse_down(
+			MouseButton::Left,
+			cx.listener({
+				let on_event = Rc::clone(&on_event);
+				move |view, _: &MouseDownEvent, window, cx| {
+					on_event(view, SelectEvent::Close, window, cx);
+				}
+			}),
+		);
+		let menu = MenuSetup {
+			id: setup.id,
+			options: setup.options,
+			empty_text: setup.empty_text,
+			selected_index: setup.selected_index,
+			open_menu,
+			icon_font: setup.icon_font,
+		};
+		// An anchored element starts at its parent, so the empty parent puts the
+		// menu below the trigger.
+		container = container.child(float_over_window(dismiss_layer)).child(
+			div().h_0().child(
+				deferred(
+					anchored().snap_to_window().child(select_menu(menu, &on_event, cx)),
+				)
+				.with_priority(MENU_PRIORITY),
+			),
+		);
 	}
 	container.into_any_element()
+}
+
+struct MenuSetup {
+	id: &'static str,
+	options: Vec<SelectOption>,
+	empty_text: &'static str,
+	selected_index: Option<usize>,
+	open_menu: OpenMenu,
+	icon_font: SharedString,
+}
+
+fn select_menu<V: 'static, F>(
+	setup: MenuSetup,
+	on_event: &Rc<F>,
+	cx: &Context<V>,
+) -> Stateful<Div>
+where
+	F: Fn(&mut V, SelectEvent, &mut Window, &mut Context<V>) + 'static,
+{
+	let OpenMenu { highlighted, focus, scroll } = setup.open_menu;
+	let option_count = setup.options.len();
+	let selected_index = setup.selected_index;
+	let choose_event = move |index| {
+		if selected_index == Some(index) {
+			SelectEvent::Close
+		} else {
+			SelectEvent::Choose(index)
+		}
+	};
+	let on_key_down = Rc::clone(on_event);
+	let on_key_up = Rc::clone(on_event);
+	let menu = div()
+		.id(SharedString::from(format!("{}-menu", setup.id)))
+		.track_focus(&focus)
+		.track_scroll(&scroll)
+		.mt_1()
+		.min_w(theme::MENU_MIN_WIDTH)
+		.max_w(theme::MENU_MAX_WIDTH)
+		.max_h(theme::MENU_MAX_HEIGHT)
+		.overflow_y_scroll()
+		.p_1()
+		.rounded_lg()
+		.bg(theme::overlay())
+		.border_1()
+		.border_color(theme::control_border())
+		// Without occlusion, the pointer layer below the menu would take the
+		// press on an option and close the menu before the click.
+		.occlude()
+		.on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
+			let key = event.keystroke.key.as_str();
+			let select_event = match highlighted_after(key, highlighted, option_count) {
+				Some(index) => SelectEvent::Highlight(index),
+				None if key == "escape" => SelectEvent::Close,
+				None => return,
+			};
+			cx.stop_propagation();
+			on_key_down(view, select_event, window, cx);
+		}))
+		// A control clicks when Enter or Space is released, so the menu also acts
+		// on the release. Otherwise the release would open the menu again.
+		.on_key_up(cx.listener(move |view, event: &KeyUpEvent, window, cx| {
+			if matches!(event.keystroke.key.as_str(), "enter" | "space")
+				&& highlighted < option_count
+			{
+				cx.stop_propagation();
+				on_key_up(view, choose_event(highlighted), window, cx);
+			}
+		}));
+	if setup.options.is_empty() {
+		return menu.child(muted_text(setup.empty_text).px_2().py_1());
+	}
+	menu.children(setup.options.into_iter().enumerate().map(|(index, option)| {
+		let on_hover = Rc::clone(on_event);
+		let on_choose = Rc::clone(on_event);
+		let check = div().w(theme::ICON_SIZE).flex_none().when(
+			selected_index == Some(index),
+			|column| {
+				column.child(icon(&setup.icon_font, icons::CHECK, theme::accent()))
+			},
+		);
+		div()
+			.id(index)
+			.debug_selector(move || format!("option-{index}"))
+			.flex()
+			.items_center()
+			.gap_2()
+			.px_2()
+			.py_1()
+			.rounded_md()
+			.text_sm()
+			.cursor_pointer()
+			.when(highlighted == index, |row| row.bg(theme::selected()))
+			.on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, window, cx| {
+				if highlighted != index {
+					on_hover(view, SelectEvent::Highlight(index), window, cx);
+				}
+			}))
+			.on_click(cx.listener(move |view, _, window, cx| {
+				on_choose(view, choose_event(index), window, cx);
+			}))
+			.child(check)
+			.child(div().flex_1().min_w_0().truncate().child(option.label))
+			.child(
+				div()
+					.flex_none()
+					.text_xs()
+					.font_family(theme::MONOSPACE_FONT)
+					.text_color(theme::text_muted())
+					.child(option.detail),
+			)
+	}))
+}
+
+/// The highlighted option after a navigation key, or `None` for other keys.
+fn highlighted_after(
+	key: &str,
+	highlighted: usize,
+	option_count: usize,
+) -> Option<usize> {
+	let last = option_count.checked_sub(1)?;
+	match key {
+		"down" => Some((highlighted + 1).min(last)),
+		"up" => Some(highlighted.saturating_sub(1)),
+		"home" => Some(0),
+		"end" => Some(last),
+		_ => None,
+	}
 }
 
 pub struct SliderSetup {
@@ -426,8 +610,11 @@ pub struct SliderSetup {
 	pub is_dragging: bool,
 }
 
+const SLIDER_STEP: f32 = 0.01;
+const SLIDER_PAGE: f32 = 0.1;
+
 /// A horizontal slider. `on_change` receives the new fraction, and `true` when
-/// the drag ends.
+/// the drag or the key press ends.
 pub fn slider<V: 'static>(
 	setup: SliderSetup,
 	on_drag_start: impl Fn(&mut V, &mut Context<V>) + 'static,
@@ -439,48 +626,69 @@ pub fn slider<V: 'static>(
 	let fraction = setup.fraction.clamp(0.0, 1.0);
 	let bounds_for_layout = Rc::clone(&setup.track_bounds);
 	let bounds_for_press = Rc::clone(&setup.track_bounds);
-	let track = div()
-		.id(setup.id)
-		.relative()
-		.flex_1()
-		.h(px(18.0))
-		.flex()
-		.items_center()
-		.cursor_pointer()
-		.child(
-			canvas(move |bounds, _, _| bounds_for_layout.set(bounds), |_, (), _, _| {})
+	let on_press = Rc::clone(&on_change);
+	let on_key_down = Rc::clone(&on_change);
+	let on_key_up = Rc::clone(&on_change);
+	let track = Control::new(setup.id, |track| {
+		track
+			.flex_1()
+			.h(theme::SEGMENT_HEIGHT)
+			.flex()
+			.items_center()
+			.cursor_pointer()
+			.child(
+				canvas(
+					move |bounds, _, _| bounds_for_layout.set(bounds),
+					|_, (), _, _| {},
+				)
 				.absolute()
 				.size_full(),
-		)
-		.child(div().w_full().h(px(4.0)).rounded_full().bg(theme::meter_track()).child(
-			div().h_full().w(relative(fraction)).rounded_full().bg(theme::accent()),
-		))
-		.child(
-			div()
-				.absolute()
-				.left(relative(fraction))
-				.ml(px(-6.0))
-				.size(px(12.0))
-				.rounded_full()
-				.bg(theme::text())
-				.border_1()
-				.border_color(theme::border_strong()),
-		)
-		.on_mouse_down(
-			MouseButton::Left,
-			cx.listener({
-				let on_change = Rc::clone(&on_change);
-				move |view, event: &MouseDownEvent, _, cx| {
+			)
+			.child(
+				div()
+					.w_full()
+					.h(theme::SLIDER_TRACK_HEIGHT)
+					.rounded_full()
+					.bg(theme::control_border())
+					.child(
+						div()
+							.h_full()
+							.w(relative(fraction))
+							.rounded_full()
+							.bg(theme::accent()),
+					),
+			)
+			.child(
+				div()
+					.absolute()
+					.left(relative(fraction))
+					.ml(-theme::SLIDER_THUMB_SIZE / 2.0)
+					.size(theme::SLIDER_THUMB_SIZE)
+					.rounded_full()
+					.bg(theme::text()),
+			)
+			.on_mouse_down(
+				MouseButton::Left,
+				cx.listener(move |view, event: &MouseDownEvent, _, cx| {
 					on_drag_start(view, cx);
-					on_change(
-						view,
-						fraction_at(event.position, bounds_for_press.get()),
-						false,
-						cx,
-					);
+					let fraction = fraction_at(event.position, bounds_for_press.get());
+					on_press(view, fraction, false, cx);
+				}),
+			)
+			.on_key_down(cx.listener(move |view, event: &KeyDownEvent, _, cx| {
+				if let Some(fraction) =
+					fraction_after(event.keystroke.key.as_str(), fraction)
+				{
+					cx.stop_propagation();
+					on_key_down(view, fraction, false, cx);
 				}
-			}),
-		);
+			}))
+			.on_key_up(cx.listener(move |view, event: &KeyUpEvent, _, cx| {
+				if fraction_after(event.keystroke.key.as_str(), fraction).is_some() {
+					on_key_up(view, fraction, true, cx);
+				}
+			}))
+	});
 	let mut container = div().flex().flex_1().child(track);
 	if setup.is_dragging {
 		let bounds_for_move = Rc::clone(&setup.track_bounds);
@@ -490,10 +698,14 @@ pub fn slider<V: 'static>(
 			pointer_layer(window)
 				.on_mouse_move(cx.listener(
 					move |view, event: &MouseMoveEvent, _, cx| {
+						// After a release outside the window, the next move ends
+						// the drag.
+						let is_released =
+							event.pressed_button != Some(MouseButton::Left);
 						on_change(
 							view,
 							fraction_at(event.position, bounds_for_move.get()),
-							false,
+							is_released,
 							cx,
 						);
 					},
@@ -512,6 +724,50 @@ pub fn slider<V: 'static>(
 		));
 	}
 	container.into_any_element()
+}
+
+/// The fraction after a slider key, or `None` for other keys.
+fn fraction_after(key: &str, fraction: f32) -> Option<f32> {
+	let changed = match key {
+		"left" | "down" => fraction - SLIDER_STEP,
+		"right" | "up" => fraction + SLIDER_STEP,
+		"pagedown" => fraction - SLIDER_PAGE,
+		"pageup" => fraction + SLIDER_PAGE,
+		"home" => 0.0,
+		"end" => 1.0,
+		_ => return None,
+	};
+	Some(changed.clamp(0.0, 1.0))
+}
+
+/// A thin thumb at the right edge that shows which part of the content is
+/// visible. It shows nothing when all of the content fits.
+pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
+	canvas(
+		|_, _, _| {},
+		move |bounds, (), window, _| {
+			let hidden_height = scroll.max_offset().height;
+			if hidden_height <= px(1.0) {
+				return;
+			}
+			let visible_share =
+				bounds.size.height / (bounds.size.height + hidden_height);
+			let thumb_height = bounds.size.height * visible_share;
+			let scrolled_share = -scroll.offset().y / hidden_height;
+			let thumb = Bounds {
+				origin: point(
+					bounds.right() - theme::SCROLL_INDICATOR_WIDTH,
+					bounds.top() + (bounds.size.height - thumb_height) * scrolled_share,
+				),
+				size: size(theme::SCROLL_INDICATOR_WIDTH, thumb_height),
+			};
+			window.paint_quad(fill(thumb, theme::control_border()));
+		},
+	)
+	.absolute()
+	.top_0()
+	.left_0()
+	.size_full()
 }
 
 /// A transparent layer over the whole window, so that a menu closes on any

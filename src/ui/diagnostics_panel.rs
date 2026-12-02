@@ -5,6 +5,7 @@ use gpui::{Context, Div, div, prelude::*};
 use mic_processor::engine::{BlockSize, Engine, PROCESSING_SAMPLE_RATE};
 
 use super::controls::{card, card_header, fact, icon, muted_text};
+use super::keyboard::Control;
 use super::input_panel::capture_mode_label;
 use super::{MainWindow, formats, icons, theme};
 
@@ -15,19 +16,18 @@ impl MainWindow {
 		} else {
 			icons::CHEVRON_RIGHT
 		};
-		let header = div()
-			.id("diagnostics-header")
-			.cursor_pointer()
-			.on_click(cx.listener(|main_window, _, _, cx| {
-				main_window.is_diagnostics_open = !main_window.is_diagnostics_open;
-				cx.notify();
-			}))
-			.child(card_header(
+		let header = Control::new("diagnostics-header", |header| {
+			header.cursor_pointer().child(card_header(
 				&self.icon_font,
 				icons::INFO,
 				"Diagnostics",
 				icon(&self.icon_font, chevron, theme::text_muted()),
-			));
+			))
+		})
+		.on_click(cx.listener(|main_window, _, _, cx| {
+			main_window.is_diagnostics_open = !main_window.is_diagnostics_open;
+			cx.notify();
+		}));
 		let diagnostics = card().child(header);
 		if !self.is_diagnostics_open {
 			return diagnostics;

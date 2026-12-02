@@ -1,7 +1,7 @@
 //! The dock at the bottom of the window: the level of each signal tap, the
 //! formats along the route, the latency, and dropouts.
 
-use gpui::{Div, SharedString, div, prelude::*, px, relative};
+use gpui::{Div, SharedString, div, prelude::*, relative};
 use mic_processor::engine::RouteDetails;
 
 use super::controls::{muted_text, text_tooltip};
@@ -46,9 +46,11 @@ impl MainWindow {
 				.child(
 					div()
 						.flex()
+						.flex_wrap()
 						.items_center()
 						.justify_between()
-						.gap_4()
+						.gap_x_4()
+						.gap_y_1()
 						.child(
 							div()
 								.text_xs()
@@ -82,8 +84,8 @@ impl MainWindow {
 	}
 }
 
-/// A bar with the RMS level in front of the peak level, the peak in dBFS, and a
-/// clip light that stays on for 2 seconds after the peak reached full scale.
+/// A bar of the RMS level with a marker at the peak, the peak in dBFS, and a clip
+/// light that stays on for 2 seconds after the peak reached full scale.
 fn level_meter(label: &'static str, level: DisplayedLevel) -> Div {
 	let peak_decibels = decibels(level.peak);
 	let readout = if peak_decibels <= METER_FLOOR_DECIBELS {
@@ -91,6 +93,8 @@ fn level_meter(label: &'static str, level: DisplayedLevel) -> Div {
 	} else {
 		format!("{peak_decibels:.1}")
 	};
+	let level_color =
+		if level.is_clipping() { theme::meter_clip() } else { theme::accent() };
 	div()
 		.flex()
 		.flex_1()
@@ -120,29 +124,28 @@ fn level_meter(label: &'static str, level: DisplayedLevel) -> Div {
 		.child(
 			div()
 				.relative()
-				.h(px(6.0))
-				.rounded_full()
+				.h(theme::METER_HEIGHT)
+				.rounded_sm()
+				.overflow_hidden()
 				.bg(theme::meter_track())
 				.child(
 					div()
-						.absolute()
-						.h_full()
-						.w(relative(meter_fraction(level.peak)))
-						.rounded_full()
-						.bg(theme::meter_peak()),
-				)
-				.child(
-					div()
-						.absolute()
 						.h_full()
 						.w(relative(meter_fraction(level.rms)))
-						.rounded_full()
-						.bg(if level.is_clipping() {
-							theme::meter_clip()
-						} else {
-							theme::accent()
-						}),
-				),
+						.bg(level_color),
+				)
+				.when(peak_decibels > METER_FLOOR_DECIBELS, |meter| {
+					meter.child(
+						div()
+							.absolute()
+							.top_0()
+							.h_full()
+							.left(relative(meter_fraction(level.peak)))
+							.ml(-theme::METER_PEAK_WIDTH)
+							.w(theme::METER_PEAK_WIDTH)
+							.bg(theme::text()),
+					)
+				}),
 		)
 }
 

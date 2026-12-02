@@ -182,6 +182,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - monitoring: The app plays the processed signal on a monitor device, so that the user can listen to it. Not: listening, sidetone, loopback.
 - profile: A saved set of sound settings. Not: preset (for a user profile), config.
 - settings: The app options that are not part of a profile.
+- notice: A message in the window that the user should act on or know. Not: banner, alert, toast.
 
 ### Actions
 
@@ -196,6 +197,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Duplicate: Create a copy of a profile.
 - Rename: Give a profile a new name. Not: change name, edit name.
 - Delete: Permanently erase a profile. Not: erase, destroy, remove (for a profile).
+- Dismiss: Hide a notice. Not: close (for a notice).
 - Refresh: List the devices again. Not: reload, sync, update (for devices).
 - Set as default microphone: Make a device the default microphone of Windows.
 - Open: Show a window or Windows Sound settings. Not: view, launch (for a window).

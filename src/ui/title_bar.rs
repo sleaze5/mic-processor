@@ -1,8 +1,6 @@
 //! The title bar that replaces the one of Windows.
 
-use gpui::{
-	Div, Rgba, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
-};
+use gpui::{Div, Rgba, SharedString, Stateful, Window, WindowControlArea, div, prelude::*};
 use mic_processor::metadata;
 
 use super::{icons, theme};
@@ -54,7 +52,7 @@ pub fn title_bar(
 						.child(
 							div()
 								.flex_none()
-								.size(px(6.0))
+								.size(theme::STATUS_DOT_SIZE)
 								.rounded_full()
 								.bg(status.color),
 						)
@@ -108,7 +106,7 @@ fn caption_button(
 		.w(theme::CAPTION_BUTTON_WIDTH)
 		.h_full()
 		.font_family(icon_font.clone())
-		.text_size(px(10.0))
+		.text_size(theme::CAPTION_GLYPH_SIZE)
 		.text_color(theme::text_muted())
 		.window_control_area(area)
 		.hover(move |button| button.bg(hover_background).text_color(theme::text()))

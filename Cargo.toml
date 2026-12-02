@@ -22,6 +22,7 @@ wasapi = "0.28.0"
 # The COM interface macro of `windows` expands to paths of `windows_core`.
 windows-core = "0.62.2"
 windows = { version = "0.62.2", features = [
+	"UI_ViewManagement",
 	"Win32_Foundation",
 	"Win32_Media_Audio",
 	"Win32_Storage_EnhancedStorage",

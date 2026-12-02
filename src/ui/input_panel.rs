@@ -1,6 +1,6 @@
 //! The input card: the input device, the capture mode, and the block size.
 
-use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection};
 use mic_processor::engine::{BlockSize, CaptureMode};
 
@@ -8,7 +8,7 @@ use super::controls::{
 	SelectOption, SelectSetup, Tone, badge, card, card_header, field, muted_text,
 	notice, segmented, select,
 };
-use super::{MainWindow, SelectId, formats, icons};
+use super::{MainWindow, SelectId, formats, icons, theme};
 
 const CAPTURE_MODES: [CaptureMode; 3] =
 	[CaptureMode::SharedRaw, CaptureMode::Shared, CaptureMode::Exclusive];
@@ -24,7 +24,7 @@ impl MainWindow {
 				badge("Fell back to Shared", Tone::Warning)
 			},
 			Some(mode) => badge(capture_mode_label(mode), Tone::Good),
-			None => badge("Stopped", Tone::Neutral),
+			None => div(),
 		};
 		let has_fallen_back = active_mode.is_some_and(|mode| mode != requested_mode);
 		card()
@@ -59,9 +59,10 @@ impl MainWindow {
 				"Block size",
 				div()
 					.flex()
+					.flex_wrap()
 					.items_center()
 					.gap_3()
-					.child(div().w(px(220.0)).child(self.render_block_size_select(window, cx)))
+					.child(div().w(theme::PICKER_MIN_WIDTH).child(self.render_block_size_select(window, cx)))
 					.child(muted_text("The samples that the effects process at once.")),
 			))
 	}
@@ -89,18 +90,18 @@ impl MainWindow {
 				.iter()
 				.position(|input| Some(&input.id) == selected_input.as_ref()),
 			options: inputs.iter().map(endpoint_option).collect(),
-			is_open: self.open_select == Some(SelectId::Input),
+			empty_text: "No input devices. Connect a microphone.",
+			open_menu: self.open_menu_of(SelectId::Input),
+			icon_font: self.icon_font.clone(),
 		};
 		select(
 			setup,
-			|main_window: &mut Self, cx| {
-				main_window.toggle_select(SelectId::Input);
-				cx.notify();
-			},
-			move |main_window, index, cx| {
-				main_window.open_select = None;
-				main_window.controller.select_input(inputs[index].id.clone());
-				cx.notify();
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) =
+					main_window.follow_select_event(SelectId::Input, event, window, cx)
+				{
+					main_window.controller.select_input(inputs[index].id.clone());
+				}
 			},
 			window,
 			cx,
@@ -127,18 +128,21 @@ impl MainWindow {
 					detail: format!("{:.2} ms", option.duration_milliseconds()).into(),
 				})
 				.collect(),
-			is_open: self.open_select == Some(SelectId::BlockSize),
+			empty_text: "No block sizes.",
+			open_menu: self.open_menu_of(SelectId::BlockSize),
+			icon_font: self.icon_font.clone(),
 		};
 		select(
 			setup,
-			|main_window: &mut Self, cx| {
-				main_window.toggle_select(SelectId::BlockSize);
-				cx.notify();
-			},
-			|main_window, index, cx| {
-				main_window.open_select = None;
-				main_window.controller.select_block_size(BlockSize::OPTIONS[index]);
-				cx.notify();
+			|main_window: &mut Self, event, window, cx| {
+				if let Some(index) = main_window.follow_select_event(
+					SelectId::BlockSize,
+					event,
+					window,
+					cx,
+				) {
+					main_window.controller.select_block_size(BlockSize::OPTIONS[index]);
+				}
 			},
 			window,
 			cx,

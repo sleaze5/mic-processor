@@ -1,4 +1,4 @@
-//! The GPUI window: the title bar, the cards of the route, the diagnostics, and
+//! The GPUI window: the title bar, the notices, the cards of the route, the diagnostics, and
 //! the signal dock at the bottom.
 
 mod cable_panel;
@@ -9,6 +9,8 @@ mod diagnostics_panel;
 mod formats;
 mod icons;
 mod input_panel;
+mod keyboard;
+mod route_notice;
 mod signal_dock;
 mod theme;
 mod title_bar;
@@ -18,12 +20,16 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-	App, Application, Bounds, Context, Pixels, SharedString, Task, TitlebarOptions,
-	Window, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
+	App, Application, Bounds, Context, FocusHandle, Pixels, ScrollHandle, SharedString,
+	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
+	point, prelude::*, px, size,
 };
 use mic_processor::engine::SignalLevel;
+use windows::UI::ViewManagement::UISettings;
 
 use crate::app::{RouteController, RouteStatus};
+use controls::{OpenMenu, SelectEvent};
+use keyboard::KeyboardNavigation;
 use title_bar::{TitleBarStatus, title_bar};
 
 /// About 30 updates per second keep the meters smooth without wasted redraws.
@@ -36,9 +42,19 @@ const RMS_SMOOTHING_PER_REFRESH: f32 = 0.3;
 /// The clip light stays on for 2 seconds after the peak reached full scale.
 const CLIP_HOLD_REFRESHES: u32 = 60;
 
+/// Wide enough for the input and channel mix cards side by side.
+const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
+const DEFAULT_WINDOW_HEIGHT: Pixels = px(820.0);
+/// The space that stays for the taskbar on a small display.
+const DISPLAY_MARGIN: Pixels = px(96.0);
+
 pub fn run() {
 	Application::new().run(|cx: &mut App| {
-		let bounds = Bounds::centered(None, size(px(760.0), px(720.0)), cx);
+		let display_height = cx
+			.primary_display()
+			.map_or(DEFAULT_WINDOW_HEIGHT, |display| display.bounds().size.height);
+		let height = DEFAULT_WINDOW_HEIGHT.min(display_height - DISPLAY_MARGIN);
+		let bounds = Bounds::centered(None, size(DEFAULT_WINDOW_WIDTH, height), cx);
 		let options = WindowOptions {
 			window_bounds: Some(WindowBounds::Windowed(bounds)),
 			window_min_size: Some(size(px(560.0), px(480.0))),
@@ -64,6 +80,15 @@ pub fn run() {
 		.detach();
 		cx.activate(true);
 	});
+}
+
+/// The text size that the user set in the accessibility settings of Windows,
+/// from 1 to 2.25.
+#[expect(clippy::cast_possible_truncation, reason = "the scale is from 1 to 2.25")]
+fn windows_text_scale() -> f32 {
+	UISettings::new()
+		.and_then(|settings| settings.TextScaleFactor())
+		.map_or(1.0, |scale| scale as f32)
 }
 
 /// The select that shows its menu. At most one is open.
@@ -105,13 +130,17 @@ struct MainWindow {
 	controller: RouteController,
 	/// The unmixed input, the mixed input, and the processed output.
 	displayed_levels: [DisplayedLevel; 3],
-	open_select: Option<SelectId>,
+	open_menu: Option<(SelectId, OpenMenu)>,
+	/// The focus returns here when the menu closes.
+	focus_before_menu: Option<FocusHandle>,
+	content_scroll: ScrollHandle,
 	/// The input channel whose mix slider the user drags.
 	dragged_channel: Option<usize>,
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
 	_refresh: Task<()>,
+	_tab_navigation: Subscription,
 }
 
 impl MainWindow {
@@ -120,29 +149,59 @@ impl MainWindow {
 			loop {
 				cx.background_executor().timer(REFRESH_INTERVAL).await;
 				let update = this.update(cx, |main_window, cx| {
-					main_window.controller.poll();
-					main_window.update_levels();
-					cx.notify();
+					if main_window.controller.poll() {
+						main_window.update_levels();
+						cx.notify();
+					}
 				});
 				if update.is_err() {
 					break;
 				}
 			}
 		});
+		window.set_rem_size(px(theme::BASE_TEXT_SIZE * windows_text_scale()));
 		let installed_fonts = window.text_system().all_font_names();
 		let icon_font = icons::FONTS
 			.into_iter()
 			.find(|font| installed_fonts.iter().any(|installed| installed == font))
 			.unwrap_or(icons::FONTS[0]);
+		let content_scroll = ScrollHandle::new();
+		cx.set_global(KeyboardNavigation::new(content_scroll.clone()));
+		let this = cx.weak_entity();
+		let tab_navigation = cx.intercept_keystrokes(move |event, window, cx| {
+			let keystroke = &event.keystroke;
+			if keystroke.key != "tab"
+				|| keystroke.modifiers.control
+				|| keystroke.modifiers.alt
+			{
+				cx.global_mut::<KeyboardNavigation>().show_focus();
+				return;
+			}
+			cx.stop_propagation();
+			// The main window may already be closed.
+			let _ = this.update(cx, |main_window, cx| {
+				main_window.close_menu(window);
+				cx.notify();
+			});
+			if keystroke.modifiers.shift {
+				window.focus_prev();
+			} else {
+				window.focus_next();
+			}
+			cx.global_mut::<KeyboardNavigation>().show_focus();
+		});
 		Self {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 3],
-			open_select: None,
+			open_menu: None,
+			focus_before_menu: None,
+			content_scroll,
 			dragged_channel: None,
 			channel_track_bounds: Vec::new(),
 			is_diagnostics_open: false,
 			icon_font: icon_font.into(),
 			_refresh: refresh,
+			_tab_navigation: tab_navigation,
 		}
 	}
 
@@ -160,9 +219,58 @@ impl MainWindow {
 		];
 	}
 
-	fn toggle_select(&mut self, select: SelectId) {
-		self.open_select =
-			if self.open_select == Some(select) { None } else { Some(select) };
+	fn open_menu_of(&self, select: SelectId) -> Option<OpenMenu> {
+		self.open_menu
+			.as_ref()
+			.filter(|(open_select, _)| *open_select == select)
+			.map(|(_, menu)| menu.clone())
+	}
+
+	/// Returns the index of the option that the user selected, if any.
+	fn follow_select_event(
+		&mut self,
+		select: SelectId,
+		event: SelectEvent,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) -> Option<usize> {
+		cx.notify();
+		match event {
+			SelectEvent::Open(highlighted) => {
+				let menu = OpenMenu {
+					highlighted,
+					focus: cx.focus_handle(),
+					scroll: ScrollHandle::new(),
+				};
+				menu.scroll.scroll_to_item(highlighted);
+				self.focus_before_menu = window.focused(cx);
+				window.focus(&menu.focus);
+				self.open_menu = Some((select, menu));
+				None
+			},
+			SelectEvent::Highlight(index) => {
+				if let Some((_, menu)) = &mut self.open_menu {
+					menu.highlighted = index;
+					menu.scroll.scroll_to_item(index);
+				}
+				None
+			},
+			SelectEvent::Close => {
+				self.close_menu(window);
+				None
+			},
+			SelectEvent::Choose(index) => {
+				self.close_menu(window);
+				Some(index)
+			},
+		}
+	}
+
+	fn close_menu(&mut self, window: &mut Window) {
+		self.open_menu = None;
+		if let Some(focus) = self.focus_before_menu.take() {
+			window.focus(&focus);
+		}
 	}
 
 	fn title_bar_status(&self) -> TitleBarStatus {
@@ -176,12 +284,8 @@ impl MainWindow {
 			RouteStatus::Running => {
 				TitleBarStatus { text: "Running".into(), color: theme::accent() }
 			},
-			RouteStatus::Blocked(blocker) => TitleBarStatus {
-				text: blocker.to_string().into(),
-				color: theme::warning(),
-			},
-			RouteStatus::Failed(error) => {
-				TitleBarStatus { text: error.clone().into(), color: theme::warning() }
+			RouteStatus::Blocked(_) | RouteStatus::Failed(_) => {
+				TitleBarStatus { text: "Stopped".into(), color: theme::warning() }
 			},
 		}
 	}
@@ -193,51 +297,76 @@ impl Render for MainWindow {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> impl IntoElement {
-		let notice = self.controller.notice().map(ToOwned::to_owned);
 		div()
 			.size_full()
+			.capture_any_mouse_down(|_, _, cx| {
+				cx.global_mut::<KeyboardNavigation>().hide_focus();
+			})
 			.flex()
 			.flex_col()
 			.bg(theme::window_background())
 			.text_color(theme::text())
 			.child(title_bar(self.title_bar_status(), &self.icon_font, window))
 			.child(
-				div().id("content").flex_1().min_h_0().overflow_y_scroll().child(
-					div()
-						.w_full()
-						.max_w(theme::CONTENT_MAX_WIDTH)
-						.mx_auto()
-						.flex()
-						.flex_col()
-						.gap_3()
-						.p_4()
-						.children(
-							notice.map(|notice| {
-								controls::notice(&self.icon_font, notice)
-							}),
-						)
-						.child(
-							div()
-								.flex()
-								.flex_wrap()
-								.gap_3()
-								.child(
-									div()
-										.flex_grow()
-										.flex_basis(theme::COLUMN_MIN_WIDTH)
-										.child(self.render_input(window, cx)),
-								)
-								.child(
-									div()
-										.flex_grow()
-										.flex_basis(theme::COLUMN_MIN_WIDTH)
-										.child(self.render_channel_mix(window, cx)),
-								),
-						)
-						.child(self.render_cable(window, cx))
-						.child(self.render_chain(cx))
-						.child(self.render_diagnostics(cx)),
-				),
+				div()
+					.relative()
+					.flex_1()
+					.min_h_0()
+					.child(
+						div()
+							.id("content")
+							.track_scroll(&self.content_scroll)
+							.size_full()
+							.overflow_y_scroll()
+							.child(
+								div()
+									.w_full()
+									.max_w(theme::CONTENT_MAX_WIDTH)
+									.mx_auto()
+									.flex()
+									.flex_col()
+									.gap_3()
+									.p_4()
+									.children(self.render_route_notice(cx))
+									.children(self.render_action_notice(cx))
+									.child(
+										div()
+											.flex()
+											.flex_wrap()
+											.gap_3()
+											.child(
+												div()
+													.flex()
+													.flex_col()
+													.flex_grow()
+													.flex_basis(theme::COLUMN_MIN_WIDTH)
+													.min_w_0()
+													.child(
+														self.render_input(window, cx)
+															.flex_1(),
+													),
+											)
+											.child(
+												div()
+													.flex()
+													.flex_col()
+													.flex_grow()
+													.flex_basis(theme::COLUMN_MIN_WIDTH)
+													.min_w_0()
+													.child(
+														self.render_channel_mix(
+															window, cx,
+														)
+														.flex_1(),
+													),
+											),
+									)
+									.child(self.render_cable(window, cx))
+									.child(self.render_chain(cx))
+									.child(self.render_diagnostics(cx)),
+							),
+					)
+					.child(controls::scroll_indicator(self.content_scroll.clone())),
 			)
 			.child(self.render_signal_dock())
 	}

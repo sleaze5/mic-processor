@@ -1,7 +1,7 @@
 //! The cable card: the output device, the virtual microphone, and the default
 //! microphone of Windows.
 
-use gpui::{AnyElement, Context, Div, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, is_vb_audio_cable};
 
 use super::controls::{
@@ -43,20 +43,31 @@ impl MainWindow {
 					.child(
 						div()
 							.flex_grow()
-							.flex_basis(px(240.0))
+							.flex_basis(theme::PICKER_MIN_WIDTH)
+							.min_w_0()
 							.child(field("Output device", self.render_output_picker(window, cx))),
 					)
 					.child(
 						div()
-							.h(theme::PICKER_HEIGHT)
 							.flex()
-							.items_center()
-							.child(icon(&self.icon_font, icons::ARROW_RIGHT, theme::text_faint())),
-					)
-					.child(div().flex_grow().flex_basis(px(240.0)).child(field(
-						"Virtual microphone",
-						self.render_virtual_microphone_picker(window, cx),
-					))),
+							.flex_grow()
+							.flex_basis(theme::PICKER_MIN_WIDTH)
+							.min_w_0()
+							.items_end()
+							.gap_3()
+							.child(
+								icon(
+									&self.icon_font,
+									icons::ARROW_RIGHT,
+									theme::text_faint(),
+								)
+								.h(theme::PICKER_HEIGHT),
+							)
+							.child(div().flex_1().min_w_0().child(field(
+								"Virtual microphone",
+								self.render_virtual_microphone_picker(window, cx),
+							))),
+					),
 			)
 			.child(muted_text(
 				"The app plays into the output device. Discord, OBS, and other apps record the virtual microphone.",
@@ -64,7 +75,7 @@ impl MainWindow {
 			.when(output.is_some_and(|output| !is_vb_audio_cable(output)), |card| {
 				card.child(notice(
 					&self.icon_font,
-					"This output is no VB-Audio cable. If it plays through speakers, the microphone can pick it up and feed back.",
+					"The output device is not a VB-Audio cable. If it plays through speakers, the microphone can pick it up and feed back.",
 				))
 			})
 			.child(
@@ -116,18 +127,18 @@ impl MainWindow {
 				.iter()
 				.position(|output| Some(&output.id) == selected_output.as_ref()),
 			options: outputs.iter().map(endpoint_option).collect(),
-			is_open: self.open_select == Some(SelectId::Output),
+			empty_text: "No output devices. Install VB-CABLE.",
+			open_menu: self.open_menu_of(SelectId::Output),
+			icon_font: self.icon_font.clone(),
 		};
 		select(
 			setup,
-			|main_window: &mut Self, cx| {
-				main_window.toggle_select(SelectId::Output);
-				cx.notify();
-			},
-			move |main_window, index, cx| {
-				main_window.open_select = None;
-				main_window.controller.select_output(outputs[index].id.clone());
-				cx.notify();
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) =
+					main_window.follow_select_event(SelectId::Output, event, window, cx)
+				{
+					main_window.controller.select_output(outputs[index].id.clone());
+				}
 			},
 			window,
 			cx,
@@ -163,20 +174,23 @@ impl MainWindow {
 				Some(&microphone.id) == selected_microphone.as_ref()
 			}),
 			options: microphones.iter().map(endpoint_option).collect(),
-			is_open: self.open_select == Some(SelectId::VirtualMicrophone),
+			empty_text: "No recording devices.",
+			open_menu: self.open_menu_of(SelectId::VirtualMicrophone),
+			icon_font: self.icon_font.clone(),
 		};
 		select(
 			setup,
-			|main_window: &mut Self, cx| {
-				main_window.toggle_select(SelectId::VirtualMicrophone);
-				cx.notify();
-			},
-			move |main_window, index, cx| {
-				main_window.open_select = None;
-				main_window
-					.controller
-					.select_virtual_microphone(microphones[index].id.clone());
-				cx.notify();
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) = main_window.follow_select_event(
+					SelectId::VirtualMicrophone,
+					event,
+					window,
+					cx,
+				) {
+					main_window
+						.controller
+						.select_virtual_microphone(microphones[index].id.clone());
+				}
 			},
 			window,
 			cx,
