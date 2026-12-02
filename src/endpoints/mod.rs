@@ -61,3 +61,14 @@ pub struct Endpoint {
 	pub sample_rate: Option<u32>,
 	pub channel_count: Option<usize>,
 }
+
+/// The active endpoint with this ID and direction.
+fn find_endpoint<'a>(
+	endpoints: &'a [Endpoint],
+	id: &EndpointId,
+	direction: EndpointDirection,
+) -> Option<&'a Endpoint> {
+	endpoints
+		.iter()
+		.find(|endpoint| endpoint.id == *id && endpoint.direction == direction)
+}

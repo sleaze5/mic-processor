@@ -1,7 +1,9 @@
 use std::fmt;
 
 use super::cable::is_vb_audio_cable;
-use super::{Cable, Endpoint, EndpointDirection, EndpointId, find_vb_audio_cables};
+use super::{
+	Cable, Endpoint, EndpointDirection, EndpointId, find_endpoint, find_vb_audio_cables,
+};
 
 /// The endpoints that one route uses.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,7 +38,8 @@ pub fn select_route(
 ) -> Result<RouteSelection, RouteBlocker> {
 	let cable = match saved_cable {
 		Some(cable)
-			if is_active(endpoints, &cable.output, EndpointDirection::Render) =>
+			if find_endpoint(endpoints, &cable.output, EndpointDirection::Render)
+				.is_some() =>
 		{
 			cable.clone()
 		},
@@ -47,7 +50,10 @@ pub fn select_route(
 			.ok_or(RouteBlocker::CableNotSelected)?,
 	};
 	let input = match saved_input {
-		Some(input) if is_active(endpoints, input, EndpointDirection::Capture) => {
+		Some(input)
+			if find_endpoint(endpoints, input, EndpointDirection::Capture)
+				.is_some() =>
+		{
 			input.clone()
 		},
 		Some(_) => return Err(RouteBlocker::InputUnavailable),
@@ -64,24 +70,11 @@ pub fn select_route(
 	Ok(RouteSelection { input, cable })
 }
 
-fn is_active(
-	endpoints: &[Endpoint],
-	id: &EndpointId,
-	direction: EndpointDirection,
-) -> bool {
-	endpoints
-		.iter()
-		.any(|endpoint| endpoint.id == *id && endpoint.direction == direction)
-}
-
 /// Users often make a virtual microphone their default microphone, so that apps
 /// record the processed signal. Capturing it would be a feedback loop.
 fn is_usable_default_input(endpoints: &[Endpoint], id: &EndpointId) -> bool {
-	endpoints.iter().any(|endpoint| {
-		endpoint.id == *id
-			&& endpoint.direction == EndpointDirection::Capture
-			&& !is_vb_audio_cable(endpoint)
-	})
+	find_endpoint(endpoints, id, EndpointDirection::Capture)
+		.is_some_and(|endpoint| !is_vb_audio_cable(endpoint))
 }
 
 impl fmt::Display for RouteBlocker {

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use super::{Endpoint, EndpointDirection, EndpointId};
+use super::{Endpoint, EndpointDirection, EndpointId, find_endpoint};
 
 /// Why monitoring cannot play with the current endpoints and settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,10 +25,9 @@ pub fn select_monitor(
 	if monitor == output {
 		return Err(MonitorBlocker::IsOutputDevice);
 	}
-	let is_active = endpoints.iter().any(|endpoint| {
-		endpoint.id == *monitor && endpoint.direction == EndpointDirection::Render
-	});
-	if is_active { Ok(monitor.clone()) } else { Err(MonitorBlocker::Unavailable) }
+	find_endpoint(endpoints, monitor, EndpointDirection::Render)
+		.map(|endpoint| endpoint.id.clone())
+		.ok_or(MonitorBlocker::Unavailable)
 }
 
 impl fmt::Display for MonitorBlocker {
