@@ -38,9 +38,9 @@ settings.json
 settings.json.bak   # A settings file that the app could not use
 settings.json.tmp   # The temporary file of an atomic write
 profiles\           # One file for each profile, named after it, with the same backup and temporary files
+app.log             # The log
+app.log.1           # The previous log, up to 1 MiB
 ```
-
-Logs come later.
 
 - Resolve every data path through the `storage` module. Do not rely on the working directory.
 - Validate every name from the user or a file before it becomes part of a path, so that no path leaves the data directory.

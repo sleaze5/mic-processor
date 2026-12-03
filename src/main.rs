@@ -7,6 +7,7 @@ mod tray;
 mod ui;
 
 fn main() {
+	mic_processor::logging::log_panics();
 	if !tray::open_running_instance() {
 		ui::run();
 	}

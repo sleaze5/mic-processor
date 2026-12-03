@@ -12,6 +12,7 @@ use mic_processor::engine::{
 	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
 	EngineRoute, MonitorVolume, Spectra, WaveformSpan,
 };
+use mic_processor::logging::Log;
 use mic_processor::profiles::{DEFAULT_PROFILE_NAME, Profile, ProfileError, ProfileLibrary};
 use mic_processor::settings::{Settings, SettingsFile, SignalView};
 
@@ -45,6 +46,7 @@ pub struct RouteController {
 	notice: Option<String>,
 	is_processing: bool,
 	starts_with_windows: bool,
+	log: Option<Log>,
 }
 
 impl RouteController {
@@ -70,7 +72,10 @@ impl RouteController {
 			notice: None,
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
+			log: Log::in_app_data(),
 		};
+		controller
+			.log("app started", &[("version", &mic_processor::metadata::VERSION)]);
 		startup::follow_moved_executable();
 		controller.move_channel_mix_into_profile();
 		controller.refresh_profile_names();
@@ -117,7 +122,13 @@ impl RouteController {
 	pub fn set_start_with_windows(&mut self, is_on: bool) {
 		match startup::set_start_with_windows(is_on) {
 			Ok(()) => self.starts_with_windows = is_on,
-			Err(error) => self.notice = Some(error.to_string()),
+			Err(error) => {
+				self.log(
+					"could not change start with windows",
+					&[("error", &format!("{error:?}"))],
+				);
+				self.show_notice(error.to_string());
+			},
 		}
 	}
 
@@ -198,14 +209,24 @@ impl RouteController {
 		if has_endpoint_change {
 			self.follow_endpoint_change();
 		}
-		if let Some(engine) = &mut self.engine {
-			engine.controls_mut().chain_mut().release_removed_effects();
-			if let Some(failure) = engine.failure() {
-				self.status = RouteStatus::Failed(failure.to_string());
-			}
-			if let Some(failure) = engine.monitor_failure() {
-				self.monitor_problem = Some(failure.to_string());
-			}
+		let (failure, monitor_failure) = match &mut self.engine {
+			Some(engine) => {
+				engine.controls_mut().chain_mut().release_removed_effects();
+				(engine.failure(), engine.monitor_failure())
+			},
+			None => (None, None),
+		};
+		if let Some(failure) = failure
+			&& !matches!(self.status, RouteStatus::Failed(_))
+		{
+			self.status = RouteStatus::Failed(failure.to_string());
+			self.log("route failed", &[("error", &failure)]);
+		}
+		if let Some(failure) = monitor_failure
+			&& self.monitor_problem.is_none()
+		{
+			self.monitor_problem = Some(failure.to_string());
+			self.log("monitoring failed", &[("error", &failure)]);
 		}
 		was_running || has_endpoint_change || self.engine().is_some()
 	}
@@ -285,7 +306,7 @@ impl RouteController {
 		if let Some(engine) = self.engine()
 			&& let Err(error) = engine.controls().set_channel_mix(mix)
 		{
-			self.notice = Some(format!("Could not change the channel mix: {error}."));
+			self.show_notice(format!("Could not change the channel mix: {error}."));
 		}
 	}
 
@@ -305,7 +326,7 @@ impl RouteController {
 
 	fn show_profile_error(&mut self, outcome: Result<(), ProfileError>) {
 		if let Err(error) = outcome {
-			self.notice = Some(error.to_string());
+			self.show_notice(error.to_string());
 		}
 	}
 
@@ -504,13 +525,13 @@ impl RouteController {
 
 	fn save_profile(&mut self) {
 		if let Err(error) = self.chain_editor.save() {
-			self.notice = Some(error.to_string());
+			self.show_notice(error.to_string());
 		}
 	}
 
 	fn show_chain_error(&mut self, outcome: Result<(), ChainError>) {
 		if let Err(error) = outcome {
-			self.notice = Some(error.to_string());
+			self.show_notice(error.to_string());
 		}
 	}
 
@@ -536,7 +557,7 @@ impl RouteController {
 						.to_owned()
 				});
 			},
-			Err(error) => self.notice = Some(error.to_string()),
+			Err(error) => self.show_notice(error.to_string()),
 		}
 	}
 
@@ -576,6 +597,7 @@ impl RouteController {
 			Err(error) => {
 				self.engine = None;
 				self.status = RouteStatus::Failed(error.to_string());
+				self.log("could not list the devices", &[("error", &error)]);
 				false
 			},
 		}
@@ -611,7 +633,10 @@ impl RouteController {
 				self.remember_selection(&selection);
 				self.start_engine(&selection);
 			},
-			Err(blocker) => self.status = RouteStatus::Blocked(blocker),
+			Err(blocker) => {
+				self.log("route blocked", &[("reason", &blocker)]);
+				self.status = RouteStatus::Blocked(blocker);
+			},
 		}
 		self.refresh_defaults();
 		self.apply_monitoring();
@@ -645,6 +670,9 @@ impl RouteController {
 			Some(Err(blocker)) => Some(blocker.to_string()),
 			None => None,
 		};
+		if let Some(problem) = self.monitor_problem.clone() {
+			self.log("could not start monitoring", &[("error", &problem)]);
+		}
 	}
 
 	/// Restarts monitoring when its device changed, such as after the default
@@ -685,6 +713,16 @@ impl RouteController {
 		};
 		match Engine::start(&route) {
 			Ok(engine) => {
+				let details = engine.details();
+				self.log(
+					"route started",
+					&[
+						("capture_mode", &format!("{:?}", details.active_capture_mode)),
+						("input_format", &format!("{:?}", details.input_format)),
+						("output_format", &format!("{:?}", details.output_format)),
+						("block_size", &self.settings.block_size.sample_count()),
+					],
+				);
 				engine.controls().set_monitor_volume(self.settings.monitor_volume);
 				self.engine = Some(engine);
 				self.status = RouteStatus::Running;
@@ -695,7 +733,10 @@ impl RouteController {
 				self.show_chain_error(outcome);
 				self.apply_processing();
 			},
-			Err(error) => self.status = RouteStatus::Failed(error.to_string()),
+			Err(error) => {
+				self.log("could not start the route", &[("error", &error)]);
+				self.status = RouteStatus::Failed(error.to_string());
+			},
 		}
 	}
 
@@ -706,7 +747,19 @@ impl RouteController {
 		if let Err(error) =
 			engine.controls_mut().chain_mut().set_processing(self.is_processing)
 		{
-			self.notice = Some(error.to_string());
+			self.show_notice(error.to_string());
+		}
+	}
+
+	/// Shows the result of an action in the window, and logs it.
+	fn show_notice(&mut self, text: String) {
+		self.log("notice shown", &[("text", &text)]);
+		self.notice = Some(text);
+	}
+
+	fn log(&mut self, message: &str, fields: &[(&str, &dyn std::fmt::Display)]) {
+		if let Some(log) = &mut self.log {
+			log.write(message, fields);
 		}
 	}
 
@@ -715,7 +768,7 @@ impl RouteController {
 			return;
 		};
 		if let Err(error) = settings_file.save(&self.settings) {
-			self.notice = Some(format!("Could not save the settings: {error}"));
+			self.show_notice(format!("Could not save the settings: {error}"));
 		}
 	}
 }

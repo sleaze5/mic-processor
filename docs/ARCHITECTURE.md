@@ -13,6 +13,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
     - `engine`: the real-time route: WASAPI stream threads, channel mixing with live changes, resampling, blocks, the effect chain, clock drift correction, format conversion, the monitor output, meters, waveforms, spectra, the loudness of the processed output, the processing load of the audio threads, and the processor usage of the app.
     - `settings`: persistence of the app settings.
     - `profiles`: persistence of the sound, the channel mix, the effects, and their parameters, with one file for each profile.
+    - `logging`: the log files in the data directory, and the panic hook that writes to them.
     - `storage`: versioned JSON files with migrations, backups, and atomic writes, for `settings` and `profiles`.
     - `metadata`: the identity constants of the project.
     - `dsp`: the effects, their parameters and meters, and the common effect interface, in pure Rust with no Windows or GPUI imports.
@@ -65,7 +66,12 @@ The app saves every change of the sound to the current profile. A profile holds 
 
 ## Logging
 
-The app has no logging yet. A logging rule comes with the logging module. The plan is log files in the data directory, with no sensitive data.
+The `logging` module writes `app.log` in the data directory. A file that would grow beyond 1 MiB becomes `app.log.1`, which replaces the previous one.
+
+- Log only on the UI thread. Audio threads report failures through shared state, and the UI thread logs them. The panic hook is the only exception, because a panic already ends the real-time work of its thread.
+- Log events, not states: a start, a stop, a failure, and the result of an action. Never log the same state again on each refresh.
+- Never log a path, because paths usually contain the user name.
+- Write log messages as [WRITING.md](./WRITING.md#logs) describes.
 
 ## Architecture checklist
 
