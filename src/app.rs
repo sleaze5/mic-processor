@@ -209,6 +209,15 @@ impl RouteController {
 		if has_endpoint_change {
 			self.follow_endpoint_change();
 		}
+		let format_changes = self
+			.watcher
+			.as_ref()
+			.map(EndpointWatcher::take_format_changes)
+			.unwrap_or_default();
+		let has_format_change = !format_changes.is_empty();
+		if has_format_change {
+			self.follow_format_changes(&format_changes);
+		}
 		let (failure, monitor_failure) = match &mut self.engine {
 			Some(engine) => {
 				engine.controls_mut().chain_mut().release_removed_effects();
@@ -228,7 +237,10 @@ impl RouteController {
 			self.monitor_problem = Some(failure.to_string());
 			self.log("monitoring failed", &[("error", &failure)]);
 		}
-		was_running || has_endpoint_change || self.engine().is_some()
+		was_running
+			|| has_endpoint_change
+			|| has_format_change
+			|| self.engine().is_some()
 	}
 
 	/// Lists the endpoints again and restarts the route with them.
@@ -584,6 +596,28 @@ impl RouteController {
 			self.follow_monitor_change();
 		} else {
 			self.restart_route();
+		}
+	}
+
+	/// Opens the streams again when the format of a device in use changed,
+	/// because Windows ends the streams of a device whose format changes.
+	fn follow_format_changes(&mut self, endpoints: &[EndpointId]) {
+		let route_endpoints = [
+			self.settings.input.as_ref(),
+			self.settings.cable.as_ref().map(|cable| &cable.output),
+		];
+		if endpoints.iter().any(|endpoint| route_endpoints.contains(&Some(endpoint))) {
+			self.log("device format changed", &[]);
+			self.restart_route();
+		} else if self.is_monitoring
+			&& self
+				.engine
+				.as_ref()
+				.and_then(Engine::monitor_endpoint)
+				.is_some_and(|monitor| endpoints.contains(monitor))
+		{
+			self.log("monitor device format changed", &[]);
+			self.apply_monitoring();
 		}
 	}
 
