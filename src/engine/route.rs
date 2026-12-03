@@ -14,6 +14,7 @@ use super::chain::{ChainController, ChainProcessor, create_chain};
 use super::channel_mix::{ChannelMixer, SharedChannelMix};
 use super::drift::DriftController;
 use super::load::ProcessingLoad;
+use super::loudness::{Loudness, LoudnessMeter, PublishedLoudness};
 use super::spectrum::{Spectra, SpectrumFeed, create_spectra};
 use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
 use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
@@ -173,6 +174,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 			mixed_waveform,
 			processed_waveform,
 			spectrum_feed,
+			loudness: LoudnessMeter::new(),
 			meters: Arc::clone(&meters),
 		},
 	};
@@ -288,6 +290,7 @@ struct BlockQueue {
 	mixed_waveform: WaveformProducer,
 	processed_waveform: WaveformProducer,
 	spectrum_feed: SpectrumFeed,
+	loudness: LoudnessMeter,
 	meters: Arc<RouteMeters>,
 }
 
@@ -311,6 +314,7 @@ impl BlockQueue {
 		self.meters.processed_output.record(Measurement::of(&self.block));
 		self.processed_waveform.record(&self.block);
 		self.spectrum_feed.record_processed_output(&self.block);
+		self.loudness.record(&self.block, &self.meters.loudness);
 		self.monitor.push(&self.block);
 		match self.queue.write_chunk_uninit(self.block.len()) {
 			Ok(chunk) => {
@@ -496,6 +500,7 @@ pub struct RouteMeters {
 	output: Arc<OutputMeters>,
 	overrun_count: AtomicU64,
 	processing_load: Arc<ProcessingLoad>,
+	loudness: PublishedLoudness,
 }
 
 /// Values that the render thread of one output publishes for the UI.
@@ -528,6 +533,12 @@ impl RouteMeters {
 			mixed_input: self.mixed_input.take(),
 			processed_output: self.processed_output.take(),
 		}
+	}
+
+	/// The newest loudness of the processed output, or `None` before the first
+	/// 100 ms of audio.
+	pub fn loudness(&self) -> Option<Loudness> {
+		self.loudness.read()
 	}
 
 	/// The time that the capture thread and every output take to process.

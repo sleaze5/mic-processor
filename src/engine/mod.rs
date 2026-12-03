@@ -8,6 +8,7 @@ mod channel_mix;
 mod drift;
 mod format;
 mod load;
+mod loudness;
 mod route;
 mod spectrum;
 mod streams;
@@ -22,6 +23,7 @@ pub use chain::{
 pub use channel_mix::{ChannelMix, InvalidChannelWeight};
 pub use format::{SampleEncoding, StreamFormat};
 pub use load::{LoadSample, ProcessingLoad, ProcessorUsage};
+pub use loudness::Loudness;
 pub use route::{
 	CaptureProcessor, OutputMeters, RenderProcessor, Route, RouteControls, RouteError,
 	RouteMeters, RouteParameters, SignalLevel, SignalLevels, create_route,

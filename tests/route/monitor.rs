@@ -185,3 +185,35 @@ fn spectrum_copies_nothing_while_it_is_off() {
 
 	assert!(route.controls.spectra_mut().take_spectrum().is_none());
 }
+
+/// One period of a 997 Hz sine of amplitude 0.1, where K-weighting has a gain
+/// of 0 dB, so that its loudness is its mean square: -20 dB - 3.01 dB.
+fn calibration_tone_packet(period: usize) -> Vec<u8> {
+	(0..PERIOD_FRAMES)
+		.flat_map(|frame| {
+			let time = (period * PERIOD_FRAMES + frame) as f64 / 48_000.0;
+			sine(997.0, 0.1, time).to_le_bytes()
+		})
+		.collect()
+}
+
+#[test]
+fn loudness_reads_a_calibration_tone_over_its_windows() {
+	let mut route = mono_route();
+	assert_eq!(route.meters.loudness(), None);
+
+	// 1 second of tone fills the momentary window of 400 ms and a third of the
+	// short-term window of 3 seconds.
+	for period in 0..100 {
+		route.capture.process(&calibration_tone_packet(period));
+	}
+
+	let loudness = route.meters.loudness().expect("100 ms passed");
+	let tone_loudness = -23.01;
+	assert!((loudness.momentary - tone_loudness).abs() < 0.05, "{loudness:?}");
+	let third = 10.0 * (1.0_f32 / 3.0).log10();
+	assert!(
+		(loudness.short_term - (tone_loudness + third)).abs() < 0.05,
+		"{loudness:?}"
+	);
+}

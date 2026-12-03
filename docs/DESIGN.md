@@ -101,7 +101,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.
 - `src/ui/theme.rs`: the colors, the sizes, which follow the text size of Windows, and the monospace font.
-- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the switch between the waveforms and the spectra, the level meters of the signal taps, monitoring, the formats of the route, the processor usage of the app and the processing load of the audio threads, the latency, and dropouts.
+- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the switch between the waveforms and the spectra, the level meters of the signal taps, monitoring, the formats of the route, the short-term and momentary loudness of the processed output, the processor usage of the app and the processing load of the audio threads, the latency, and dropouts.
 - `src/ui/waveform.rs`: the waveforms of both signal taps over each other for the last 5 seconds, one column per device pixel, on a decibel scale with labeled grid lines. They scroll smoothly at the refresh rate of the monitor.
 - `src/ui/spectrum.rs`: the spectra of both signal taps over each other from 20 Hz to 20 kHz, with the held peaks of the processed output, on a logarithmic frequency scale with labeled grid lines.
 - `src/ui/meter.rs`: the level bar with its green, yellow, and red zones, the RMS and held peak marks, the decibel scale, and the bars of gain reduction, voice probability, and the gain of the leveler from the middle.

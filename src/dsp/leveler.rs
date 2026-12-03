@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::biquad::{Biquad, Coefficients};
+use super::loudness::{KWeighting, loudness_of};
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, Preset, SAMPLE_RATE, Unit,
 	decibels_to_gain,
@@ -88,23 +88,10 @@ const STEPS_PER_WINDOW: usize = 40;
 #[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
 const STEP_SECONDS: f32 = STEP_SAMPLES as f32 / SAMPLE_RATE;
 
-/// The K-weighting of ITU-R BS.1770 at 48 kHz: a high shelf of 4 dB that models
-/// the head, then a high pass that models the ear. The standard gives these
-/// coefficients for 48 kHz exactly.
-const HEAD_SHELF: Coefficients = Coefficients::from_values(
-	[1.535_124_859_586_97, -2.691_696_189_406_38, 1.198_392_810_852_85],
-	[-1.690_659_293_182_41, 0.732_480_774_215_85],
-);
-const EAR_HIGH_PASS: Coefficients = Coefficients::from_values(
-	[1.0, -2.0, 1.0],
-	[-1.990_047_454_833_98, 0.990_072_250_366_21],
-);
-
 pub(super) struct Leveler {
 	values: Arc<ParameterValues>,
 	meters: Arc<EffectMeters>,
-	head_shelf: Biquad,
-	ear_high_pass: Biquad,
+	weighting: KWeighting,
 	/// The weighted energy of the current step.
 	step_energy: f64,
 	step_samples: usize,
@@ -126,8 +113,7 @@ impl Leveler {
 		Self {
 			values,
 			meters,
-			head_shelf: Biquad::default(),
-			ear_high_pass: Biquad::default(),
+			weighting: KWeighting::default(),
 			step_energy: 0.0,
 			step_samples: 0,
 			window_energies: [0.0; STEPS_PER_WINDOW],
@@ -145,7 +131,7 @@ impl Leveler {
 	/// over the next 10 ms. A pause holds the gain.
 	fn finish_step(&mut self) {
 		#[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
-		let step_loudness = momentary_loudness(self.step_energy / STEP_SAMPLES as f64);
+		let step_loudness = loudness_of(self.step_energy / STEP_SAMPLES as f64);
 		let step_energy = self.step_energy;
 		self.step_energy = 0.0;
 		let values = &self.values;
@@ -172,7 +158,7 @@ impl Leveler {
 			reason = "The window is a small integer."
 		)]
 		let mean_square = self.window_energy / (STEP_SAMPLES * self.window_steps) as f64;
-		let loudness = momentary_loudness(mean_square);
+		let loudness = loudness_of(mean_square);
 		self.meters.record_loudness(loudness);
 		let target = (values.get(TARGET) - loudness).clamp(-maximum_cut, maximum_boost);
 		let time = if target > self.gain_decibels {
@@ -196,23 +182,12 @@ impl Leveler {
 	}
 }
 
-/// The loudness in LUFS of a mean square of K-weighted samples. A mono signal
-/// has one channel of weight 1.
-#[expect(clippy::cast_possible_truncation, reason = "A loudness fits in f32.")]
-fn momentary_loudness(mean_square: f64) -> f32 {
-	(-0.691 + 10.0 * mean_square.max(1e-12).log10()) as f32
-}
-
 impl Effect for Leveler {
 	fn prepare(&mut self, _: usize) {}
 
 	fn process(&mut self, block: &mut [f32]) {
 		for sample in block {
-			let weighted = self.ear_high_pass.next(
-				self.head_shelf.next(f64::from(*sample), &HEAD_SHELF),
-				&EAR_HIGH_PASS,
-			);
-			self.step_energy += weighted * weighted;
+			self.step_energy += self.weighting.next_square(*sample);
 			*sample *= self.gain;
 			self.gain += self.gain_step;
 			self.step_samples += 1;
@@ -226,8 +201,7 @@ impl Effect for Leveler {
 	}
 
 	fn reset(&mut self) {
-		self.head_shelf = Biquad::default();
-		self.ear_high_pass = Biquad::default();
+		self.weighting = KWeighting::default();
 		self.step_energy = 0.0;
 		self.step_samples = 0;
 		self.window_energies = [0.0; STEPS_PER_WINDOW];

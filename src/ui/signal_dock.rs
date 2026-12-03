@@ -1,11 +1,13 @@
 //! The dock at the bottom of the window: the waveforms and levels of the signal
-//! taps, monitoring, the formats along the route, the latency, and dropouts.
+//! taps, monitoring, the formats along the route, the loudness, the latency, and
+//! dropouts.
 
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
 use mic_processor::engine::{
-	Engine, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails, StreamFormat,
+	Engine, Loudness, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails,
+	StreamFormat,
 };
 use mic_processor::settings::SignalView;
 
@@ -18,6 +20,9 @@ use super::{DisplayedLevel, MainWindow, formats, theme};
 
 const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
 const SIGNAL_VIEW_LABELS: [&str; 2] = ["Waveform", "Spectrum"];
+
+/// Loudness at or below this is silence, as the absolute gate of ITU-R BS.1770.
+const SILENT_LOUDNESS: f32 = -70.0;
 
 /// The readouts change twice per second, so that they stay readable.
 const USAGE_INTERVAL: Duration = Duration::from_millis(500);
@@ -214,6 +219,7 @@ impl MainWindow {
 								.child(format!("{dropout_count} dropouts")),
 						)
 					})
+					.children(meters.loudness().map(loudness_readout))
 					.child(self.render_usage())
 					.child(
 						div()
@@ -274,6 +280,26 @@ impl MainWindow {
 				)
 			}))
 	}
+}
+
+/// The short-term and momentary loudness of the processed output.
+fn loudness_readout(loudness: Loudness) -> impl IntoElement {
+	let text = |value: f32| {
+		if value <= SILENT_LOUDNESS { "-inf".to_owned() } else { format!("{value:.1}") }
+	};
+	div()
+		.id("loudness")
+		.text_xs()
+		.font_family(theme::MONOSPACE_FONT)
+		.text_color(theme::text_muted())
+		.tooltip(text_tooltip(
+			"The loudness of the processed output, as ITU-R BS.1770 measures it. Short-term is the last 3 seconds and momentary the last 400 ms. Streams often aim for -14 to -16 LUFS and voice calls near -20 LUFS",
+		))
+		.child(format!(
+			"Loudness {} LUFS, momentary {}",
+			text(loudness.short_term),
+			text(loudness.momentary)
+		))
 }
 
 /// The held peak and the RMS level in dBFS, and a clip light that stays on for 2

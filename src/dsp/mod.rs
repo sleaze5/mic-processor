@@ -8,6 +8,7 @@ mod dynamics;
 mod effect_meters;
 mod effect_state;
 mod leveler;
+pub mod loudness;
 mod noise_gate;
 pub mod noise_suppression;
 mod parameter;
