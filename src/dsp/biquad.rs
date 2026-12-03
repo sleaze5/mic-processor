@@ -113,7 +113,21 @@ pub(super) struct Biquad {
 	second: f64,
 }
 
+/// The memory of a filter below this size is about 240 dB below full scale.
+const SILENT_MEMORY: f64 = 1e-12;
+
 impl Biquad {
+	/// Clears a memory that is too small to hear, and returns whether the memory
+	/// is clear.
+	pub fn clear_if_silent(&mut self) -> bool {
+		let is_silent =
+			self.first.abs() < SILENT_MEMORY && self.second.abs() < SILENT_MEMORY;
+		if is_silent {
+			*self = Self::default();
+		}
+		is_silent
+	}
+
 	pub fn next(&mut self, sample: f64, coefficients: &Coefficients) -> f64 {
 		let output = coefficients.b0 * sample + self.first;
 		self.first = coefficients.b1 * sample - coefficients.a1 * output + self.second;

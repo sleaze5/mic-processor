@@ -133,23 +133,38 @@ fn shape_of(band_type: usize) -> FilterShape {
 	}
 }
 
-/// The gain in dB of the whole effect at a frequency, without the smoothing of its
-/// parameters.
-pub fn response_decibels(values: &ParameterValues, frequency: f32) -> f32 {
-	let magnitude: f64 = (0..MAX_BANDS)
-		.map(|band| Band::new(values, band))
-		.filter(|band| band.is_active)
-		.map(|band| band.target.magnitude_at(frequency))
-		.product();
-	to_decibels(magnitude) + values.get(OUTPUT_GAIN)
+/// The response of the effect without the smoothing of its parameters, for the
+/// graph. It calculates the coefficients once for every frequency.
+pub struct Response {
+	stages: Vec<Coefficients>,
+	output_gain_decibels: f32,
 }
 
-pub fn band_response_decibels(
-	values: &ParameterValues,
-	band: usize,
-	frequency: f32,
-) -> f32 {
-	to_decibels(Band::new(values, band).target.magnitude_at(frequency))
+impl Response {
+	/// The response of the whole effect.
+	pub fn of_effect(values: &ParameterValues) -> Self {
+		let bands = (0..MAX_BANDS)
+			.filter(|band| is_active(values, *band))
+			.map(|band| BandTarget::read(values, band));
+		Self {
+			stages: bands.flat_map(BandTarget::active_coefficients).collect(),
+			output_gain_decibels: values.get(OUTPUT_GAIN),
+		}
+	}
+
+	/// The response of one band, also while it is off.
+	pub fn of_band(values: &ParameterValues, band: usize) -> Self {
+		Self {
+			stages: BandTarget::read(values, band).active_coefficients().collect(),
+			output_gain_decibels: 0.0,
+		}
+	}
+
+	pub fn decibels_at(&self, frequency: f32) -> f32 {
+		let magnitude: f64 =
+			self.stages.iter().map(|stage| stage.magnitude_at(frequency)).product();
+		to_decibels(magnitude) + self.output_gain_decibels
+	}
 }
 
 #[expect(clippy::cast_possible_truncation, reason = "A level in dB fits in f32.")]
@@ -211,8 +226,19 @@ impl BandTarget {
 		stages
 	}
 
-	fn magnitude_at(&self, frequency: f32) -> f64 {
-		self.coefficients().iter().map(|stage| stage.magnitude_at(frequency)).product()
+	fn active_coefficients(self) -> impl Iterator<Item = Coefficients> {
+		self.coefficients().into_iter().take(self.kind.stage_count)
+	}
+
+	/// Whether the band passes every sample unchanged: a type with a gain at 0 dB.
+	/// Its coefficients then have equal numerators and denominators, so its memory
+	/// stays clear.
+	fn is_identity(&self) -> bool {
+		let FilterKind { shape, .. } = self.kind;
+		matches!(
+			shape,
+			FilterShape::Peaking | FilterShape::LowShelf | FilterShape::HighShelf
+		) && self.gain_decibels == 0.0
 	}
 
 	/// Moves toward the target. Returns whether anything changed.
@@ -292,6 +318,12 @@ impl Band {
 				self.coefficients = self.current.coefficients();
 			}
 			let stage_count = self.current.kind.stage_count;
+			if self.share.is_settled_at(1.0)
+				&& self.current.is_identity()
+				&& self.stages[..stage_count].iter_mut().all(Biquad::clear_if_silent)
+			{
+				continue;
+			}
 			for sample in piece {
 				let mut filtered = f64::from(*sample);
 				for (stage, coefficients) in
@@ -309,9 +341,13 @@ impl Band {
 		}
 	}
 
+	/// Starts the filter again at its target. The coefficients always belong to
+	/// the current values, so they change only with them.
 	fn restart(&mut self) {
-		self.current = self.target;
-		self.coefficients = self.current.coefficients();
+		if self.current != self.target {
+			self.current = self.target;
+			self.coefficients = self.current.coefficients();
+		}
 		self.stages = [Biquad::default(); MAX_STAGES];
 	}
 }

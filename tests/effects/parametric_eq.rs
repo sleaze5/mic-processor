@@ -1,11 +1,11 @@
 use std::f64::consts::PI;
 
-use mic_processor::dsp::parametric_eq::{MAX_BANDS, response_decibels};
+use mic_processor::dsp::parametric_eq::{MAX_BANDS, Response};
 use mic_processor::dsp::{EffectKind, EffectState, octaves_to_q, q_to_octaves};
 
 use crate::measurement::{
 	BLOCK_SIZE, SAMPLE_RATE, amplitude_at, assert_decibels, decibels, effect_with,
-	largest_step, process, set, sine,
+	largest_step, process, sample_count, set, sine,
 };
 
 const PEAKING: f32 = 0.0;
@@ -130,8 +130,8 @@ fn changing_the_bandwidth_unit_keeps_the_response() {
 		assert!((octaves_to_q(octaves, frequency) - q).abs() < q * 1e-5);
 		for probe in [frequency * 0.7, frequency, frequency * 1.3] {
 			assert_decibels(
-				f64::from(response_decibels(in_octaves.values(), probe)),
-				f64::from(response_decibels(in_q.values(), probe)),
+				f64::from(Response::of_effect(in_octaves.values()).decibels_at(probe)),
+				f64::from(Response::of_effect(in_q.values()).decibels_at(probe)),
 				0.001,
 			);
 		}
@@ -160,7 +160,7 @@ fn response_of_the_editor_is_the_response_of_the_audio() {
 
 	for frequency in [60.0, 120.0, 300.0, 1000.0, 2500.0, 8000.0, 16_000.0] {
 		assert_decibels(
-			f64::from(response_decibels(equalizer.values(), frequency)),
+			f64::from(Response::of_effect(equalizer.values()).decibels_at(frequency)),
 			measured_decibels(&equalizer, f64::from(frequency)),
 			0.05,
 		);
@@ -197,4 +197,33 @@ fn changes_while_audio_runs_never_click() {
 		// would step by 0.075 at the peaks.
 		assert!(largest_step(&output) < 0.045, "{change:?}: {}", largest_step(&output));
 	}
+}
+
+#[test]
+fn bands_at_0_db_pass_every_sample_unchanged() {
+	let equalizer = effect_with(EffectKind::ParametricEq, &[]);
+	let signal = sine(200.0, 0.5, 0.5);
+
+	assert_eq!(process(&equalizer, &signal), signal);
+}
+
+#[test]
+fn band_that_leaves_and_returns_to_0_db_never_clicks() {
+	let equalizer = one_band(&[("type", PEAKING), ("frequency", 200.0)]);
+	let mut effect = equalizer.create_effect();
+	effect.prepare(BLOCK_SIZE);
+	let mut output = sine(200.0, 0.1, 1.0);
+	for (index, block) in output.chunks_mut(BLOCK_SIZE).enumerate() {
+		match index {
+			20 => set(&equalizer, "band_1_gain", 24.0),
+			50 => set(&equalizer, "band_1_gain", 0.0),
+			_ => {},
+		}
+		effect.process(block);
+	}
+
+	// The steepest slope of the sine at 24 dB above 0.1 is 0.0415 per sample.
+	assert!(largest_step(&output) < 0.045, "{}", largest_step(&output));
+	let settled = &output[sample_count(0.9)..];
+	assert_decibels(decibels(amplitude_at(settled, 200.0) / 0.1), 0.0, 0.01);
 }

@@ -10,8 +10,8 @@ use gpui::{
 	fill, point, prelude::*, px, relative, size,
 };
 use mic_processor::dsp::parametric_eq::{
-	BandParameter, MAX_BANDS, OCTAVES, OUTPUT_GAIN, PEAKING, band_parameter,
-	band_response_decibels, has_gain, has_slope, response_decibels,
+	BandParameter, MAX_BANDS, OCTAVES, OUTPUT_GAIN, PEAKING, Response, band_parameter,
+	has_gain, has_slope,
 };
 use mic_processor::dsp::{EffectState, ParameterValues, octaves_to_q, q_to_octaves};
 
@@ -675,17 +675,15 @@ fn paint_response(
 	};
 	let values = state.values();
 	if let Some(band) = selected {
+		let response = Response::of_band(values, band);
 		paint_curve(
-			&|frequency| band_response_decibels(values, band, frequency),
+			&|frequency| response.decibels_at(frequency),
 			px(1.0),
 			theme::text_faint(),
 		);
 	}
-	paint_curve(
-		&|frequency| response_decibels(values, frequency),
-		px(2.0),
-		theme::accent(),
-	);
+	let response = Response::of_effect(values);
+	paint_curve(&|frequency| response.decibels_at(frequency), px(2.0), theme::accent());
 }
 
 fn grid_labels() -> Vec<Div> {
