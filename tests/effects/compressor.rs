@@ -1,7 +1,7 @@
 use mic_processor::dsp::EffectKind;
 
 use crate::measurement::{
-	amplitude_of, assert_decibels, decibels, effect_with, process, sample_count,
+	assert_decibels, decibels, effect_with, process, sample_count, steps,
 };
 
 /// A constant level has no zero crossings, so it shows the curve exactly.
@@ -9,16 +9,6 @@ fn steady_output_decibels(parameters: &[(&str, f32)], input_decibels: f64) -> f6
 	let compressor = effect_with(EffectKind::Compressor, parameters);
 	let output = process(&compressor, &steps(&[(input_decibels, 3.0)]));
 	decibels(f64::from(*output.last().unwrap()))
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "The levels fit in f32.")]
-fn steps(levels: &[(f64, f64)]) -> Vec<f32> {
-	levels
-		.iter()
-		.flat_map(|(level, seconds)| {
-			vec![amplitude_of(*level) as f32; sample_count(*seconds)]
-		})
-		.collect()
 }
 
 #[test]

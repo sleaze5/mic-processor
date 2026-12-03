@@ -2,19 +2,8 @@ use mic_processor::dsp::EffectKind;
 
 use crate::measurement::{
 	amplitude_at, amplitude_of, assert_decibels, decibels, effect_with, process,
-	sample_count, sine,
+	sample_count, sine, steps,
 };
-
-/// Constant levels, as pairs of dBFS and seconds.
-#[expect(clippy::cast_possible_truncation, reason = "The levels fit in f32.")]
-fn steps(levels: &[(f64, f64)]) -> Vec<f32> {
-	levels
-		.iter()
-		.flat_map(|(level, seconds)| {
-			vec![amplitude_of(*level) as f32; sample_count(*seconds)]
-		})
-		.collect()
-}
 
 fn gated(parameters: &[(&str, f32)], levels: &[(f64, f64)]) -> Vec<f32> {
 	process(&effect_with(EffectKind::NoiseGate, parameters), &steps(levels))

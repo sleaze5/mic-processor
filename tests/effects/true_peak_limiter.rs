@@ -134,5 +134,6 @@ fn input_gain_raises_the_signal_into_the_ceiling() {
 	let output = process(&limiter, &sine(1000.0, 0.5, 1.0));
 
 	let level = decibels(amplitude_at(&output[24_000..], 1000.0));
+	// The ceiling, lowered by the detector margin of 20 log10(1.02) = 0.17 dB.
 	assert_decibels(level, -2.17, 0.05);
 }

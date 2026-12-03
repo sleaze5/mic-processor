@@ -85,6 +85,17 @@ pub fn amplitude_at(samples: &[f32], frequency: f64) -> f64 {
 	4.0 * power.max(0.0).sqrt() / window_length
 }
 
+/// Constant levels, as pairs of dBFS and seconds.
+#[expect(clippy::cast_possible_truncation, reason = "The levels fit in f32.")]
+pub fn steps(levels: &[(f64, f64)]) -> Vec<f32> {
+	levels
+		.iter()
+		.flat_map(|(level, seconds)| {
+			vec![amplitude_of(*level) as f32; sample_count(*seconds)]
+		})
+		.collect()
+}
+
 pub fn decibels(ratio: f64) -> f64 {
 	20.0 * ratio.log10()
 }
