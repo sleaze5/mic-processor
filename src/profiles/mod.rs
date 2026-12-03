@@ -2,6 +2,7 @@
 //! states. A device never goes into a profile.
 
 mod library;
+mod transfer;
 
 use std::collections::BTreeMap;
 
@@ -12,7 +13,10 @@ use crate::dsp::{EffectKind, EffectState};
 use crate::engine::ChannelMix;
 use crate::storage::{Migration, deserialize_or_default};
 
-pub use library::{DEFAULT_PROFILE_NAME, ProfileError, ProfileLibrary, is_default};
+pub use library::{
+	DEFAULT_PROFILE_NAME, ImportReport, ProfileError, ProfileLibrary, is_default,
+};
+pub use transfer::{ImportError, NamedProfile, export_profiles, parse_profiles};
 
 const PROFILE_VERSION: u32 = 3;
 const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] =

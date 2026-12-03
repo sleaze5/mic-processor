@@ -203,6 +203,9 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Cancel: Close a form without a change.
 - Rename: Give a profile a new name. Not: change name, edit name.
 - Delete: Permanently erase a profile. Not: erase, destroy, remove (for a profile).
+- Export: Save profiles as JSON in a file or on the clipboard, so that the app can import them on any computer. Not: back up, share.
+- Import: Add the profiles of an export. Not: load, restore.
+- Copy and Paste: Move text through the clipboard, as Windows names it.
 - Dismiss: Hide a notice. Not: close (for a notice).
 - Refresh: List the devices again. Not: reload, sync, update (for devices).
 - Set as default microphone: Make a device the default microphone of Windows.

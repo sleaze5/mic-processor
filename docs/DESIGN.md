@@ -93,7 +93,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/effect_drag.rs`: the grip strip of an effect, the preview while the user drags it, and the line where it lands.
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
-- `src/ui/profile_panel.rs`: the profile strip of the chain, with the selection, its actions, and the forms of the actions that need a name or a confirmation.
+- `src/ui/profile_panel.rs`: the profile strip of the chain, with the selection, its actions, and the forms of the actions that need a name, a confirmation, or a file, such as Import and Export.
 - `src/ui/tray_menu.rs`: the menu of the tray icon, with processing, monitoring, the profiles, Start with Windows, Open window, and Exit.
 - `src/ui/text_field.rs`: a field for one line of text, such as the name of a profile.
 - `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter, the tooltip of its label with its exact behavior, options, range, default, and key, and the status of a parameter that depends on another setting.

@@ -80,18 +80,42 @@ impl VersionedFile {
 	}
 
 	fn parse_and_migrate<T: DeserializeOwned>(&self, text: &str) -> Option<T> {
-		let Value::Object(mut document) = serde_json::from_str(text).ok()? else {
+		let Value::Object(document) = serde_json::from_str(text).ok()? else {
 			return None;
 		};
-		let version = usize::try_from(document.remove("version")?.as_u64()?).ok()?;
-		if version == 0 || version > self.version as usize {
-			return None;
-		}
-		for migrate in &self.migrations[version - 1..] {
-			document = migrate(document);
-		}
-		serde_json::from_value(Value::Object(document)).ok()
+		migrate(document, self.version, self.migrations).ok()
 	}
+}
+
+/// Why a versioned document cannot be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MigrationError {
+	/// The document has no valid version, or its fields do not fit the format.
+	Invalid,
+	/// A newer version of the app wrote the document.
+	Newer,
+}
+
+/// Brings a document with a `version` field to `current_version`, one migration
+/// at a time, and reads it.
+pub(crate) fn migrate<T: DeserializeOwned>(
+	mut document: Map<String, Value>,
+	current_version: u32,
+	migrations: &[Migration],
+) -> Result<T, MigrationError> {
+	let version = document
+		.remove("version")
+		.and_then(|version| version.as_u64())
+		.and_then(|version| usize::try_from(version).ok())
+		.filter(|version| *version > 0)
+		.ok_or(MigrationError::Invalid)?;
+	if version > current_version as usize {
+		return Err(MigrationError::Newer);
+	}
+	for migrate in &migrations[version - 1..] {
+		document = migrate(document);
+	}
+	serde_json::from_value(Value::Object(document)).map_err(|_| MigrationError::Invalid)
 }
 
 /// Gives a field its default when its value has the wrong type or fails

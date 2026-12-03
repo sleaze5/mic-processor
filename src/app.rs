@@ -15,7 +15,10 @@ use mic_processor::engine::{
 	EngineRoute, MonitorVolume, Spectra, WaveformSpan,
 };
 use mic_processor::logging::Log;
-use mic_processor::profiles::{DEFAULT_PROFILE_NAME, Profile, ProfileError, ProfileLibrary};
+use mic_processor::profiles::{
+	DEFAULT_PROFILE_NAME, ImportReport, NamedProfile, Profile, ProfileError,
+	ProfileLibrary, export_profiles, parse_profiles,
+};
 use mic_processor::settings::{Settings, SettingsFile, SignalView};
 
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
@@ -25,6 +28,20 @@ pub enum RouteStatus {
 	Running,
 	Blocked(RouteBlocker),
 	Failed(String),
+}
+
+/// Which profiles an export holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportScope {
+	Current,
+	All,
+}
+
+/// The text of a file or of the clipboard that an import reads.
+pub struct ImportSource {
+	pub text: String,
+	/// The name of the file without its extension, which names a single profile.
+	pub file_name: Option<String>,
 }
 
 pub struct RouteController {
@@ -478,6 +495,67 @@ impl RouteController {
 		let profile = self.chain_editor.profile();
 		let outcome = self.create_and_select_profile(&base, &profile);
 		self.show_profile_error(outcome);
+	}
+
+	/// The current profile, or every profile, as the text of an export file.
+	pub fn export_profiles(&mut self, scope: ExportScope) -> String {
+		let current = NamedProfile {
+			name: self.chain_editor.profile_name().to_owned(),
+			profile: self.chain_editor.profile(),
+		};
+		let profiles = match (scope, self.chain_editor.library()) {
+			(ExportScope::All, Some(library)) => {
+				let mut profiles = library.load_all();
+				// The current profile has a file only after its first change.
+				match profiles.iter_mut().find(|named| named.name == current.name) {
+					Some(saved) => *saved = current,
+					None => profiles.push(current),
+				}
+				profiles
+			},
+			_ => vec![current],
+		};
+		self.log("profiles exported", &[("count", &profiles.len())]);
+		export_profiles(&profiles)
+	}
+
+	/// Adds the profiles of each source, and selects the new profile when the
+	/// sources held only one.
+	pub fn import_profiles(
+		&mut self,
+		sources: &[ImportSource],
+	) -> Result<ImportReport, String> {
+		let mut profiles = Vec::new();
+		for source in sources {
+			let parsed = parse_profiles(&source.text, source.file_name.as_deref())
+				.map_err(|error| match &source.file_name {
+					Some(file_name) => format!("{file_name}: {error}"),
+					None => error.to_string(),
+				})?;
+			profiles.extend(parsed);
+		}
+		let Some(library) = self.chain_editor.library() else {
+			return Err(
+				"Could not import the profiles, because the app has no data folder."
+					.to_owned(),
+			);
+		};
+		let report = library
+			.save(self.chain_editor.profile_name(), &self.chain_editor.profile())
+			.and_then(|()| library.import(&profiles))
+			.map_err(|error| error.to_string())?;
+		self.log(
+			"profiles imported",
+			&[
+				("imported", &report.imported.len()),
+				("unchanged", &report.unchanged.len()),
+			],
+		);
+		self.refresh_profile_names();
+		if let [name] = report.imported.as_slice() {
+			self.select_profile(name);
+		}
+		Ok(report)
 	}
 
 	fn show_profile_error(&mut self, outcome: Result<(), ProfileError>) {

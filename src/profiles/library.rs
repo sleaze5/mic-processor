@@ -1,13 +1,15 @@
 use std::path::PathBuf;
 use std::{fmt, fs, io};
 
-use super::{MIGRATIONS, PROFILE_VERSION, Profile};
+use super::{MIGRATIONS, NamedProfile, PROFILE_VERSION, Profile};
 use crate::storage::{VersionedFile, find_data_directory};
 
 pub const DEFAULT_PROFILE_NAME: &str = "Default";
 const DIRECTORY_NAME: &str = "profiles";
 const EXTENSION: &str = "json";
 const MAX_NAME_LENGTH: usize = 40;
+/// The name of an imported profile whose own name has no valid character.
+pub(super) const IMPORTED_NAME: &str = "Imported profile";
 /// Windows gives these names to devices, also with an extension.
 const RESERVED_NAMES: [&str; 22] = [
 	"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
@@ -115,6 +117,36 @@ impl ProfileLibrary {
 		Ok(())
 	}
 
+	/// Every profile with its name, in the order of `names`.
+	pub fn load_all(&self) -> Vec<NamedProfile> {
+		self.names()
+			.into_iter()
+			.map(|name| NamedProfile { profile: self.load(&name), name })
+			.collect()
+	}
+
+	/// Adds the profiles. A profile that equals the one of its name already is
+	/// skipped, so that a second import of a backup changes nothing. Another
+	/// profile with a taken name gets the first free number.
+	pub fn import(
+		&self,
+		profiles: &[NamedProfile],
+	) -> Result<ImportReport, ProfileError> {
+		let mut report = ImportReport::default();
+		for named in profiles {
+			let base = sanitize_name(&named.name);
+			if let Some(existing) = self.find(&base)
+				&& self.load(&existing) == named.profile
+			{
+				report.unchanged.push(existing);
+				continue;
+			}
+			let name = self.create(&self.find_unused_name(&base), &named.profile)?;
+			report.imported.push(name);
+		}
+		Ok(report)
+	}
+
 	/// Windows compares file names without their case.
 	fn contains(&self, name: &str) -> bool {
 		self.find(name).is_some()
@@ -135,6 +167,24 @@ impl ProfileLibrary {
 	}
 }
 
+/// What an import did with each profile.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportReport {
+	/// The names of the new profiles.
+	pub imported: Vec<String>,
+	/// The existing profiles that already held the same sound.
+	pub unchanged: Vec<String>,
+}
+
+/// The name without the characters that a file name cannot hold, shortened to
+/// the longest name.
+fn sanitize_name(name: &str) -> String {
+	let kept: String =
+		name.chars().filter(|character| !is_forbidden_in_name(*character)).collect();
+	let name = shorten(kept.trim(), "");
+	if validate_name(&name).is_ok() { name } else { IMPORTED_NAME.to_owned() }
+}
+
 pub fn is_default(name: &str) -> bool {
 	name.eq_ignore_ascii_case(DEFAULT_PROFILE_NAME)
 }
@@ -146,16 +196,20 @@ fn shorten(text: &str, suffix: &str) -> String {
 	format!("{}{suffix}", start.trim_end())
 }
 
+/// Windows forbids these characters in file names, and a period would start the
+/// extension.
+fn is_forbidden_in_name(character: char) -> bool {
+	character.is_control()
+		|| matches!(
+			character,
+			'<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '.'
+		)
+}
+
 /// The name without outer spaces, if Windows accepts it as a file name.
 fn validate_name(name: &str) -> Result<&str, ProfileError> {
 	let name = name.trim();
-	let has_invalid_character = name.chars().any(|character| {
-		character.is_control()
-			|| matches!(
-				character,
-				'<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '.'
-			)
-	});
+	let has_invalid_character = name.chars().any(is_forbidden_in_name);
 	let is_valid = !name.is_empty()
 		&& name.chars().count() <= MAX_NAME_LENGTH
 		&& !has_invalid_character
