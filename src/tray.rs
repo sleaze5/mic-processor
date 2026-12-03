@@ -66,6 +66,12 @@ impl WindowHandle {
 		unsafe { IsWindowVisible(self.hwnd()).as_bool() }
 	}
 
+	/// Whether the window is on the screen: visible and not minimized.
+	pub fn is_shown(self) -> bool {
+		// SAFETY: A stale handle only gives false.
+		self.is_visible() && !unsafe { IsIconic(self.hwnd()).as_bool() }
+	}
+
 	fn show(self) {
 		// SAFETY: A stale handle only makes the calls fail. Windows may refuse the
 		// foreground, and then the window flashes in the taskbar.

@@ -64,7 +64,6 @@ impl MainWindow {
 
 	fn render_signals(&self) -> Div {
 		let [mixed_input, processed_output] = self.displayed_levels;
-		let spans = self.waveform_spans.iter().copied().collect();
 		div()
 			.flex()
 			.flex_col()
@@ -96,9 +95,9 @@ impl MainWindow {
 					.border_1()
 					.border_color(theme::border())
 					.tooltip(text_tooltip(
-						"Each column is 10 ms. Gray is what the chain removed",
+						"The last 5 seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed",
 					))
-					.child(waveform(spans)),
+					.child(waveform(&self.waveform)),
 			)
 			.child(
 				div()

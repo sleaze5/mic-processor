@@ -19,11 +19,10 @@ use crate::chain_editor::EffectKey;
 /// The card shows this many values while it is collapsed.
 const SUMMARY_VALUE_COUNT: usize = 3;
 
-/// A displayed gain reduction falls by 30 dB per second.
-const REDUCTION_FALL_PER_REFRESH: f32 = 1.0;
+const REDUCTION_FALL_DECIBELS_PER_SECOND: f32 = 30.0;
 
 /// A displayed voice probability falls from 1 to 0 in 0.5 seconds.
-const VOICE_FALL_PER_REFRESH: f32 = 0.067;
+const VOICE_FALL_PER_SECOND: f32 = 2.0;
 
 /// The levels that the meters of one effect show.
 #[derive(Clone, Copy, Debug, Default)]
@@ -35,17 +34,19 @@ pub(super) struct DisplayedEffect {
 }
 
 impl DisplayedEffect {
-	pub fn follow(self, measured: EffectLevels) -> Self {
+	/// The levels after `seconds`, in which the effect measured `measured`.
+	pub fn follow(self, measured: EffectLevels, seconds: f32) -> Self {
 		let level = |peak| SignalLevel { peak, rms: 0.0 };
 		Self {
-			input: self.input.follow(level(measured.input_peak)),
-			output: self.output.follow(level(measured.output_peak)),
-			gain_reduction_decibels: measured
-				.gain_reduction_decibels
-				.max(self.gain_reduction_decibels - REDUCTION_FALL_PER_REFRESH),
+			input: self.input.follow(level(measured.input_peak), seconds),
+			output: self.output.follow(level(measured.output_peak), seconds),
+			gain_reduction_decibels: measured.gain_reduction_decibels.max(
+				self.gain_reduction_decibels
+					- REDUCTION_FALL_DECIBELS_PER_SECOND * seconds,
+			),
 			voice_probability: measured
 				.voice_probability
-				.max(self.voice_probability - VOICE_FALL_PER_REFRESH),
+				.max(self.voice_probability - VOICE_FALL_PER_SECOND * seconds),
 		}
 	}
 }

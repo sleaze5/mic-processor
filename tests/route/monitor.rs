@@ -120,21 +120,22 @@ fn route_restarts_its_monitor_any_number_of_times() {
 }
 
 #[test]
-fn waveform_span_holds_the_extremes_of_10_ms() {
+fn waveform_span_holds_the_extremes_of_2_ms() {
 	let mut route = mono_route();
-	// A single sample stands out in each half of a 10 ms packet.
+	// A single sample stands out in each half of the first 2 ms of a 10 ms packet.
 	let mut packet = vec![0; PERIOD_BYTES];
-	packet[400..404].copy_from_slice(&0.75_f32.to_le_bytes());
-	packet[1600..1604].copy_from_slice(&(-0.25_f32).to_le_bytes());
+	packet[40..44].copy_from_slice(&0.75_f32.to_le_bytes());
+	packet[300..304].copy_from_slice(&(-0.25_f32).to_le_bytes());
 
 	route.capture.process(&packet);
-	route.capture.process(&vec![0; PERIOD_BYTES]);
 
 	let expected = SampleRange { minimum: -0.25, maximum: 0.75 };
-	let span = route.controls.take_waveform_span().expect("10 ms passed");
+	let span = route.controls.take_waveform_span().expect("2 ms passed");
 	assert_eq!(span.mixed_input, expected);
 	assert_eq!(span.processed_output, expected);
-	let silent_span = route.controls.take_waveform_span().expect("20 ms passed");
-	assert_eq!(silent_span.mixed_input, SampleRange::default());
+	for _ in 1..5 {
+		let silent_span = route.controls.take_waveform_span().expect("10 ms passed");
+		assert_eq!(silent_span.mixed_input, SampleRange::default());
+	}
 	assert!(route.controls.take_waveform_span().is_none());
 }

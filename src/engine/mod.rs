@@ -26,7 +26,7 @@ pub use route::{
 pub use streams::{
 	Engine, EngineError, EngineRoute, LatencyParts, RouteDetails, StreamRole,
 };
-pub use waveform::{SampleRange, WaveformSpan};
+pub use waveform::{SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan};
 
 /// The sample rate of all processing. Every input is resampled to it, and every
 /// output is resampled from it.

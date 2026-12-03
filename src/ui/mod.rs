@@ -27,16 +27,16 @@ mod tray_menu;
 mod waveform;
 
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
 	App, Application, Bounds, Context, FocusHandle, Pixels, ScrollHandle, SharedString,
 	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
 	point, prelude::*, px, relative, size,
 };
-use mic_processor::engine::{SignalLevel, WaveformSpan};
+use mic_processor::engine::SignalLevel;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
@@ -50,21 +50,20 @@ use keyboard::KeyboardNavigation;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
 use title_bar::{TitleBarStatus, title_bar};
+use waveform::WaveformHistory;
 
-/// About 30 updates per second keep the meters smooth without wasted redraws.
-const REFRESH_INTERVAL: Duration = Duration::from_millis(33);
-/// A displayed peak falls by this factor per refresh, about 20 dB per second.
-const PEAK_FALL_PER_REFRESH: f32 = 0.927;
-/// The share of a new RMS value in the displayed RMS per refresh, for a time
-/// constant of about 100 ms.
-const RMS_SMOOTHING_PER_REFRESH: f32 = 0.3;
-/// The held peak stays for 1.5 seconds before it falls.
-const PEAK_HOLD_REFRESHES: u32 = 45;
-/// The clip light stays on for 2 seconds after the peak reached full scale.
-const CLIP_HOLD_REFRESHES: u32 = 60;
-
-/// The waveforms keep 40 seconds, more than a dock of 4000 pixels shows.
-const WAVEFORM_CAPACITY_SPANS: usize = 4000;
+/// The timer follows the route, the tray, and the status about 30 times per
+/// second. While the route runs, the meters draw at the refresh rate of the
+/// monitor instead.
+const POLL_INTERVAL: Duration = Duration::from_millis(33);
+/// The window drew a frame this recently, so its frames keep drawing on their own.
+const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
+const PEAK_FALL_DECIBELS_PER_SECOND: f32 = 20.0;
+const RMS_TIME_CONSTANT_SECONDS: f32 = 0.1;
+/// The held peak stays this long before it falls.
+const PEAK_HOLD_SECONDS: f32 = 1.5;
+/// The clip light stays on this long after the peak reached full scale.
+const CLIP_HOLD_SECONDS: f32 = 2.0;
 
 /// Wide enough for the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
@@ -144,35 +143,43 @@ struct DisplayedLevel {
 	peak: f32,
 	rms: f32,
 	held_peak: f32,
-	hold_refreshes_left: u32,
-	clip_refreshes_left: u32,
+	hold_seconds_left: f32,
+	clip_seconds_left: f32,
 }
 
 impl DisplayedLevel {
-	fn follow(self, measured: SignalLevel) -> Self {
-		let (held_peak, hold_refreshes_left) = if measured.peak >= self.held_peak {
-			(measured.peak, PEAK_HOLD_REFRESHES)
-		} else if self.hold_refreshes_left > 0 {
-			(self.held_peak, self.hold_refreshes_left - 1)
+	/// The level after `seconds`, in which the route measured `measured`. The
+	/// motion depends on time alone, so it looks the same at every refresh rate.
+	fn follow(self, measured: SignalLevel, seconds: f32) -> Self {
+		let peak_fall = decibels_to_factor(-PEAK_FALL_DECIBELS_PER_SECOND * seconds);
+		let (held_peak, hold_seconds_left) = if measured.peak >= self.held_peak {
+			(measured.peak, PEAK_HOLD_SECONDS)
+		} else if self.hold_seconds_left > 0.0 {
+			(self.held_peak, self.hold_seconds_left - seconds)
 		} else {
-			(self.held_peak * PEAK_FALL_PER_REFRESH, 0)
+			(self.held_peak * peak_fall, 0.0)
 		};
+		let rms_share = 1.0 - (-seconds / RMS_TIME_CONSTANT_SECONDS).exp();
 		Self {
 			held_peak,
-			hold_refreshes_left,
-			peak: measured.peak.max(self.peak * PEAK_FALL_PER_REFRESH),
-			rms: self.rms + (measured.rms - self.rms) * RMS_SMOOTHING_PER_REFRESH,
-			clip_refreshes_left: if measured.peak >= 1.0 {
-				CLIP_HOLD_REFRESHES
+			hold_seconds_left,
+			peak: measured.peak.max(self.peak * peak_fall),
+			rms: self.rms + (measured.rms - self.rms) * rms_share,
+			clip_seconds_left: if measured.peak >= 1.0 {
+				CLIP_HOLD_SECONDS
 			} else {
-				self.clip_refreshes_left.saturating_sub(1)
+				(self.clip_seconds_left - seconds).max(0.0)
 			},
 		}
 	}
 
 	fn is_clipping(self) -> bool {
-		self.clip_refreshes_left > 0
+		self.clip_seconds_left > 0.0
 	}
+}
+
+fn decibels_to_factor(decibels: f32) -> f32 {
+	10_f32.powf(decibels / 20.0)
 }
 
 /// What the window remembers of the panel of each effect.
@@ -198,8 +205,10 @@ struct MainWindow {
 	controller: RouteController,
 	/// The mixed input and the processed output.
 	displayed_levels: [DisplayedLevel; 2],
-	/// The newest span is the last.
-	waveform_spans: VecDeque<WaveformSpan>,
+	waveform: WaveformHistory,
+	/// When the window drew its last frame, for the motion of the meters.
+	last_frame: Option<Instant>,
+	native_handle: Option<WindowHandle>,
 	open_menu: Option<(SelectId, OpenMenu)>,
 	/// The focus returns here when the menu closes.
 	focus_before_menu: Option<FocusHandle>,
@@ -282,7 +291,9 @@ impl MainWindow {
 		Self {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 2],
-			waveform_spans: VecDeque::with_capacity(WAVEFORM_CAPACITY_SPANS),
+			waveform: WaveformHistory::new(),
+			last_frame: None,
+			native_handle: main_window_handle,
 			open_menu: None,
 			focus_before_menu: None,
 			content_scroll,
@@ -311,16 +322,19 @@ impl MainWindow {
 		cx.spawn(async move |this, cx| {
 			let mut tray_menu = None;
 			loop {
-				cx.background_executor().timer(REFRESH_INTERVAL).await;
+				cx.background_executor().timer(POLL_INTERVAL).await;
 				let is_menu_requested = this.update(cx, |main_window, cx| {
 					if main_window.tray.as_ref().is_some_and(Tray::is_exit_requested) {
 						cx.quit();
 						return false;
 					}
 					if main_window.controller.poll() {
-						main_window.update_signals();
-						// A hidden window draws nothing.
-						if main_window_handle.is_none_or(WindowHandle::is_visible) {
+						main_window.take_waveform_spans();
+						// A hidden window draws nothing, and a window that draws frames
+						// draws the next one on its own.
+						if main_window_handle.is_none_or(WindowHandle::is_shown)
+							&& !main_window.is_drawing_frames()
+						{
 							cx.notify();
 						}
 					}
@@ -342,7 +356,33 @@ impl MainWindow {
 		})
 	}
 
-	fn update_signals(&mut self) {
+	fn is_drawing_frames(&self) -> bool {
+		self.last_frame.is_some_and(|last_frame| last_frame.elapsed() < FRAME_TIMEOUT)
+	}
+
+	/// Moves the meters and the waveforms to this frame, and asks for the next
+	/// frame while the route runs and the window is on the screen.
+	fn draw_frame(&mut self, window: &Window) {
+		let now = Instant::now();
+		let seconds = self
+			.last_frame
+			.map_or(0.0, |last_frame| now.duration_since(last_frame).as_secs_f32());
+		self.last_frame = Some(now);
+		self.update_signals(seconds);
+		if self.controller.engine().is_some()
+			&& self.native_handle.is_none_or(WindowHandle::is_shown)
+		{
+			window.request_animation_frame();
+		}
+	}
+
+	fn take_waveform_spans(&mut self) {
+		while let Some(span) = self.controller.take_waveform_span() {
+			self.waveform.push(span);
+		}
+	}
+
+	fn update_signals(&mut self, seconds: f32) {
 		let measured = self
 			.controller
 			.engine()
@@ -350,8 +390,8 @@ impl MainWindow {
 			.unwrap_or_default();
 		let [mixed_input, processed_output] = self.displayed_levels;
 		self.displayed_levels = [
-			mixed_input.follow(measured.mixed_input),
-			processed_output.follow(measured.processed_output),
+			mixed_input.follow(measured.mixed_input, seconds),
+			processed_output.follow(measured.processed_output, seconds),
 		];
 		self.displayed_effects = self
 			.controller
@@ -363,15 +403,12 @@ impl MainWindow {
 					.get(&effect.key)
 					.copied()
 					.unwrap_or_default();
-				(effect.key, displayed.follow(effect.state.meters().take()))
+				(effect.key, displayed.follow(effect.state.meters().take(), seconds))
 			})
 			.collect();
-		while let Some(span) = self.controller.take_waveform_span() {
-			if self.waveform_spans.len() == WAVEFORM_CAPACITY_SPANS {
-				self.waveform_spans.pop_front();
-			}
-			self.waveform_spans.push_back(span);
-		}
+		self.take_waveform_spans();
+		let block_size = self.controller.settings().block_size.sample_count();
+		self.waveform.advance(f64::from(seconds), block_size);
 	}
 
 	fn open_menu_of(&self, select: SelectId) -> Option<OpenMenu> {
@@ -452,6 +489,7 @@ impl Render for MainWindow {
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> impl IntoElement {
+		self.draw_frame(window);
 		div()
 			.size_full()
 			.capture_any_mouse_down(cx.listener(|main_window, _, _, cx| {
