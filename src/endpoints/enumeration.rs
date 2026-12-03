@@ -81,8 +81,12 @@ impl From<WasapiError> for EndpointListError {
 
 impl fmt::Display for EndpointListError {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-		write!(formatter, "could not list the audio devices: {}", self.0)
+		formatter.write_str("Could not list the audio devices. Try again.")
 	}
 }
 
-impl std::error::Error for EndpointListError {}
+impl std::error::Error for EndpointListError {
+	fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+		Some(&self.0)
+	}
+}

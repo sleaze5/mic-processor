@@ -443,7 +443,7 @@ impl RouteController {
 
 	fn save_profile(&mut self) {
 		if let Err(error) = self.chain_editor.save() {
-			self.notice = Some(format!("Could not save the profile: {error}"));
+			self.notice = Some(error.to_string());
 		}
 	}
 

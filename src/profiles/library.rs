@@ -182,7 +182,7 @@ impl fmt::Display for ProfileError {
 		match self {
 			Self::InvalidName => write!(
 				formatter,
-				"Use 1 to {MAX_NAME_LENGTH} characters without < > : \" / \\ | ? * or a period."
+				"Use 1 to {MAX_NAME_LENGTH} characters without < > : \" / \\ | ? * or a period. Windows reserves names such as CON and NUL."
 			),
 			Self::NameTaken => {
 				formatter.write_str("Another profile has this name. Use another name.")
