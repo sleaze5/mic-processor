@@ -9,6 +9,7 @@ mod drift;
 mod format;
 mod load;
 mod loudness;
+mod monitor_volume;
 mod route;
 mod spectrum;
 mod streams;
@@ -24,6 +25,7 @@ pub use channel_mix::{ChannelMix, InvalidChannelWeight};
 pub use format::{SampleEncoding, StreamFormat};
 pub use load::{LoadSample, ProcessingLoad, ProcessorUsage};
 pub use loudness::Loudness;
+pub use monitor_volume::MonitorVolume;
 pub use route::{
 	CaptureProcessor, OutputMeters, RenderProcessor, Route, RouteControls, RouteError,
 	RouteMeters, RouteParameters, SignalLevel, SignalLevels, create_route,

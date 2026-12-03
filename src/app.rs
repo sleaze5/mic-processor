@@ -10,7 +10,7 @@ use mic_processor::endpoints::{
 };
 use mic_processor::engine::{
 	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
-	EngineRoute, Spectra, WaveformSpan,
+	EngineRoute, MonitorVolume, Spectra, WaveformSpan,
 };
 use mic_processor::profiles::{DEFAULT_PROFILE_NAME, Profile, ProfileError, ProfileLibrary};
 use mic_processor::settings::{Settings, SettingsFile, SignalView};
@@ -157,6 +157,18 @@ impl RouteController {
 	}
 
 	/// Shows the waveforms or the spectra in the dock. It never touches the route.
+	/// Changes the volume of monitoring at once, and saves it when `is_final`,
+	/// such as at the end of a drag.
+	pub fn set_monitor_volume(&mut self, volume: MonitorVolume, is_final: bool) {
+		self.settings.monitor_volume = volume;
+		if let Some(engine) = &self.engine {
+			engine.controls().set_monitor_volume(volume);
+		}
+		if is_final {
+			self.save_settings();
+		}
+	}
+
 	pub fn select_signal_view(&mut self, signal_view: SignalView) {
 		self.settings.signal_view = signal_view;
 		self.save_settings();
@@ -658,6 +670,7 @@ impl RouteController {
 		};
 		match Engine::start(&route) {
 			Ok(engine) => {
+				engine.controls().set_monitor_volume(self.settings.monitor_volume);
 				self.engine = Some(engine);
 				self.status = RouteStatus::Running;
 				let outcome = self.edit_chain(|editor, chain| match chain {

@@ -17,7 +17,7 @@ use super::load::ProcessingLoad;
 use super::loudness::{Loudness, LoudnessMeter, PublishedLoudness};
 use super::spectrum::{Spectra, SpectrumFeed, create_spectra};
 use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
-use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
+use super::{BlockSize, ChannelMix, MonitorVolume, PROCESSING_SAMPLE_RATE, StreamFormat};
 
 /// One second of processed audio, plus room for the largest block.
 const QUEUE_CAPACITY_FRAMES: usize =
@@ -71,10 +71,18 @@ pub struct RouteControls {
 	buffered_frames: usize,
 	monitor_queues: Producer<Producer<f32>>,
 	retired_monitor_queues: Consumer<Producer<f32>>,
+	/// The bits of the `f32` gain of monitoring, which every monitor output reads.
+	monitor_gain_bits: Arc<AtomicU32>,
 	processing_load: Arc<ProcessingLoad>,
 }
 
 impl RouteControls {
+	/// Changes the volume of the current and every later monitor output. The
+	/// change ramps over one device period.
+	pub fn set_monitor_volume(&self, volume: MonitorVolume) {
+		self.monitor_gain_bits.store(volume.gain().to_bits(), Relaxed);
+	}
+
 	pub fn set_channel_mix(&self, mix: &ChannelMix) -> Result<(), RouteError> {
 		if mix.channel_count() != self.channel_mix.channel_count() {
 			return Err(RouteError::ChannelMixMismatch);
@@ -112,6 +120,7 @@ impl RouteControls {
 			consumer,
 			Arc::default(),
 			Arc::clone(&self.processing_load),
+			Some(Arc::clone(&self.monitor_gain_bits)),
 		)?;
 		self.monitor_queues
 			.push(producer)
@@ -188,6 +197,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		consumer,
 		Arc::clone(&meters.output),
 		Arc::clone(&meters.processing_load),
+		None,
 	)?;
 	let controls = RouteControls {
 		channel_mix,
@@ -197,6 +207,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		buffered_frames,
 		monitor_queues,
 		retired_monitor_queues,
+		monitor_gain_bits: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
 		processing_load: Arc::clone(&meters.processing_load),
 	};
 	Ok(Route { capture, render, meters, controls })
@@ -375,6 +386,10 @@ pub struct RenderProcessor {
 	is_primed: bool,
 	meters: Arc<OutputMeters>,
 	processing_load: Arc<ProcessingLoad>,
+	/// The bits of the target gain of a monitor output. The output device has no
+	/// gain.
+	target_gain_bits: Option<Arc<AtomicU32>>,
+	gain: f32,
 }
 
 impl RenderProcessor {
@@ -387,6 +402,7 @@ impl RenderProcessor {
 		queue: Consumer<f32>,
 		meters: Arc<OutputMeters>,
 		processing_load: Arc<ProcessingLoad>,
+		target_gain_bits: Option<Arc<AtomicU32>>,
 	) -> Result<Self, RouteError> {
 		if format.sample_rate == 0 {
 			return Err(RouteError::UnsupportedSampleRate);
@@ -409,8 +425,12 @@ impl RenderProcessor {
 			drift: DriftController::new(target_frames),
 			prime_frames: target_frames + period_frames,
 			is_primed: false,
+			gain: target_gain_bits
+				.as_ref()
+				.map_or(1.0, |bits| f32::from_bits(bits.load(Relaxed))),
 			meters,
 			processing_load,
+			target_gain_bits,
 		})
 	}
 
@@ -438,13 +458,23 @@ impl RenderProcessor {
 		let frame_bytes = self.format.bytes_per_frame();
 		let sample_bytes = self.format.encoding.bytes_per_sample();
 		let frame_count = device_buffer.len() / frame_bytes;
+		let target_gain = self
+			.target_gain_bits
+			.as_ref()
+			.map_or(1.0, |bits| f32::from_bits(bits.load(Relaxed)));
+		#[expect(clippy::cast_precision_loss, reason = "A period is a small integer.")]
+		let gain_step = (target_gain - self.gain) / frame_count.max(1) as f32;
 		for frame in device_buffer.chunks_exact_mut(frame_bytes) {
 			let sample = if self.is_primed { self.next_sample() } else { 0.0 };
+			self.gain += gain_step;
+			let sample = sample * self.gain;
 			for channel in frame.chunks_exact_mut(sample_bytes) {
 				self.format.encoding.encode(sample, channel);
 			}
 		}
 
+		// The ramp ends exactly at the target.
+		self.gain = target_gain;
 		let queued_frames = self.queue.slots();
 		self.meters.queued_frames.store(saturating_u32(queued_frames), Relaxed);
 		if self.is_primed {

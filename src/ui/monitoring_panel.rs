@@ -1,10 +1,15 @@
-//! The monitoring section of the dock: the switch and the monitor device.
+//! The monitoring section of the dock: the switch, the monitor device, and the
+//! volume.
+
+use std::rc::Rc;
 
 use gpui::{AnyElement, Context, Div, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection};
+use mic_processor::engine::MonitorVolume;
 
 use super::controls::{
-	SelectOption, SelectSetup, icon, muted_text, select, switch, text_tooltip,
+	SelectOption, SelectSetup, SliderSetup, icon, muted_text, select, slider, switch,
+	text_tooltip,
 };
 use super::input_panel::endpoint_option;
 use super::{MainWindow, SelectId, icons, theme};
@@ -49,7 +54,62 @@ impl MainWindow {
 					),
 			)
 			.child(self.render_monitor_select(window, cx))
+			.child(self.render_monitor_volume(window, cx))
 			.child(status)
+	}
+
+	/// The slider moves in dB, so that equal steps sound equal.
+	fn render_monitor_volume(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> impl IntoElement + use<> {
+		let span = MonitorVolume::HIGHEST_DECIBELS - MonitorVolume::LOWEST_DECIBELS;
+		let volume = self.controller.settings().monitor_volume;
+		let setup = SliderSetup {
+			id: "monitor-volume".into(),
+			fraction: (volume.decibels() - MonitorVolume::LOWEST_DECIBELS) / span,
+			track_bounds: Rc::clone(&self.monitor_volume_track_bounds),
+			is_dragging: self.is_dragging_monitor_volume,
+		};
+		let volume_slider = slider(
+			setup,
+			|main_window: &mut Self, _| main_window.is_dragging_monitor_volume = true,
+			move |main_window, fraction, is_final, cx| {
+				let decibels =
+					(MonitorVolume::LOWEST_DECIBELS + fraction * span).round();
+				main_window
+					.controller
+					.set_monitor_volume(MonitorVolume::nearest(decibels), is_final);
+				if is_final {
+					main_window.is_dragging_monitor_volume = false;
+				}
+				cx.notify();
+			},
+			window,
+			cx,
+		);
+		div()
+			.id("monitor-volume-row")
+			.flex()
+			.items_center()
+			.gap_3()
+			.tooltip(text_tooltip(
+				"The volume of monitoring, from -60 dB to 0 dB. It never changes the output device",
+			))
+			.child(div().flex_none().text_xs().child("Volume"))
+			.child(volume_slider)
+			.child(
+				div()
+					.w(theme::MONITOR_VOLUME_WIDTH)
+					.flex_none()
+					.flex()
+					.justify_end()
+					.text_xs()
+					.font_family(theme::MONOSPACE_FONT)
+					.text_color(theme::text_muted())
+					.child(format!("{:.0} dB", volume.decibels())),
+			)
 	}
 
 	fn render_monitor_select(

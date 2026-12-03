@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 
 use mic_processor::endpoints::{Cable, EndpointId};
-use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix};
+use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 use mic_processor::settings::{Settings, SettingsFile, SignalView};
 
 use common::TestDirectory;
@@ -23,6 +23,7 @@ fn customized_settings() -> Settings {
 		monitor: Some(EndpointId::new("{0.0.0.00000000}.{headphones}")),
 		profile: Some("Stream".to_owned()),
 		signal_view: SignalView::Spectrum,
+		monitor_volume: MonitorVolume::nearest(-12.5),
 	}
 }
 
@@ -58,7 +59,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 4,
+			"version": 5,
 			"input": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"cable": {
@@ -69,6 +70,7 @@ fn saved_file_has_the_versioned_format() {
 			"monitor": "{0.0.0.00000000}.{headphones}",
 			"profile": "Stream",
 			"signal_view": "spectrum",
+			"monitor_volume": -12.5,
 		})
 	);
 }
@@ -115,7 +117,7 @@ fn invalid_field_gets_its_default_and_keeps_the_others() {
 #[test]
 fn unreadable_files_move_to_the_backup() {
 	for (case, contents) in [
-		("newer-version", r#"{ "version": 5, "capture_mode": "shared" }"#),
+		("newer-version", r#"{ "version": 99, "capture_mode": "shared" }"#),
 		("invalid-json", "{ not json"),
 		("missing-version", r#"{ "capture_mode": "shared" }"#),
 	] {
@@ -147,4 +149,20 @@ fn version_3_file_shows_the_waveform() {
 	assert_eq!(settings.signal_view, SignalView::Waveform);
 	assert_eq!(settings.block_size, BlockSize::try_from(960).unwrap());
 	assert_eq!(settings.profile.as_deref(), Some("Stream"));
+	assert_eq!(settings.monitor_volume.decibels(), 0.0);
+}
+
+#[test]
+fn monitor_volume_outside_its_range_gets_the_default() {
+	let directory = TestDirectory::new("monitor-volume");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 5, "monitor_volume": 6.0, "block_size": 960 }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(settings.monitor_volume, MonitorVolume::default());
+	assert_eq!(settings.block_size, BlockSize::try_from(960).unwrap());
 }

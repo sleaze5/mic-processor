@@ -1,8 +1,8 @@
 //! Monitoring, the waveforms, and the spectra of a route.
 
 use mic_processor::engine::{
-	BlockSize, ChannelMix, Route, RouteParameters, SampleEncoding, SampleRange,
-	StreamFormat, bin_frequency, create_route,
+	BlockSize, ChannelMix, MonitorVolume, Route, RouteParameters, SampleEncoding,
+	SampleRange, StreamFormat, bin_frequency, create_route,
 };
 
 use crate::simulation::{amplitude_at, sine, tone_frequency};
@@ -40,14 +40,18 @@ fn samples(buffer: &[u8]) -> Vec<f32> {
 	buffer.as_chunks::<4>().0.iter().map(|sample| f32::from_le_bytes(*sample)).collect()
 }
 
-/// Runs a route for 3 seconds, with a monitor from 1 second to 2 seconds.
-fn run_with_monitor(has_monitor: bool) -> (Vec<f32>, Vec<f32>) {
+/// Runs a route for 3 seconds, with a monitor at `volume` from 1 second to 2
+/// seconds.
+fn run_with_monitor(volume: Option<MonitorVolume>) -> (Vec<f32>, Vec<f32>) {
 	let mut route = mono_route();
 	let mut monitor = None;
 	let (mut output, mut monitored) = (Vec::new(), Vec::new());
 	let mut buffer = vec![0; PERIOD_BYTES];
 	for period in 0..300 {
-		if period == 100 && has_monitor {
+		if period == 100
+			&& let Some(volume) = volume
+		{
+			route.controls.set_monitor_volume(volume);
 			monitor = Some(
 				route
 					.controls
@@ -71,7 +75,7 @@ fn run_with_monitor(has_monitor: bool) -> (Vec<f32>, Vec<f32>) {
 
 #[test]
 fn monitor_plays_the_processed_signal() {
-	let (_, monitored) = run_with_monitor(true);
+	let (_, monitored) = run_with_monitor(Some(MonitorVolume::default()));
 
 	let last_half = &monitored[24_000..];
 	let measured_hz = tone_frequency(last_half, 48_000.0);
@@ -82,10 +86,20 @@ fn monitor_plays_the_processed_signal() {
 
 #[test]
 fn starting_and_stopping_the_monitor_never_changes_the_output() {
-	let (with_monitor, _) = run_with_monitor(true);
-	let (without_monitor, _) = run_with_monitor(false);
+	let (with_monitor, _) = run_with_monitor(Some(MonitorVolume::nearest(-20.0)));
+	let (without_monitor, _) = run_with_monitor(None);
 
 	assert_eq!(with_monitor, without_monitor);
+}
+
+#[test]
+fn monitor_volume_changes_only_the_monitor() {
+	let (_, monitored) = run_with_monitor(Some(MonitorVolume::nearest(-20.0)));
+
+	// -20 dB is a tenth of the amplitude of 0.5.
+	let last_half = &monitored[24_000..];
+	let amplitude = amplitude_at(last_half, tone_frequency(last_half, 48_000.0), 48_000.0);
+	assert!((amplitude - 0.05).abs() < 0.001, "amplitude {amplitude}");
 }
 
 #[test]

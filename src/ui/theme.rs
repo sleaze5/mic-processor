@@ -60,6 +60,8 @@ pub const VALUE_FIELD_WIDTH: Rems = Rems(5.75);
 pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
 pub const WEIGHT_WIDTH: Rems = Rems(2.125);
 pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);
+/// Holds "-60 dB" in the monospace font at the extra small size.
+pub const MONITOR_VOLUME_WIDTH: Rems = Rems(3.0);
 pub const ICON_SIZE: Rems = Rems(0.875);
 pub const STATUS_DOT_SIZE: Pixels = px(6.0);
 pub const METER_HEIGHT: Pixels = px(7.0);

@@ -105,7 +105,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/waveform.rs`: the waveforms of both signal taps over each other for the last 5 seconds, one column per device pixel, on a decibel scale with labeled grid lines. They scroll smoothly at the refresh rate of the monitor.
 - `src/ui/spectrum.rs`: the spectra of both signal taps over each other from 20 Hz to 20 kHz, with the held peaks of the processed output, on a logarithmic frequency scale with labeled grid lines.
 - `src/ui/meter.rs`: the level bar with its green, yellow, and red zones, the RMS and held peak marks, the decibel scale, and the bars of gain reduction, voice probability, and the gain of the leveler from the middle.
-- `src/ui/monitoring_panel.rs`: the monitoring section of the dock.
+- `src/ui/monitoring_panel.rs`: the monitoring section of the dock, with the switch, the monitor device, and the volume.
 - `src/ui/diagnostics_panel.rs`: the collapsed card with exact formats, periods, the latency parts, the drift correction, dropouts, and endpoint IDs.
 
 ## Honest UI

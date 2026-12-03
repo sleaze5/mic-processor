@@ -1,5 +1,5 @@
 //! App settings that are not part of a profile: the devices, the capture mode,
-//! the block size, and the view of the signal dock.
+//! the block size, the view of the signal dock, and the monitoring volume.
 
 use std::io;
 use std::path::PathBuf;
@@ -8,16 +8,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::endpoints::{Cable, EndpointId};
-use crate::engine::{BlockSize, CaptureMode, ChannelMix};
+use crate::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 4;
+const SETTINGS_VERSION: u32 = 5;
 /// The array length makes the compiler check that each older version has a
 /// migration.
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] =
-	[add_monitor, add_profile, add_signal_view];
+	[add_monitor, add_profile, add_signal_view, add_monitor_volume];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -41,6 +41,8 @@ pub struct Settings {
 	pub profile: Option<String>,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub signal_view: SignalView,
+	#[serde(deserialize_with = "deserialize_or_default")]
+	pub monitor_volume: MonitorVolume,
 }
 
 /// What the signal dock shows over time or frequency.
@@ -94,5 +96,11 @@ fn add_profile(mut document: Map<String, Value>) -> Map<String, Value> {
 /// Version 3 always showed the waveform.
 fn add_signal_view(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("signal_view".to_owned(), Value::from("waveform"));
+	document
+}
+
+/// Version 4 monitored at 0 dB.
+fn add_monitor_volume(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("monitor_volume".to_owned(), Value::from(0.0));
 	document
 }

@@ -224,6 +224,8 @@ struct MainWindow {
 	/// The user selected Custom, so every channel shows.
 	is_custom_mix: bool,
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
+	is_dragging_monitor_volume: bool,
+	monitor_volume_track_bounds: Rc<Cell<Bounds<Pixels>>>,
 	/// The index of the effect before which a dragged effect lands.
 	drop_gap: Option<usize>,
 	effect_panels: EffectPanels,
@@ -308,6 +310,8 @@ impl MainWindow {
 			dragged_channel: None,
 			is_custom_mix: false,
 			channel_track_bounds: Vec::new(),
+			is_dragging_monitor_volume: false,
+			monitor_volume_track_bounds: Rc::default(),
 			drop_gap: None,
 			effect_panels: EffectPanels::default(),
 			displayed_effects: HashMap::new(),
