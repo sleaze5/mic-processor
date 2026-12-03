@@ -4,7 +4,6 @@ use wasapi::{Device, DeviceEnumerator, Direction, Role, WasapiError};
 
 use super::{Endpoint, EndpointDirection, EndpointId};
 
-/// Lists the active render and capture endpoints.
 pub fn list_endpoints() -> Result<Vec<Endpoint>, EndpointListError> {
 	let enumerator = create_enumerator()?;
 	let mut endpoints = Vec::new();
@@ -18,13 +17,11 @@ pub fn list_endpoints() -> Result<Vec<Endpoint>, EndpointListError> {
 	Ok(endpoints)
 }
 
-/// The default microphone of Windows for the console role, if one exists.
 pub fn find_default_capture_endpoint() -> Result<Option<EndpointId>, EndpointListError>
 {
 	find_default_endpoint(Direction::Capture)
 }
 
-/// The default playback device of Windows for the console role, if one exists.
 pub fn find_default_render_endpoint() -> Result<Option<EndpointId>, EndpointListError> {
 	find_default_endpoint(Direction::Render)
 }
@@ -40,8 +37,7 @@ fn find_default_endpoint(
 }
 
 pub(super) fn create_enumerator() -> Result<DeviceEnumerator, EndpointListError> {
-	// GPUI may already have initialized COM on this thread as a single-threaded
-	// apartment. Endpoint enumeration works in either apartment.
+	// Fails when GPUI already made the thread single-threaded, which also works.
 	let _ = wasapi::initialize_mta();
 	Ok(DeviceEnumerator::new()?)
 }

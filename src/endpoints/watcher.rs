@@ -7,11 +7,8 @@ use windows::Win32::Media::Audio::PKEY_AudioEngine_DeviceFormat;
 use super::enumeration::create_enumerator;
 use super::{EndpointId, EndpointListError};
 
-/// Notices when an endpoint arrives, leaves, changes its state or its format, or
-/// becomes a default, through the notifications of Windows instead of polling.
 pub struct EndpointWatcher {
 	has_changed: Arc<AtomicBool>,
-	/// The endpoints whose format the user changed, such as in Sound settings.
 	format_changes: Arc<Mutex<Vec<EndpointId>>>,
 	_registration: DeviceEventRegistration,
 }
@@ -21,7 +18,7 @@ impl EndpointWatcher {
 		let enumerator = create_enumerator()?;
 		let has_changed = Arc::new(AtomicBool::new(false));
 		let mut callbacks = DeviceEventCallbacks::new();
-		// Windows calls these on its own thread, so they only raise the flag.
+		// Windows calls these on its own thread, so they only raise a flag.
 		let flag = Arc::clone(&has_changed);
 		callbacks.set_device_state_callback(move |_, _| flag.store(true, Relaxed));
 		let flag = Arc::clone(&has_changed);
@@ -47,14 +44,12 @@ impl EndpointWatcher {
 		Ok(Self { has_changed, format_changes, _registration: registration })
 	}
 
-	/// The endpoints whose format changed since the last call.
 	pub fn take_format_changes(&self) -> Vec<EndpointId> {
 		std::mem::take(
 			&mut *self.format_changes.lock().unwrap_or_else(PoisonError::into_inner),
 		)
 	}
 
-	/// Whether an endpoint changed since the last call.
 	pub fn take_change(&self) -> bool {
 		self.has_changed.swap(false, Relaxed)
 	}

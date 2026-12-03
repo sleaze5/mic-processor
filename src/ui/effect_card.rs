@@ -1,5 +1,3 @@
-//! One effect of the chain: its order, its bypass, its meters, and its parameters.
-
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
 use mic_processor::dsp::{EffectKind, EffectLevels, EffectState, ParameterKind};
 use mic_processor::engine::SignalLevel;
@@ -16,28 +14,24 @@ use super::transfer_curve::transfer_curve;
 use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
-/// The card shows this many values while it is collapsed.
 const SUMMARY_VALUE_COUNT: usize = 3;
 
 const REDUCTION_FALL_DECIBELS_PER_SECOND: f32 = 30.0;
 
-/// A displayed voice probability falls from 1 to 0 in 0.5 seconds.
 const VOICE_FALL_PER_SECOND: f32 = 2.0;
 
-/// The levels that the meters of one effect show.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DisplayedEffect {
 	pub input: DisplayedLevel,
 	pub output: DisplayedLevel,
 	pub gain_reduction_decibels: f32,
 	pub voice_probability: f32,
-	/// The newest values of the leveler. They are slow, so they need no motion.
+	// The leveler values are slow, so they need no motion.
 	pub loudness: Option<f32>,
 	pub level_gain_decibels: f32,
 }
 
 impl DisplayedEffect {
-	/// The levels after `seconds`, in which the effect measured `measured`.
 	pub fn follow(self, measured: EffectLevels, seconds: f32) -> Self {
 		let level = |peak| SignalLevel { peak, rms: 0.0 };
 		Self {
@@ -58,7 +52,6 @@ impl DisplayedEffect {
 	}
 }
 
-/// What one card needs, apart from the window.
 #[derive(Clone)]
 pub(super) struct EffectView {
 	pub key: EffectKey,
@@ -69,7 +62,6 @@ pub(super) struct EffectView {
 }
 
 impl EffectKey {
-	/// The ID of one part of the card of this effect.
 	pub(super) fn element_id(self, part: &str) -> ElementId {
 		SharedString::from(format!("effect-{}-{part}", self.number())).into()
 	}
@@ -215,7 +207,7 @@ impl MainWindow {
 
 	fn render_effect_reset(&self, view: &EffectView, cx: &Context<Self>) -> Div {
 		let key = view.key;
-		// The space stays, so that the other buttons never move.
+		// The space stays so that the other buttons never move.
 		div().size(theme::CONTROL_HEIGHT).flex_none().when(
 			!view.state.values().has_only_defaults(),
 			|space| {
@@ -236,7 +228,6 @@ impl MainWindow {
 		)
 	}
 
-	/// What the effect does, for a new user, and its presets.
 	fn render_effect_introduction(
 		&self,
 		view: &EffectView,
@@ -259,7 +250,6 @@ impl MainWindow {
 			})
 	}
 
-	/// The presets of the effect. It shows Custom while the values match no preset.
 	fn render_preset_select(
 		&self,
 		view: &EffectView,
@@ -305,7 +295,6 @@ impl MainWindow {
 		)
 	}
 
-	/// The menu that adds an effect at the end of the chain.
 	pub(super) fn render_add_effect(
 		&self,
 		window: &Window,
@@ -405,7 +394,6 @@ fn meter_text(text: String) -> Div {
 		.justify_end()
 }
 
-/// A plain gain needs no meters. The dock shows its result.
 fn has_meters(kind: EffectKind) -> bool {
 	kind != EffectKind::Preamp
 }
@@ -420,8 +408,6 @@ fn has_gain_reduction(kind: EffectKind) -> bool {
 	)
 }
 
-/// The preset and the first values of an effect, such as "Voice · Threshold
-/// -20.0 dBFS". A value without a meaning in the current mode is left out.
 fn summary(state: &EffectState) -> String {
 	let values = state.values();
 	let preset = state.applied_preset().map(|preset| preset.name.to_owned());

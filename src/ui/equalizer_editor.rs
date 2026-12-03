@@ -1,6 +1,3 @@
-//! The editor of the Parametric EQ: the response graph with a node for each band,
-//! and the controls of the selected band.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -26,7 +23,6 @@ use crate::chain_editor::EffectKey;
 
 const LOWEST_HERTZ: f32 = 20.0;
 const HIGHEST_HERTZ: f32 = 20_000.0;
-/// The graph shows this many dB above and below 0 dB.
 const RANGE_DECIBELS: f32 = 30.0;
 const GRID_DECIBELS: [i16; 5] = [-24, -12, 0, 12, 24];
 const GRID_HERTZ: [(f32, &str); 10] = [
@@ -41,12 +37,9 @@ const GRID_HERTZ: [(f32, &str); 10] = [
 	(10_000.0, "10k"),
 	(20_000.0, "20k"),
 ];
-/// The curve has a point at every 2 pixels.
-const CURVE_STEP: f32 = 2.0;
-/// One step of the wheel makes a band this much narrower or wider.
+const CURVE_STEP_PIXELS: f32 = 2.0;
 const WHEEL_FACTOR: f32 = 1.15;
 
-/// One band of one equalizer.
 pub(super) type BandId = (EffectKey, usize);
 
 impl MainWindow {
@@ -76,7 +69,6 @@ impl MainWindow {
 		};
 		let output_gain = self.render_parameter(view, OUTPUT_GAIN, window, cx);
 		div().flex().flex_col().gap_3().child(graph).child(band_panel).child(
-			// The strip ends the panel of the effect, because it acts on all bands.
 			div()
 				.mx(-theme::PANEL_PADDING)
 				.mb(-theme::PANEL_PADDING)
@@ -143,8 +135,6 @@ impl MainWindow {
 		container
 	}
 
-	/// The band selection, and beside it the switch and the type of the selected
-	/// band.
 	fn render_band_header(
 		&mut self,
 		view: &EffectView,
@@ -244,7 +234,6 @@ impl MainWindow {
 			)
 	}
 
-	/// The values that shape the selected band, over the full width.
 	fn render_band_shape(
 		&mut self,
 		view: &EffectView,
@@ -321,7 +310,6 @@ impl MainWindow {
 		}
 	}
 
-	/// Adds a peaking band with the first free number.
 	fn add_band(&mut self, key: EffectKey, frequency: f32, gain: f32) {
 		let Some(state) = self.equalizer_state(key) else {
 			return;
@@ -361,7 +349,6 @@ impl MainWindow {
 		self.change_parameter((key, 0), state.values().get(0), true);
 	}
 
-	/// Shows the bandwidth in the other unit without a change of the response.
 	fn switch_bandwidth_unit(&mut self, id: BandId) {
 		let Some(state) = self.equalizer_state(id.0) else {
 			return;
@@ -517,7 +504,6 @@ fn render_band_tabs(
 	})
 }
 
-/// Follows the pointer over the whole window while the user drags a band.
 fn render_drag_layer(
 	id: BandId,
 	bounds: &Rc<Cell<Bounds<Pixels>>>,
@@ -530,7 +516,7 @@ fn render_drag_layer(
 		pointer_layer(window)
 			.on_mouse_move(cx.listener(
 				move |main_window, event: &MouseMoveEvent, _, cx| {
-					// After a release outside the window, the next move ends the drag.
+					// A release outside the window ends the drag on the next move.
 					let is_released = event.pressed_button != Some(MouseButton::Left);
 					main_window.drag_band(
 						id,
@@ -560,7 +546,6 @@ fn render_drag_layer(
 	)
 }
 
-/// The numbers of the bands in the list of the user.
 pub(super) fn used_bands(values: &ParameterValues) -> Vec<usize> {
 	(0..MAX_BANDS)
 		.filter(|band| values.is_on(band_parameter(*band, BandParameter::IsUsed)))
@@ -579,7 +564,6 @@ fn frequency_fraction(frequency: f32) -> f32 {
 	(frequency / LOWEST_HERTZ).ln() / (HIGHEST_HERTZ / LOWEST_HERTZ).ln()
 }
 
-/// The position from the top of the graph.
 fn gain_fraction(gain: f32) -> f32 {
 	0.5 - gain / (2.0 * RANGE_DECIBELS)
 }
@@ -600,7 +584,6 @@ fn round_to_tenths(gain: f32) -> f32 {
 	(gain * 10.0).round() / 10.0
 }
 
-/// The nearest note and its distance, such as "A4 +0 cents".
 fn note_name(frequency: f32) -> String {
 	const NAMES: [&str; 12] =
 		["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -641,8 +624,6 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	}
 }
 
-/// The response of the selected band as a thin line, and the whole response as a
-/// thick one.
 fn paint_response(
 	bounds: Bounds<Pixels>,
 	state: &EffectState,
@@ -666,7 +647,7 @@ fn paint_response(
 			} else {
 				path.line_to(position);
 			}
-			offset += px(CURVE_STEP);
+			offset += px(CURVE_STEP_PIXELS);
 		}
 		// A path that cannot be built is not painted in this frame.
 		if let Ok(path) = path.build() {
@@ -695,7 +676,7 @@ fn grid_labels() -> Vec<Div> {
 			.text_color(theme::text_muted())
 			.child(text)
 	};
-	// The outer frequencies are the edges of the graph, so their labels are left out.
+	// The outer frequencies are the edges of the graph and get no label.
 	let frequencies =
 		GRID_HERTZ[1..GRID_HERTZ.len() - 1].iter().map(|(frequency, text)| {
 			label((*text).to_owned())

@@ -19,7 +19,7 @@ fn steady_levels_follow_the_threshold_and_the_ratio() {
 		(-20.0, -20.0),
 		(-8.0, -17.0),
 		(0.0, -15.0),
-		// 20 dB above full scale keeps its headroom: -20 + 40 / 4.
+		// -20 + 40 / 4.
 		(20.0, -10.0),
 	] {
 		assert_decibels(steady_output_decibels(&hard_knee, input), expected, 0.02);
@@ -28,7 +28,7 @@ fn steady_levels_follow_the_threshold_and_the_ratio() {
 
 #[test]
 fn knee_compresses_a_quarter_of_the_slope_at_the_threshold() {
-	// At the threshold, the reduction is slope * knee / 8 = 0.75 * 12 / 8 dB.
+	// At the threshold, slope * knee / 8 = 0.75 * 12 / 8 dB.
 	let soft_knee = [("threshold", -20.0), ("ratio", 4.0), ("knee", 12.0)];
 
 	assert_decibels(steady_output_decibels(&soft_knee, -20.0), -21.125, 0.02);
@@ -41,10 +41,10 @@ fn makeup_wet_and_dry_set_the_output_level() {
 	let base = [("threshold", -20.0), ("ratio", 4.0), ("knee", 0.0)];
 	for (extra, expected) in [
 		(&[("makeup", 6.0)][..], -11.0),
-		// Half of the 15 dB that a full-scale signal loses.
+		// Half of the 15 dB that full scale loses.
 		(&[("automatic_makeup", 1.0)], -9.5),
 		(&[("wet", -60.0), ("dry", -3.0)], -11.0),
-		// The sum of the amplitudes of -17 dB and -8 dB.
+		// The amplitudes of -17 dB and -8 dB summed.
 		(&[("dry", 0.0)], -5.366),
 	] {
 		let parameters = [&base[..], extra].concat();
@@ -63,12 +63,12 @@ fn attack_and_release_reach_63_percent_in_their_time() {
 		("release", 200.0),
 	];
 	let compressor = effect_with(EffectKind::Compressor, &parameters);
-	// The steady reduction of the loud part is 10 dB.
+	// The loud part is reduced by 10 dB.
 	let output = process(&compressor, &steps(&[(0.0, 1.0), (-30.0, 1.0)]));
 
 	let after_attack = decibels(f64::from(output[sample_count(0.05)]));
 	assert_decibels(after_attack, -6.32, 0.05);
-	// The peak detector needs 23 ms to fall the 20 dB to the threshold.
+	// The peak detector takes 23 ms to fall 20 dB to the threshold.
 	let after_release = decibels(f64::from(output[sample_count(1.223)]));
 	assert_decibels(after_release, -30.0 - 3.68, 0.4);
 }
@@ -174,8 +174,8 @@ fn detector_high_pass_keeps_rumble_from_compressing() {
 		f64::from(compressor.meters().take().gain_reduction_decibels)
 	};
 
-	// The RMS level of a full-scale sine is -3.01 dBFS, and a ratio of 100 removes
-	// 99% of what exceeds the threshold.
+	// A full-scale sine has an RMS level of -3.01 dBFS.
+	// A ratio of 100 removes 99% of the excess.
 	assert_decibels(reduction_of_rumble(20.0), (20.0 - 3.01) * 0.99, 0.1);
 	// A Butterworth high pass at 100 Hz lowers 50 Hz by 12.30 dB.
 	assert_decibels(reduction_of_rumble(100.0), (20.0 - 3.01 - 12.30) * 0.99, 0.1);

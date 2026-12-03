@@ -1,14 +1,9 @@
-//! The sound that the user chose: the effects and the channel mix of the profile.
-//! They outlive the running chain, so each start of the route rebuilds the chain
-//! from them.
-
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::{ChainController, ChainError, ChannelMix, EffectId};
 use mic_processor::profiles::{
 	DEFAULT_PROFILE_NAME, Profile, ProfileEffect, ProfileError, ProfileLibrary,
 };
 
-/// Identifies an effect in the UI while the app runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectKey(u64);
 
@@ -22,8 +17,7 @@ pub struct ChainedEffect {
 	pub key: EffectKey,
 	pub state: EffectState,
 	pub is_bypassed: bool,
-	/// The place in the running chain, or `None` while the route is stopped.
-	id: Option<EffectId>,
+	id_in_chain: Option<EffectId>,
 }
 
 pub struct ChainEditor {
@@ -35,8 +29,6 @@ pub struct ChainEditor {
 }
 
 impl ChainEditor {
-	/// Loads the saved profile, or the default profile when that one no longer
-	/// exists.
 	pub fn load(saved_profile_name: Option<&str>) -> Self {
 		let library = ProfileLibrary::in_app_data();
 		let profile_name = saved_profile_name
@@ -61,7 +53,6 @@ impl ChainEditor {
 		&self.profile_name
 	}
 
-	/// Keeps the sound under another name, such as after a rename.
 	pub fn set_profile_name(&mut self, profile_name: String) {
 		self.profile_name = profile_name;
 	}
@@ -77,9 +68,7 @@ impl ChainEditor {
 		}
 	}
 
-	/// Replaces the sound with that of another profile, also in the running chain.
-	/// A removal that the chain refuses keeps the current profile, so that no
-	/// effect stays in the chain without a place in the list.
+	/// A removal that the chain refuses keeps the current profile.
 	pub fn switch(
 		&mut self,
 		profile_name: String,
@@ -87,9 +76,9 @@ impl ChainEditor {
 	) -> Result<(), ChainError> {
 		if let Some(chain) = chain.as_deref_mut() {
 			for effect in &mut self.effects {
-				if let Some(id) = effect.id {
+				if let Some(id) = effect.id_in_chain {
 					chain.remove(id)?;
-					effect.id = None;
+					effect.id_in_chain = None;
 				}
 			}
 		}
@@ -125,16 +114,14 @@ impl ChainEditor {
 		self.effects.iter().find(|effect| effect.key == key)
 	}
 
-	/// Puts every effect into a new chain. An effect that does not fit stays in the
-	/// list, outside of the chain.
 	pub fn rebuild(&mut self, chain: &mut ChainController) -> Result<(), ChainError> {
 		let mut outcome = Ok(());
 		for effect in &mut self.effects {
-			effect.id = None;
+			effect.id_in_chain = None;
 			let index = chain.entries().len();
 			match chain.add(index, effect.state.create_effect()) {
 				Ok(id) => {
-					effect.id = Some(id);
+					effect.id_in_chain = Some(id);
 					if effect.is_bypassed {
 						outcome = outcome.and(chain.set_bypassed(id, true));
 					}
@@ -145,7 +132,6 @@ impl ChainEditor {
 		outcome
 	}
 
-	/// Adds an effect at the end of the chain.
 	pub fn add(
 		&mut self,
 		kind: EffectKind,
@@ -154,7 +140,8 @@ impl ChainEditor {
 		let mut chained = self.create_chained_effect(EffectState::new(kind), false);
 		if let Some(chain) = chain {
 			let index = chain.entries().len();
-			chained.id = Some(chain.add(index, chained.state.create_effect())?);
+			chained.id_in_chain =
+				Some(chain.add(index, chained.state.create_effect())?);
 		}
 		let key = chained.key;
 		self.effects.push(chained);
@@ -169,7 +156,7 @@ impl ChainEditor {
 		let Some(index) = self.index_of(key) else {
 			return Ok(());
 		};
-		if let (Some(chain), Some(id)) = (chain, self.effects[index].id) {
+		if let (Some(chain), Some(id)) = (chain, self.effects[index].id_in_chain) {
 			chain.remove(id)?;
 		}
 		self.effects.remove(index);
@@ -186,10 +173,12 @@ impl ChainEditor {
 			return Ok(());
 		};
 		let index = index.min(self.effects.len() - 1);
-		if let (Some(chain), Some(id)) = (chain, self.effects[current_index].id) {
+		if let (Some(chain), Some(id)) =
+			(chain, self.effects[current_index].id_in_chain)
+		{
 			let chain_index = self.effects[..=index]
 				.iter()
-				.filter(|effect| effect.id.is_some())
+				.filter(|effect| effect.id_in_chain.is_some())
 				.count()
 				.saturating_sub(1);
 			chain.move_to(id, chain_index)?;
@@ -208,21 +197,20 @@ impl ChainEditor {
 		let Some(index) = self.index_of(key) else {
 			return Ok(());
 		};
-		if let (Some(chain), Some(id)) = (chain, self.effects[index].id) {
+		if let (Some(chain), Some(id)) = (chain, self.effects[index].id_in_chain) {
 			chain.set_bypassed(id, is_bypassed)?;
 		}
 		self.effects[index].is_bypassed = is_bypassed;
 		Ok(())
 	}
 
-	/// Prepares the effect again after a change of its latency.
 	pub fn replace(
 		&mut self,
 		key: EffectKey,
 		chain: Option<&mut ChainController>,
 	) -> Result<(), ChainError> {
 		match (chain, self.find(key)) {
-			(Some(chain), Some(ChainedEffect { id: Some(id), state, .. })) => {
+			(Some(chain), Some(ChainedEffect { id_in_chain: Some(id), state, .. })) => {
 				chain.replace(*id, state.create_effect())
 			},
 			_ => Ok(()),
@@ -247,6 +235,6 @@ impl ChainEditor {
 	) -> ChainedEffect {
 		let key = EffectKey(self.next_key);
 		self.next_key += 1;
-		ChainedEffect { key, state, is_bypassed, id: None }
+		ChainedEffect { key, state, is_bypassed, id_in_chain: None }
 	}
 }

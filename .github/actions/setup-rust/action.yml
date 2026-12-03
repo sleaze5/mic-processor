@@ -1,10 +1,4 @@
-# Prepares a runner for a cargo xtask task: a fast drive on Windows, the
-# pinned toolchain, and two cache layers.
-#
-# 1. The Cargo registry, Git sources, and installed tools, saved by rust-cache.
-# 2. Each compiled crate, saved by sccache in the GitHub Actions cache, which
-#    every job and every branch shares. A whole target directory of GPUI holds
-#    several GB, so two of them would push each other out of the 10 GB limit.
+# sccache caches crates, because two GPUI target directories exceed the 10 GB limit.
 name: Set up Rust
 description: Prepares the drive, the toolchain, and the caches for one task.
 
@@ -16,9 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # A ReFS dev drive skips most file system filters, which makes Cargo much
-    # faster on Windows. Cargo, rustup, and the build all live on it.
-    - name: Create a dev drive
+    - name: Create a dev drive, which skips most file system filters
       if: runner.os == 'Windows'
       uses: samypr100/setup-dev-drive@v4
       with:
@@ -29,11 +21,10 @@ runs:
           RUSTUP_HOME,{{ DEV_DRIVE }}/.rustup
           CARGO_TARGET_DIR,{{ DEV_DRIVE }}/target
 
-    # Real-time scanning checks each file that the compiler writes.
-    - name: Turn off real-time scanning
+    - name: Turn off real-time scanning of the files that the compiler writes
       if: runner.os == 'Windows'
       shell: pwsh
-      # A runner that refuses it builds slower, but correctly.
+      # A refusal only slows the build.
       run: |
         try { Set-MpPreference -DisableRealtimeMonitoring $true }
         catch { Write-Output "Real-time scanning stays on: $_" }
@@ -43,8 +34,7 @@ runs:
       shell: bash
       run: echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
 
-    # Without arguments, rustup installs the toolchain of rust-toolchain.toml.
-    - name: Install the toolchain
+    - name: Install the toolchain of rust-toolchain.toml
       shell: bash
       run: |
         if ! command -v rustup >/dev/null; then
@@ -67,10 +57,9 @@ runs:
     - name: Restore the Cargo caches
       uses: Swatinem/rust-cache@v2
       with:
-        # Every task needs the same sources, so they share one cache.
+        # Every task needs the same sources.
         shared-key: cargo
         cache-targets: false
         cache-on-failure: true
-        # Pull requests read the caches of main and save nothing, so that the
-        # 10 GB limit holds the caches that later runs use.
+        # Only main saves, so the 10 GB limit keeps the caches that later runs use.
         save-if: ${{ github.ref == 'refs/heads/main' }}

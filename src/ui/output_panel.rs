@@ -1,5 +1,3 @@
-//! The output card: the output device and the default microphone of Windows.
-
 use gpui::{AnyElement, Context, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, is_vb_audio_cable};
 
@@ -153,16 +151,16 @@ impl MainWindow {
 		let microphones: Vec<Endpoint> =
 			self.controller.endpoints_in(EndpointDirection::Capture).cloned().collect();
 		let default_microphone = self.controller.default_microphone();
+		let is_default_for_every_role = self.controller.default_roles().is_every_role();
 		let setup = SelectSetup {
 			id: "default-microphone-select".into(),
 			selected_label: self
 				.endpoint_label(default_microphone, "Select the default microphone"),
 			selected_detail: None,
-			// A microphone that is the default for only some roles stays selectable.
 			selected_index: microphones
 				.iter()
 				.position(|microphone| Some(&microphone.id) == default_microphone)
-				.filter(|_| self.controller.default_roles().is_every_role()),
+				.filter(|_| is_default_for_every_role),
 			options: microphones.iter().map(endpoint_option).collect(),
 			empty_text: "No recording devices.",
 			open_menu: self.open_menu_of(SelectId::DefaultMicrophone),

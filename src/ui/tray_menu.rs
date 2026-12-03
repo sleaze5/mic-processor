@@ -1,6 +1,3 @@
-//! The menu of the tray icon: processing, monitoring, the profile, Start with
-//! Windows, and the window.
-
 use gpui::{
 	App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, KeyDownEvent,
 	SharedString, Stateful, Subscription, TitlebarOptions, Window, WindowHandle,
@@ -11,14 +8,11 @@ use super::controls::{icon, muted_text, switch_state};
 use super::keyboard::{Control, KeyboardNavigation};
 use super::{MainWindow, icons, native_handle, theme, windows_text_scale};
 
-/// Processing, Monitoring, the title of the profiles, Start with Windows, Open
-/// window, and Exit.
+// Processing, Monitoring, Profiles, Start with Windows, Open window, and Exit.
 const FIXED_ROW_COUNT: u8 = 6;
 const SEPARATOR_COUNT: f32 = 3.0;
-/// A longer list of profiles scrolls.
 const MAX_VISIBLE_PROFILES: usize = 10;
 
-/// Opens the menu at the tray icon, in place of the previous one.
 pub fn open(
 	main_window: Entity<MainWindow>,
 	previous: Option<WindowHandle<TrayMenu>>,
@@ -30,7 +24,7 @@ pub fn open(
 	}
 	let options = WindowOptions {
 		kind: WindowKind::PopUp,
-		// The tray shows the window after it gave it a place.
+		// The tray shows the window once it has a place.
 		show: false,
 		focus: false,
 		is_resizable: false,
@@ -113,7 +107,6 @@ impl TrayMenu {
 		cx.notify();
 	}
 
-	/// A listener that changes the main window and keeps the menu open.
 	fn change(
 		&self,
 		change: impl Fn(&mut MainWindow) + 'static,
@@ -246,7 +239,6 @@ impl Render for TrayMenu {
 	}
 }
 
-/// A row of the menu with its label on the left.
 fn row(
 	id: impl Into<ElementId>,
 	label: impl Into<SharedString>,

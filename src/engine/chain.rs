@@ -6,21 +6,16 @@ use super::PROCESSING_SAMPLE_RATE;
 use crate::dsp::Effect;
 
 pub const MAX_EFFECTS: usize = 32;
-/// The bypass path of the whole chain can delay up to 1 second.
 pub const MAX_CHAIN_LATENCY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
-/// A bypass switch crossfades over 10 ms. The dry path and the effect output
-/// are aligned, so the crossfade sums two copies of one signal.
-const CROSSFADE_SAMPLES: usize = 480;
-/// A change of the effects or their order fades the chain out and back in over
-/// 5 ms each way, because the timing of the output changes.
-const FADE_SAMPLES: usize = 240;
-/// A switch of the profile removes every effect, and adds and bypasses as many.
+const CROSSFADE_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize / 100;
+// Changing the effects shifts the output timing, so the chain fades around it.
+const FADE_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize / 200;
+// A profile switch removes, adds, and bypasses every effect.
 const COMMAND_CAPACITY: usize = 4 * MAX_EFFECTS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectId(u64);
 
-/// One effect in the chain, as the UI thread sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChainEntry {
 	pub id: EffectId,
@@ -28,9 +23,6 @@ pub struct ChainEntry {
 	pub is_bypassed: bool,
 }
 
-/// Creates the two halves of an effect chain for blocks of exactly
-/// `block_size` samples. The UI thread owns the controller, and the capture
-/// thread owns the processor.
 pub fn create_chain(block_size: usize) -> (ChainController, ChainProcessor) {
 	let (command_producer, command_consumer) = RingBuffer::new(COMMAND_CAPACITY);
 	let (retired_producer, retired_consumer) = RingBuffer::new(COMMAND_CAPACITY);
@@ -55,9 +47,6 @@ pub fn create_chain(block_size: usize) -> (ChainController, ChainProcessor) {
 	(controller, processor)
 }
 
-/// Changes the chain from the UI thread. Each change reaches the audio thread
-/// through a bounded queue. Effects are prepared here, and removed effects come
-/// back here to be released, so that the audio thread never allocates or frees.
 pub struct ChainController {
 	commands: Producer<ChainCommand>,
 	retired_slots: Consumer<Slot>,
@@ -76,8 +65,6 @@ impl ChainController {
 		self.is_processing
 	}
 
-	/// The delay of the chain. A bypassed effect keeps its delay, so that
-	/// bypass switches never change the timing.
 	pub fn latency_samples(&self) -> usize {
 		self.entries.iter().map(|entry| entry.latency_samples).sum()
 	}
@@ -101,8 +88,6 @@ impl ChainController {
 		Ok(id)
 	}
 
-	/// Puts a newly prepared effect in the place of a running one, such as after a
-	/// change of its latency. Its bypass state stays.
 	pub fn replace(
 		&mut self,
 		id: EffectId,
@@ -126,8 +111,6 @@ impl ChainController {
 		Ok(())
 	}
 
-	/// Moves an effect to `index` in the chain. The moved effect forgets its
-	/// state, because its input changes.
 	pub fn move_to(&mut self, id: EffectId, index: usize) -> Result<(), ChainError> {
 		let current_index = self.index_of(id)?;
 		let index = index.min(self.entries.len() - 1);
@@ -137,8 +120,6 @@ impl ChainController {
 		Ok(())
 	}
 
-	/// A bypassed effect keeps processing, so that its state stays current and
-	/// turning it back on is seamless. Remove an effect to free its CPU time.
 	pub fn set_bypassed(
 		&mut self,
 		id: EffectId,
@@ -150,22 +131,16 @@ impl ChainController {
 		Ok(())
 	}
 
-	/// Turns processing off or on. Off passes the dry signal, delayed like the
-	/// chain, while the effects keep processing.
 	pub fn set_processing(&mut self, is_processing: bool) -> Result<(), ChainError> {
 		self.send(ChainCommand::SetProcessing(is_processing))?;
 		self.is_processing = is_processing;
 		Ok(())
 	}
 
-	/// Releases the effects that the audio thread removed. Call it regularly on
-	/// the UI thread.
 	pub fn release_removed_effects(&mut self) {
 		while self.retired_slots.pop().is_ok() {}
 	}
 
-	/// Prepares an effect for a chain whose other effects delay the signal by
-	/// `other_latency_samples`.
 	fn prepare_slot(
 		&self,
 		id: EffectId,
@@ -199,25 +174,20 @@ impl ChainController {
 	}
 }
 
-/// Runs the effects on each block on the capture thread.
 pub struct ChainProcessor {
 	commands: Consumer<ChainCommand>,
 	retired_slots: Producer<Slot>,
 	slots: Vec<Slot>,
 	scratch: Vec<f32>,
 	dry: Vec<f32>,
-	/// Delays the dry signal by the latency of the chain, for processing off.
 	dry_delay: DelayLine,
 	processing: Crossfade,
 	fade: Fade,
 }
 
 impl ChainProcessor {
-	/// Processes one block of at most the maximum block size in place.
 	pub fn process(&mut self, block: &mut [f32]) {
 		self.apply_switches();
-		// While processing stays on and the chain adds no delay, the dry signal is
-		// unused and holds no state.
 		let needs_dry =
 			!(self.processing.is_settled_wet() && self.dry_delay.length == 0);
 		let dry = &mut self.dry[..block.len()];
@@ -234,8 +204,6 @@ impl ChainProcessor {
 		self.apply_fade(block);
 	}
 
-	/// Applies switches at once. A change of the effects or their order waits
-	/// for the chain to fade out.
 	fn apply_switches(&mut self) {
 		while let Ok(command) = self.commands.peek() {
 			if command.changes_effects() {
@@ -279,8 +247,6 @@ impl ChainProcessor {
 		}
 	}
 
-	/// Applies every queued change of the effects or their order while the
-	/// chain is silent.
 	fn apply_changes(&mut self) {
 		while let Ok(command) = self.commands.pop() {
 			self.apply(command);
@@ -299,15 +265,15 @@ impl ChainProcessor {
 					self.slots.iter_mut().find(|current| current.id == slot.id)
 				{
 					let replaced = std::mem::replace(current, slot);
-					// The push succeeds for the same reason as below.
+					// Succeeds for the same reason as in `Remove`.
 					let _ = self.retired_slots.push(replaced);
 				}
 			},
 			ChainCommand::Remove(id) => {
 				if let Some(index) = self.slots.iter().position(|slot| slot.id == id) {
 					let slot = self.slots.remove(index);
-					// The controller drains the queue before each command, and the queue
-					// holds more entries than the chain, so the push always succeeds.
+					// The push succeeds because the queue outsizes the chain and the
+					// controller drains it before each command.
 					let _ = self.retired_slots.push(slot);
 				}
 			},
@@ -342,8 +308,6 @@ enum ChainCommand {
 }
 
 impl ChainCommand {
-	/// Whether the command changes the effects or their order, which changes the
-	/// timing of the output.
 	fn changes_effects(&self) -> bool {
 		!matches!(self, Self::SetBypassed { .. } | Self::SetProcessing(_))
 	}
@@ -352,7 +316,6 @@ impl ChainCommand {
 struct Slot {
 	id: EffectId,
 	effect: Box<dyn Effect>,
-	/// Delays the dry signal by the latency of the effect, for bypass.
 	dry_delay: DelayLine,
 	wet: Crossfade,
 }
@@ -363,7 +326,6 @@ impl Slot {
 	}
 
 	fn process(&mut self, block: &mut [f32], dry: &mut [f32]) {
-		// An effect that is on and adds no delay needs no dry signal.
 		if self.wet.is_settled_wet() && self.dry_delay.length == 0 {
 			self.effect.process(block);
 			return;
@@ -382,8 +344,6 @@ enum Fade {
 	Opening(usize),
 }
 
-/// A linear crossfade between a processed and a dry signal. The position
-/// counts samples from all dry, at 0, to all processed.
 struct Crossfade {
 	position: usize,
 	target_position: usize,
@@ -426,7 +386,6 @@ impl Crossfade {
 	}
 }
 
-/// A fixed delay, allocated once with its largest length.
 struct DelayLine {
 	buffer: Vec<f32>,
 	length: usize,
@@ -464,7 +423,6 @@ pub enum ChainError {
 	Full,
 	LatencyTooLong,
 	UnknownEffect,
-	/// The audio thread has not taken the earlier changes yet.
 	Busy,
 }
 

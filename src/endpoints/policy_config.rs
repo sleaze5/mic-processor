@@ -1,7 +1,5 @@
-//! The undocumented `IPolicyConfig` interface, which Windows Sound settings uses
-//! to set default endpoints. Windows has no documented API for this. The
-//! interface kept this layout from Windows 7 to Windows 11, so only this module
-//! depends on it.
+//! Windows has no documented API to set default endpoints. Sound settings uses
+//! the undocumented `IPolicyConfig`, unchanged from Windows 7 to Windows 11.
 
 #![expect(
 	clippy::transmute_ptr_to_ptr,
@@ -14,12 +12,10 @@ use windows::Win32::Media::Audio::ERole;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::core::{GUID, HRESULT, IUnknown, IUnknown_Vtbl, PCWSTR, interface};
 
-/// The class of Windows that implements `IPolicyConfig`.
 const POLICY_CONFIG_CLIENT: GUID =
 	GUID::from_u128(0x870a_f99c_171d_4f9e_af0d_e63d_f40c_2bc9);
 
-/// Windows matches the methods by their order, not their names. Only
-/// `set_default_endpoint` is called. The other methods keep the layout.
+// Windows matches methods by vtable order, so the unused ones keep the layout.
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
 unsafe trait IPolicyConfig: IUnknown {
 	fn get_mix_format(&self, device_id: PCWSTR, format: *mut *mut c_void) -> HRESULT;
@@ -62,16 +58,14 @@ unsafe trait IPolicyConfig: IUnknown {
 	fn set_endpoint_visibility(&self, device_id: PCWSTR, is_visible: i32) -> HRESULT;
 }
 
-/// Makes an endpoint the default of Windows for one role. COM must be
-/// initialized on the calling thread.
+// Needs COM initialized on the calling thread.
 pub(super) fn set_default_endpoint(
 	endpoint_id: &str,
 	role: ERole,
 ) -> windows::core::Result<()> {
 	let wide_id: Vec<u16> =
 		endpoint_id.encode_utf16().chain(std::iter::once(0)).collect();
-	// SAFETY: The class implements this interface layout, and the ID is a
-	// null-terminated string that outlives the call.
+	// SAFETY: The class implements this layout, and the ID outlives the call.
 	unsafe {
 		let policy_config: IPolicyConfig =
 			CoCreateInstance(&POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)?;

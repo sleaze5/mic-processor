@@ -60,8 +60,7 @@ fn dc_offset_removal_removes_the_offset_and_keeps_the_sound() {
 		/ settled.len() as f64;
 	assert!(mean.abs() < 1e-5, "{mean}");
 	assert_decibels(decibels(amplitude_at(settled, 1000.0) / 0.1), 0.0, 0.01);
-	// A high pass of the first order at 2 Hz lowers 20 Hz by
-	// 10 log10(1 + (2 / 20)^2) = 0.043 dB.
+	// A first-order 2 Hz high pass lowers 20 Hz by 10 log10(1 + (2 / 20)^2) = 0.043 dB.
 	let low = process(&preamp, &sine(20.0, 0.1, 3.0));
 	let settled = &low[sample_count(1.0)..];
 	assert_decibels(decibels(amplitude_at(settled, 20.0) / 0.1), -0.043, 0.01);
@@ -84,7 +83,7 @@ fn dc_offset_removal_turns_on_and_off_without_a_step() {
 		output.extend_from_slice(&block);
 	}
 
-	// A hard switch would step by 0.5. A ramp of 20 ms steps by 0.5 / 960.
+	// A 20 ms ramp steps by 0.5 / 960 instead of 0.5.
 	assert!(largest_step(&output) < 0.6 / 960.0, "{}", largest_step(&output));
 	assert!(output[sample_count(0.55)].abs() < 1e-3);
 	assert_eq!(*output.last().unwrap(), 0.5);

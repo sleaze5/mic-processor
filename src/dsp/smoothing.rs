@@ -1,8 +1,6 @@
-/// A change of a parameter ramps over 20 ms at 48 kHz.
+// 20 ms at 48 kHz.
 const RAMP_SAMPLES: u16 = 960;
 
-/// A value that follows its target in a linear ramp, so that a change of a
-/// parameter makes no click.
 pub(crate) struct SmoothedValue {
 	current: f32,
 	target: f32,
@@ -45,7 +43,6 @@ impl SmoothedValue {
 		self.remaining_samples == 0 && self.current == value
 	}
 
-	/// Ends the ramp at its target.
 	pub fn finish(&mut self) {
 		self.current = self.target;
 		self.remaining_samples = 0;

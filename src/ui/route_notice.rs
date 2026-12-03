@@ -1,6 +1,3 @@
-//! The notices above the cards: why the route does not run, and the result of
-//! the last action.
-
 use gpui::{Context, Div, prelude::*};
 
 use super::MainWindow;

@@ -51,7 +51,6 @@ const CEILING: usize = 1;
 const RELEASE: usize = 2;
 const AUTOMATIC_RELEASE: usize = 3;
 const LOOKAHEAD: usize = 4;
-/// The slow gain of the automatic release follows long passages of limiting.
 const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
 const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 
@@ -81,9 +80,8 @@ const DEFAULT_LOOKAHEAD_MILLISECONDS: f32 = 5.0;
 
 const OVERSAMPLING_FACTOR: usize = 8;
 const TAP_COUNT: usize = 24;
-/// The newest interval that the detector measures ends this many samples late.
 const DETECTOR_DELAY_SAMPLES: usize = TAP_COUNT / 2 - 1;
-/// Covers what the detector can miss between its 8 points per sample.
+// Covers what the detector can miss between its 8 points per sample.
 const DETECTOR_MARGIN: f32 = 1.02;
 
 type DetectorTaps = [[f32; TAP_COUNT]; OVERSAMPLING_FACTOR];
@@ -94,12 +92,10 @@ pub(super) struct TruePeakLimiter {
 	lookahead_samples: usize,
 	detector: TruePeakDetector,
 	delay: LookaheadDelay,
-	/// The candidates for the lowest required gain in the lookahead window: the
-	/// position and the gain, in increasing order of both.
+	/// A monotonic queue of `(position, gain)` for the minimum over the window.
 	held_gains: VecDeque<(usize, f32)>,
 	released_gain: f32,
 	slow_gain: f32,
-	/// The released gains in the lookahead window, for their average.
 	window: Vec<f32>,
 	window_sum: f64,
 	window_slot: usize,
@@ -128,8 +124,7 @@ impl TruePeakLimiter {
 		}
 	}
 
-	/// The lowest required gain in the window that ends at this sample.
-	fn hold(&mut self, required_gain: f32) -> f32 {
+	fn lowest_gain_in_window(&mut self, required_gain: f32) -> f32 {
 		while self.held_gains.back().is_some_and(|(_, gain)| *gain >= required_gain) {
 			self.held_gains.pop_back();
 		}
@@ -142,8 +137,7 @@ impl TruePeakLimiter {
 		self.held_gains.front().map_or(1.0, |(_, gain)| *gain)
 	}
 
-	/// The average over the window reaches a held gain exactly when its peak leaves
-	/// the delay.
+	// Reaches a held gain exactly when its peak leaves the delay.
 	fn average(&mut self, gain: f32) -> f32 {
 		let slot = self.window_slot;
 		self.window_sum += f64::from(gain) - f64::from(self.window[slot]);
@@ -177,7 +171,7 @@ impl Effect for TruePeakLimiter {
 			let ceiling = self.ceiling.next();
 			let peak = self.detector.next_peak(input, ceiling) * DETECTOR_MARGIN;
 			let required_gain = if peak > ceiling { ceiling / peak } else { 1.0 };
-			let held_gain = self.hold(required_gain);
+			let held_gain = self.lowest_gain_in_window(required_gain);
 			self.released_gain = if held_gain < self.released_gain {
 				held_gain
 			} else {
@@ -189,8 +183,7 @@ impl Effect for TruePeakLimiter {
 				slow_release_factor
 			};
 			self.slow_gain = held_gain + (self.slow_gain - held_gain) * factor;
-			// A lower gain never lets a peak through, so the slow gain keeps the
-			// ceiling.
+			// Taking the lower gain never lets a peak through.
 			let released_gain = if has_automatic_release {
 				self.released_gain.min(self.slow_gain)
 			} else {
@@ -223,18 +216,15 @@ impl Effect for TruePeakLimiter {
 	}
 }
 
-/// Finds the peaks between the samples, with the interpolation that ITU-R
-/// BS.1770 describes, at 8 points per sample.
+// ITU-R BS.1770 true peak interpolation.
 struct TruePeakDetector {
 	taps: Box<DetectorTaps>,
-	/// Every sample is written twice, so that the last ones are contiguous.
+	// Doubled, so that the last `TAP_COUNT` samples are contiguous.
 	history: [f32; 2 * TAP_COUNT],
 	position: usize,
-	/// The largest magnitude in the history, and how many samples ago it arrived.
 	largest_magnitude: f32,
 	largest_age: usize,
 	previous_peak: f32,
-	/// The largest factor by which a point can exceed the largest sample.
 	largest_overshoot: f32,
 }
 
@@ -263,8 +253,6 @@ impl TruePeakDetector {
 		self.previous_peak = 0.0;
 	}
 
-	/// Follows the largest magnitude of the history after `sample` arrived. It
-	/// searches the history only when the largest one leaves it.
 	fn follow_largest_magnitude(&mut self, sample: f32) {
 		if sample.abs() >= self.largest_magnitude {
 			self.largest_magnitude = sample.abs();
@@ -287,8 +275,6 @@ impl TruePeakDetector {
 		self.largest_age = TAP_COUNT - 1 - oldest_index;
 	}
 
-	/// The true peak around one delayed sample, or a smaller value when no point
-	/// can reach the ceiling. The second case skips the interpolation.
 	fn next_peak(&mut self, sample: f32, ceiling: f32) -> f32 {
 		self.history[self.position] = sample;
 		self.history[self.position + TAP_COUNT] = sample;
@@ -320,7 +306,7 @@ impl TruePeakDetector {
 	}
 }
 
-/// Hann-windowed sinc taps for each point between two samples.
+// Hann-windowed sinc.
 fn interpolation_taps() -> DetectorTaps {
 	let half_width = (TAP_COUNT / 2 + 1) as f64;
 	let mut taps = [[0.0; TAP_COUNT]; OVERSAMPLING_FACTOR];

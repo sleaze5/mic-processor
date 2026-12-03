@@ -1,5 +1,3 @@
-//! Monitoring, the waveforms, and the spectra of a route.
-
 use mic_processor::engine::{
 	BlockSize, ChannelMix, MonitorVolume, Route, RouteParameters, SampleEncoding,
 	SampleRange, StreamFormat, bin_frequency, create_route,
@@ -40,8 +38,6 @@ fn samples(buffer: &[u8]) -> Vec<f32> {
 	buffer.as_chunks::<4>().0.iter().map(|sample| f32::from_le_bytes(*sample)).collect()
 }
 
-/// Runs a route for 3 seconds, with a monitor at `volume` from 1 second to 2
-/// seconds.
 fn run_with_monitor(volume: Option<MonitorVolume>) -> (Vec<f32>, Vec<f32>) {
 	let mut route = mono_route();
 	let mut monitor = None;
@@ -96,7 +92,7 @@ fn starting_and_stopping_the_monitor_never_changes_the_output() {
 fn monitor_volume_changes_only_the_monitor() {
 	let (_, monitored) = run_with_monitor(Some(MonitorVolume::nearest(-20.0)));
 
-	// -20 dB is a tenth of the amplitude of 0.5.
+	// -20 dB is a tenth of the 0.5 amplitude.
 	let last_half = &monitored[24_000..];
 	let amplitude =
 		amplitude_at(last_half, tone_frequency(last_half, 48_000.0), 48_000.0);
@@ -111,7 +107,7 @@ fn monitor_follows_the_drift_of_its_own_clock() {
 		.create_monitor(FORMAT, PERIOD_FRAMES)
 		.expect("the monitor format is valid");
 	let mut buffer = vec![0; PERIOD_BYTES];
-	// The monitor clock runs 1000 ppm fast, so it takes 1 more period per 1000.
+	// The monitor clock runs 1000 ppm fast.
 	let mut monitor_periods = 0_usize;
 	for period in 0..6000 {
 		route.capture.process(&tone_packet(period));
@@ -137,7 +133,7 @@ fn route_restarts_its_monitor_any_number_of_times() {
 #[test]
 fn waveform_span_holds_the_extremes_of_2_ms() {
 	let mut route = mono_route();
-	// A single sample stands out in each half of the first 2 ms of a 10 ms packet.
+	// One sample stands out in each half of the first 2 ms.
 	let mut packet = vec![0; PERIOD_BYTES];
 	packet[40..44].copy_from_slice(&0.75_f32.to_le_bytes());
 	packet[300..304].copy_from_slice(&(-0.25_f32).to_le_bytes());
@@ -155,7 +151,7 @@ fn waveform_span_holds_the_extremes_of_2_ms() {
 	assert!(route.controls.take_waveform_span().is_none());
 }
 
-/// A sine at the middle of a bin of 11.72 Hz.
+// A sine in the middle of an 11.72 Hz bin.
 fn bin_tone_packet(period: usize) -> Vec<u8> {
 	(0..PERIOD_FRAMES)
 		.flat_map(|frame| {
@@ -177,7 +173,7 @@ fn spectrum_reads_a_tone_at_its_level_and_frequency() {
 
 	let spectrum = route.controls.spectra_mut().take_spectrum().expect("85 ms passed");
 
-	// A sine of amplitude 0.5 is 6.02 dB below full scale.
+	// An amplitude of 0.5 is 6.02 dB below full scale.
 	assert!(
 		(spectrum.mixed_input[86] + 6.02).abs() < 0.05,
 		"{}",
@@ -185,7 +181,7 @@ fn spectrum_reads_a_tone_at_its_level_and_frequency() {
 	);
 	assert!(spectrum.mixed_input[300] < -80.0, "{}", spectrum.mixed_input[300]);
 	assert!((f64::from(bin_frequency(86.0)) - SPECTRUM_TONE_HZ).abs() < 1e-3);
-	// The chain has no effects, so the output is the input.
+	// The chain has no effects.
 	assert_eq!(spectrum.processed_output, spectrum.mixed_input);
 }
 
@@ -201,8 +197,7 @@ fn spectrum_copies_nothing_while_it_is_off() {
 	assert!(route.controls.spectra_mut().take_spectrum().is_none());
 }
 
-/// One period of a 997 Hz sine of amplitude 0.1, where K-weighting has a gain
-/// of 0 dB, so that its loudness is its mean square: -20 dB - 3.01 dB.
+// K-weighting has 0 dB gain at 997 Hz, so the loudness is -20 dB - 3.01 dB.
 fn calibration_tone_packet(period: usize) -> Vec<u8> {
 	(0..PERIOD_FRAMES)
 		.flat_map(|frame| {
@@ -217,8 +212,7 @@ fn loudness_reads_a_calibration_tone_over_its_windows() {
 	let mut route = mono_route();
 	assert_eq!(route.meters.loudness(), None);
 
-	// 1 second of tone fills the momentary window of 400 ms and a third of the
-	// short-term window of 3 seconds.
+	// 1 s fills the 400 ms momentary window and a third of the 3 s short-term one.
 	for period in 0..100 {
 		route.capture.process(&calibration_tone_packet(period));
 	}

@@ -1,28 +1,18 @@
-//! The colors and sizes of the UI. Sizes that hold text are in rems, so that
-//! they follow the text size of Windows.
-
 use gpui::{Pixels, Rems, Rgba, px, rgb, rgba};
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(32.0);
 pub const CAPTION_BUTTON_WIDTH: Pixels = px(46.0);
 pub const CAPTION_GLYPH_SIZE: Pixels = px(10.0);
-/// The text size of one rem at the text size 100% of Windows.
 pub const BASE_TEXT_SIZE: f32 = 16.0;
-/// The only corner radius. Sharp corners fit the technical look.
 pub const RADIUS: Pixels = px(2.0);
-/// Compact text leaves the space to the padding between the parts.
 pub const LINE_HEIGHT: f32 = 1.35;
 pub const CONTROL_HEIGHT: Rems = Rems(1.5);
-/// A segment and the border of its control fill the height of a control.
 pub const SEGMENT_HEIGHT: Rems = Rems(1.375);
 pub const PANEL_PADDING: Pixels = px(12.0);
 pub const PANEL_HEADER_HEIGHT: Rems = Rems(2.125);
 pub const PICKER_HEIGHT: Rems = Rems(2.625);
-/// Two cards share a row when each can be at least this wide.
 pub const COLUMN_MIN_WIDTH: Rems = Rems(25.0);
-/// Two pickers share a row when each can be at least this wide.
 pub const PICKER_MIN_WIDTH: Rems = Rems(16.5);
-/// The space between a menu and the edge of the window.
 pub const MENU_MARGIN: Pixels = px(8.0);
 pub const MENU_MIN_WIDTH: Rems = Rems(17.5);
 pub const MENU_MAX_WIDTH: Rems = Rems(30.0);
@@ -30,12 +20,10 @@ pub const MENU_MAX_HEIGHT: Rems = Rems(21.25);
 pub const TOOLTIP_MAX_WIDTH: Rems = Rems(24.0);
 pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
-/// Below this width, monitoring moves above the waveforms.
 pub const DOCK_ROW_MIN_WIDTH: Rems = Rems(48.0);
 pub const DRAG_STRIP_WIDTH: Pixels = px(20.0);
 pub const GRIP_DOT_SIZE: Pixels = px(2.0);
 pub const GRIP_GAP: Pixels = px(3.0);
-/// The line of a drop lies in the middle of the gap between two effects.
 pub const DROP_LINE_OFFSET: Pixels = px(5.0);
 pub const TRANSFER_CURVE_SIZE: Rems = Rems(8.0);
 pub const CURVE_MARK_SIZE: Pixels = px(6.0);
@@ -50,17 +38,14 @@ pub const EQUALIZER_NODE_SIZE: Pixels = px(20.0);
 pub const METER_TEXT_WIDTH: Rems = Rems(3.5);
 pub const METER_NAME_WIDTH: Rems = Rems(2.5);
 pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.25);
-/// Groups of parameters share a row when the window has this width for each, with
-/// its part of the padding.
 pub const GROUP_MIN_WIDTH: Rems = Rems(21.0);
 pub const GROUP_HEADER_HEIGHT: Rems = Rems(1.625);
-/// A parameter without meaning and a disabled button are dimmed.
 pub const INACTIVE_OPACITY: f32 = 0.4;
 pub const VALUE_FIELD_WIDTH: Rems = Rems(5.75);
 pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
 pub const WEIGHT_WIDTH: Rems = Rems(2.125);
 pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);
-/// Holds "-60 dB" in the monospace font at the extra small size.
+// Fits "-60 dB" in the monospace font at the extra small size.
 pub const MONITOR_VOLUME_WIDTH: Rems = Rems(3.0);
 pub const ICON_SIZE: Rems = Rems(0.875);
 pub const STATUS_DOT_SIZE: Pixels = px(6.0);
@@ -80,8 +65,7 @@ pub const SWITCH_WIDTH: Pixels = px(28.0);
 pub const SWITCH_HEIGHT: Pixels = px(14.0);
 pub const SWITCH_THUMB_WIDTH: Pixels = px(10.0);
 pub const SWITCH_THUMB_HEIGHT: Pixels = px(8.0);
-/// Technical values, such as formats and endpoint IDs, use a monospace font
-/// that every Windows version has.
+// Every Windows version has Consolas.
 pub const MONOSPACE_FONT: &str = "Consolas";
 
 pub fn window_background() -> Rgba {
@@ -96,7 +80,6 @@ pub fn surface() -> Rgba {
 	rgb(0x16_17_1a)
 }
 
-/// The strip with the title of a panel.
 pub fn panel_header() -> Rgba {
 	rgb(0x1d_1f_24)
 }
@@ -129,7 +112,7 @@ pub fn border_strong() -> Rgba {
 	rgb(0x3a_3e_45)
 }
 
-/// The boundary of a control, with a contrast of 3:1 on every background.
+// Has a contrast of 3:1 on every background.
 pub fn control_border() -> Rgba {
 	rgb(0x6a_70_7a)
 }
@@ -154,7 +137,6 @@ pub fn accent() -> Rgba {
 	rgb(0x6c_b4_8a)
 }
 
-/// The fill of a selected segment or tab, with readable text on it.
 pub fn accent_fill() -> Rgba {
 	rgb(0x2f_55_40)
 }

@@ -1,5 +1,3 @@
-//! Level meters on a decibel scale, with a green, a yellow, and a red zone.
-
 use gpui::{
 	Bounds, Div, Hsla, Pixels, SharedString, Window, canvas, div, fill, point,
 	prelude::*, px, relative, size,
@@ -7,20 +5,16 @@ use gpui::{
 
 use super::{DisplayedLevel, theme};
 
-/// Meters and waveforms show levels from -60 dBFS to 0 dBFS.
 const FLOOR_DECIBELS: f32 = -60.0;
 const WARNING_DECIBELS: f32 = -20.0;
 const DANGER_DECIBELS: f32 = -9.0;
 const MAX_REDUCTION_DECIBELS: f32 = 24.0;
-/// A label marks the scale at every 6 dB.
 const SCALE_DECIBELS: [i16; 11] = [-60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 0];
 
-/// The share of a meter or of half a waveform that a linear level fills.
 pub fn level_fraction(level: f32) -> f32 {
 	decibel_fraction(decibels(level))
 }
 
-/// A level in dBFS, such as "-12.4", or "-inf" below the meter.
 pub fn decibel_text(level: f32) -> SharedString {
 	let decibels = decibels(level);
 	if decibels <= FLOOR_DECIBELS {
@@ -30,8 +24,6 @@ pub fn decibel_text(level: f32) -> SharedString {
 	}
 }
 
-/// A bar that fills to the peak, with a dark mark at the RMS level and a bright
-/// mark at the held peak. The zones behind the fill show the headroom.
 pub fn level_bar(level: DisplayedLevel) -> Div {
 	div().h(theme::METER_HEIGHT).child(
 		canvas(
@@ -42,7 +34,6 @@ pub fn level_bar(level: DisplayedLevel) -> Div {
 	)
 }
 
-/// A bar that grows from the right with the gain reduction, up to 24 dB.
 pub fn reduction_bar(decibels: f32) -> Div {
 	div().relative().h(theme::METER_HEIGHT).bg(theme::meter_warning_dim()).child(
 		div()
@@ -54,8 +45,6 @@ pub fn reduction_bar(decibels: f32) -> Div {
 	)
 }
 
-/// A bar that grows from the middle with the gain of the leveler: to the right
-/// while it raises the voice and to the left while it lowers it, up to 24 dB.
 pub fn level_gain_bar(decibels: f32) -> Div {
 	let share = (decibels.abs() / MAX_REDUCTION_DECIBELS).clamp(0.0, 1.0) / 2.0;
 	let fill = div().absolute().h_full().w(relative(share)).bg(theme::meter_safe());
@@ -79,14 +68,12 @@ pub fn level_gain_bar(decibels: f32) -> Div {
 		)
 }
 
-/// A bar of the probability of a voice, from 0 to 1.
 pub fn voice_bar(probability: f32) -> Div {
 	div().relative().h(theme::METER_HEIGHT).bg(theme::meter_safe_dim()).child(
 		div().h_full().w(relative(probability.clamp(0.0, 1.0))).bg(theme::meter_safe()),
 	)
 }
 
-/// The decibel labels that line up with the bars above them.
 pub fn level_scale() -> Div {
 	let last = SCALE_DECIBELS.len() - 1;
 	div().relative().h(theme::METER_SCALE_HEIGHT).children(
@@ -99,7 +86,6 @@ pub fn level_scale() -> Div {
 				.text_color(theme::text_muted())
 				.child(decibels.to_string());
 			let label = div().absolute().flex().flex_col().w(theme::METER_LABEL_WIDTH);
-			// The outer labels stay inside the scale.
 			match index {
 				0 => label.left_0().items_start(),
 				index if index == last => label.right_0().items_end(),

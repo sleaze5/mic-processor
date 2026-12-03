@@ -47,7 +47,7 @@ fn hysteresis_keeps_an_open_gate_open_below_the_threshold() {
 	let parameters =
 		[("threshold", -40.0), ("hysteresis", -6.0), ("hold", 0.0), ("range", 30.0)];
 
-	// -44 dBFS lies between the closing level of -46 dBFS and the threshold.
+	// -44 dBFS lies between the -46 dBFS closing level and the threshold.
 	let opened_before = gated(&parameters, &[(-30.0, 1.0), (-44.0, 3.0)]);
 	let never_opened = gated(&parameters, &[(-44.0, 4.0)]);
 
@@ -67,7 +67,7 @@ fn hold_keeps_the_gate_open_for_its_time() {
 
 	let output = gated(&parameters, &[(0.0, 0.5), (-60.0, 2.0)]);
 
-	// The peak detector needs 46 ms to fall the 40 dB to the threshold.
+	// The peak detector takes 46 ms to fall 40 dB to the threshold.
 	assert_decibels(level_at(&output, 1.0), -60.0, 0.02);
 	assert_decibels(level_at(&output, 1.2), -120.0, 0.1);
 }
@@ -109,7 +109,7 @@ fn transfer_curve_is_the_response_of_the_audio() {
 
 #[test]
 fn detector_filters_decide_what_opens_the_gate_and_never_color_the_output() {
-	// 100 Hz and 10 kHz lie 3 octaves outside of the filters, which is 36 dB.
+	// 100 Hz and 10 kHz lie 3 octaves, or 36 dB, outside the filters.
 	let parameters = [
 		("threshold", -30.0),
 		("range", 60.0),

@@ -8,16 +8,14 @@ pub const DEFAULT_PROFILE_NAME: &str = "Default";
 const DIRECTORY_NAME: &str = "profiles";
 const EXTENSION: &str = "json";
 const MAX_NAME_LENGTH: usize = 40;
-/// The name of an imported profile whose own name has no valid character.
 pub(super) const IMPORTED_NAME: &str = "Imported profile";
-/// Windows gives these names to devices, also with an extension.
+/// Windows reserves these device names, also with an extension.
 const RESERVED_NAMES: [&str; 22] = [
 	"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
 	"com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8",
 	"lpt9",
 ];
 
-/// The profiles of the user, with one file for each.
 pub struct ProfileLibrary {
 	directory: PathBuf,
 }
@@ -31,8 +29,6 @@ impl ProfileLibrary {
 		Some(Self::in_directory(find_data_directory()?.join(DIRECTORY_NAME)))
 	}
 
-	/// The names in alphabetical order. The default profile always exists, also
-	/// without a file.
 	pub fn names(&self) -> Vec<String> {
 		let mut names: Vec<String> = fs::read_dir(&self.directory)
 			.into_iter()
@@ -52,24 +48,19 @@ impl ProfileLibrary {
 		names
 	}
 
-	/// Reads a profile. An effect that this version does not know is left out, and a
-	/// missing profile or an invalid name gives an empty profile.
 	pub fn load(&self, name: &str) -> Profile {
 		self.file(name).map(|file| file.load()).unwrap_or_default()
 	}
 
-	/// Writes a profile, in place of the one with this name.
 	pub fn save(&self, name: &str, profile: &Profile) -> Result<(), ProfileError> {
 		Ok(self.file(name)?.save(profile)?)
 	}
 
-	/// The existing profile with this name, in the spelling of its file.
 	pub fn find(&self, name: &str) -> Option<String> {
 		let name = name.to_lowercase();
 		self.names().into_iter().find(|existing| existing.to_lowercase() == name)
 	}
 
-	/// The base, or the base with the first number that makes the name unused.
 	pub fn find_unused_name(&self, base: &str) -> String {
 		let mut name = shorten(base, "");
 		let mut number = 2;
@@ -80,7 +71,6 @@ impl ProfileLibrary {
 		name
 	}
 
-	/// Creates a profile and returns its name without outer spaces.
 	pub fn create(
 		&self,
 		name: &str,
@@ -94,7 +84,6 @@ impl ProfileLibrary {
 		Ok(name.to_owned())
 	}
 
-	/// Renames a profile and returns its new name without outer spaces.
 	pub fn rename(&self, from: &str, to: &str) -> Result<String, ProfileError> {
 		if is_default(from) {
 			return Err(ProfileError::DefaultProfile);
@@ -108,7 +97,6 @@ impl ProfileLibrary {
 		Ok(to.to_owned())
 	}
 
-	/// Deletes a profile other than the default profile.
 	pub fn delete(&self, name: &str) -> Result<(), ProfileError> {
 		if is_default(name) {
 			return Err(ProfileError::DefaultProfile);
@@ -117,7 +105,6 @@ impl ProfileLibrary {
 		Ok(())
 	}
 
-	/// Every profile with its name, in the order of `names`.
 	pub fn load_all(&self) -> Vec<NamedProfile> {
 		self.names()
 			.into_iter()
@@ -125,9 +112,6 @@ impl ProfileLibrary {
 			.collect()
 	}
 
-	/// Adds the profiles. A profile that equals the one of its name already is
-	/// skipped, so that a second import of a backup changes nothing. Another
-	/// profile with a taken name gets the first free number.
 	pub fn import(
 		&self,
 		profiles: &[NamedProfile],
@@ -160,24 +144,19 @@ impl ProfileLibrary {
 	fn file(&self, name: &str) -> Result<VersionedFile, ProfileError> {
 		Ok(VersionedFile {
 			directory: self.directory.clone(),
-			name: validate_name(name)?.to_owned(),
+			file_stem: validate_name(name)?.to_owned(),
 			version: PROFILE_VERSION,
 			migrations: &MIGRATIONS,
 		})
 	}
 }
 
-/// What an import did with each profile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportReport {
-	/// The names of the new profiles.
 	pub imported: Vec<String>,
-	/// The existing profiles that already held the same sound.
 	pub unchanged: Vec<String>,
 }
 
-/// The name without the characters that a file name cannot hold, shortened to
-/// the longest name.
 fn sanitize_name(name: &str) -> String {
 	let kept: String =
 		name.chars().filter(|character| !is_forbidden_in_name(*character)).collect();
@@ -189,15 +168,13 @@ pub fn is_default(name: &str) -> bool {
 	name.eq_ignore_ascii_case(DEFAULT_PROFILE_NAME)
 }
 
-/// The text with the suffix, and only as much of the text as a name can hold.
 fn shorten(text: &str, suffix: &str) -> String {
 	let length = MAX_NAME_LENGTH - suffix.chars().count();
 	let start: String = text.chars().take(length).collect();
 	format!("{}{suffix}", start.trim_end())
 }
 
-/// Windows forbids these characters in file names, and a period would start the
-/// extension.
+/// Windows forbids these characters, and a period would start the extension.
 fn is_forbidden_in_name(character: char) -> bool {
 	character.is_control()
 		|| matches!(
@@ -206,7 +183,6 @@ fn is_forbidden_in_name(character: char) -> bool {
 		)
 }
 
-/// The name without outer spaces, if Windows accepts it as a file name.
 fn validate_name(name: &str) -> Result<&str, ProfileError> {
 	let name = name.trim();
 	let has_invalid_character = name.chars().any(is_forbidden_in_name);

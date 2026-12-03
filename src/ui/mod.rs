@@ -1,6 +1,3 @@
-//! The GPUI window: the title bar, the notices, the cards of the route, the
-//! diagnostics, and the signal dock at the bottom.
-
 mod chain_panel;
 mod channel_mix_panel;
 mod controls;
@@ -57,23 +54,18 @@ use spectrum::DisplayedSpectrum;
 use title_bar::{TitleBarStatus, title_bar};
 use waveform::WaveformHistory;
 
-/// The timer follows the route, the tray, and the status about 30 times per
-/// second. While the route runs, the meters draw at the refresh rate of the
-/// monitor instead.
 const POLL_INTERVAL: Duration = Duration::from_millis(33);
-/// The window drew a frame this recently, so its frames keep drawing on their own.
+// A window that drew a frame this recently draws the next one on its own.
 const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
 const PEAK_FALL_DECIBELS_PER_SECOND: f32 = 20.0;
 const RMS_TIME_CONSTANT_SECONDS: f32 = 0.1;
-/// The held peak stays this long before it falls.
 const PEAK_HOLD_SECONDS: f32 = 1.5;
-/// The clip light stays on this long after the peak reached full scale.
 const CLIP_HOLD_SECONDS: f32 = 2.0;
 
-/// Wide enough for the input and output cards side by side.
+// Fits the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
 const DEFAULT_WINDOW_HEIGHT: Pixels = px(900.0);
-/// The space that stays for the taskbar on a small display.
+// Leaves room for the taskbar on a small display.
 const DISPLAY_MARGIN: Pixels = px(96.0);
 
 pub fn run() {
@@ -83,7 +75,6 @@ pub fn run() {
 			.map_or(DEFAULT_WINDOW_HEIGHT, |display| display.bounds().size.height);
 		let height = DEFAULT_WINDOW_HEIGHT.min(display_height - DISPLAY_MARGIN);
 		let bounds = Bounds::centered(None, size(DEFAULT_WINDOW_WIDTH, height), cx);
-		// After the sign-in, the window waits in the tray.
 		let is_shown = !startup::is_started_minimized();
 		let options = WindowOptions {
 			window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -114,8 +105,6 @@ pub fn run() {
 	});
 }
 
-/// The text size that the user set in the accessibility settings of Windows,
-/// from 1 to 2.25.
 #[expect(clippy::cast_possible_truncation, reason = "the scale is from 1 to 2.25")]
 fn windows_text_scale() -> f32 {
 	UISettings::new()
@@ -123,7 +112,6 @@ fn windows_text_scale() -> f32 {
 		.map_or(1.0, |scale| scale as f32)
 }
 
-/// The handle for the tray icon, or `None` when Windows gives none.
 fn native_handle(window: &Window) -> Option<WindowHandle> {
 	match HasWindowHandle::window_handle(window).ok()?.as_raw() {
 		RawWindowHandle::Win32(handle) => Some(WindowHandle(handle.hwnd.get())),
@@ -131,7 +119,6 @@ fn native_handle(window: &Window) -> Option<WindowHandle> {
 	}
 }
 
-/// The select that shows its menu. At most one is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SelectId {
 	Input,
@@ -146,7 +133,6 @@ enum SelectId {
 	Parameter(ParameterId),
 }
 
-/// The level that a meter shows, with the ballistics of the meter.
 #[derive(Clone, Copy, Debug, Default)]
 struct DisplayedLevel {
 	peak: f32,
@@ -157,8 +143,6 @@ struct DisplayedLevel {
 }
 
 impl DisplayedLevel {
-	/// The level after `seconds`, in which the route measured `measured`. The
-	/// motion depends on time alone, so it looks the same at every refresh rate.
 	fn follow(self, measured: SignalLevel, seconds: f32) -> Self {
 		let peak_fall = decibels_to_factor(-PEAK_FALL_DECIBELS_PER_SECOND * seconds);
 		let (held_peak, hold_seconds_left) = if measured.peak >= self.held_peak {
@@ -191,7 +175,6 @@ fn decibels_to_factor(decibels: f32) -> f32 {
 	10_f32.powf(decibels / 20.0)
 }
 
-/// What the window remembers of the panel of each effect.
 #[derive(Default)]
 struct EffectPanels {
 	expanded: HashSet<EffectKey>,
@@ -212,38 +195,29 @@ impl EffectPanels {
 
 struct MainWindow {
 	controller: RouteController,
-	/// The mixed input and the processed output.
 	displayed_levels: [DisplayedLevel; 2],
 	waveform: WaveformHistory,
 	spectrum: DisplayedSpectrum,
 	usage: UsageReadout,
-	/// When the window drew its last frame, for the motion of the meters.
 	last_frame: Option<Instant>,
 	native_handle: Option<WindowHandle>,
 	open_menu: Option<(SelectId, OpenMenu)>,
-	/// The focus returns here when the menu closes.
 	focus_before_menu: Option<FocusHandle>,
 	content_scroll: ScrollHandle,
-	/// The input channel whose mix slider the user drags.
 	dragged_channel: Option<usize>,
-	/// The user selected Custom, so every channel shows.
 	is_custom_mix: bool,
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
 	is_dragging_monitor_volume: bool,
 	monitor_volume_track_bounds: Rc<Cell<Bounds<Pixels>>>,
-	/// The index of the effect before which a dragged effect lands.
 	drop_gap: Option<usize>,
 	effect_panels: EffectPanels,
 	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
-	/// The parameter whose slider the user drags.
 	dragged_parameter: Option<ParameterId>,
 	value_edit: Option<ValueEdit>,
 	profile_form: Option<ProfileForm>,
-	/// The equalizer band whose node the user drags.
 	dragged_band: Option<BandId>,
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
-	/// With a tray icon, the window hides instead of closing.
 	tray: Option<Tray>,
 	_refresh: Task<()>,
 	_tab_navigation: Subscription,
@@ -355,8 +329,7 @@ impl MainWindow {
 					main_window.follow_signal_view(is_shown);
 					if main_window.controller.poll() {
 						main_window.take_waveform_spans();
-						// A hidden window draws nothing, and a window that draws frames
-						// draws the next one on its own.
+						// A window that draws frames draws the next one on its own.
 						if main_window_handle.is_none_or(WindowHandle::is_shown)
 							&& !main_window.is_drawing_frames()
 						{
@@ -368,8 +341,7 @@ impl MainWindow {
 				let Ok(is_menu_requested) = is_menu_requested else {
 					break;
 				};
-				// The new window draws the state of the main window at once, so it
-				// must not open during an update of it.
+				// It reads the main window at once, so it opens outside its update.
 				if is_menu_requested && let Some(main_window) = this.upgrade() {
 					let previous = tray_menu.take();
 					tray_menu = cx
@@ -385,8 +357,6 @@ impl MainWindow {
 		self.last_frame.is_some_and(|last_frame| last_frame.elapsed() < FRAME_TIMEOUT)
 	}
 
-	/// Moves the meters and the waveforms to this frame, and asks for the next
-	/// frame while the route runs and the window is on the screen.
 	fn draw_frame(&mut self, window: &Window) {
 		let now = Instant::now();
 		let seconds = self
@@ -401,8 +371,6 @@ impl MainWindow {
 		}
 	}
 
-	/// Analyzes the spectra only while they are on the screen, so that they cost
-	/// nothing otherwise.
 	fn follow_signal_view(&mut self, is_shown: bool) {
 		let is_spectrum_shown =
 			is_shown && self.controller.settings().signal_view == SignalView::Spectrum;
@@ -458,7 +426,6 @@ impl MainWindow {
 			.map(|(_, menu)| menu.clone())
 	}
 
-	/// Returns the index of the option that the user selected, if any.
 	fn follow_select_event(
 		&mut self,
 		select: SelectId,

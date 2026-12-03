@@ -1,6 +1,3 @@
-//! Saved sound: the channel mix, the effects, their order, parameters, and bypass
-//! states. A device never goes into a profile.
-
 mod library;
 mod transfer;
 
@@ -27,8 +24,6 @@ const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] =
 pub struct Profile {
 	#[serde(deserialize_with = "deserialize_valid_effects")]
 	pub effects: Vec<ProfileEffect>,
-	/// A mix for another channel count than that of the input device gives way to
-	/// an equal mix.
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub channel_mix: Option<ChannelMix>,
 }
@@ -38,7 +33,6 @@ pub struct ProfileEffect {
 	pub kind: EffectKind,
 	#[serde(default, deserialize_with = "deserialize_or_default")]
 	pub is_bypassed: bool,
-	/// The values by the stable names of the parameters.
 	#[serde(default, deserialize_with = "deserialize_valid_numbers")]
 	pub parameters: BTreeMap<String, f32>,
 }
@@ -55,8 +49,6 @@ impl ProfileEffect {
 		Self { kind: state.kind(), is_bypassed, parameters }
 	}
 
-	/// The effect with these parameters. A missing or invalid value gives way to
-	/// its default or to the closest valid value.
 	pub fn to_state(&self) -> EffectState {
 		let state = EffectState::new(self.kind);
 		for (index, parameter) in state.values().parameters().iter().enumerate() {
@@ -88,8 +80,7 @@ fn deserialize_valid_numbers<'de, D: Deserializer<'de>>(
 		.collect())
 }
 
-/// Version 1 stored the hysteresis of the gate as a distance. Now it is an offset
-/// from the threshold, which is negative.
+/// Version 1 stored the gate hysteresis as a positive distance.
 fn negate_gate_hysteresis(mut document: Map<String, Value>) -> Map<String, Value> {
 	let effects = document.get_mut("effects").and_then(Value::as_array_mut);
 	for effect in effects.into_iter().flatten() {
@@ -104,7 +95,6 @@ fn negate_gate_hysteresis(mut document: Map<String, Value>) -> Map<String, Value
 	document
 }
 
-/// Before version 3, the settings held the channel mix.
 fn add_channel_mix(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("channel_mix".to_owned(), Value::Null);
 	document

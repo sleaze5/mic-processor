@@ -130,7 +130,6 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 ];
 
-/// The slow envelope of the automatic release follows long loud passages.
 const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
 const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 
@@ -164,7 +163,6 @@ impl Compressor {
 	}
 }
 
-/// The reduction in dB of a steady level, with a quadratic knee.
 fn static_reduction(level: f32, threshold: f32, ratio: f32, knee: f32) -> f32 {
 	let slope = 1.0 - 1.0 / ratio;
 	let excess = level - threshold;
@@ -177,7 +175,6 @@ fn static_reduction(level: f32, threshold: f32, ratio: f32, knee: f32) -> f32 {
 	}
 }
 
-/// The output level for a steady input level, without the output levels.
 pub(super) fn transfer_decibels(values: &ParameterValues, input: f32) -> f32 {
 	input
 		- static_reduction(
@@ -212,7 +209,6 @@ impl Effect for Compressor {
 		let settings = DetectorSettings::read(values, DETECTOR);
 		let (threshold, ratio, knee) =
 			(values.get(THRESHOLD), values.get(RATIO), values.get(KNEE));
-		// Below the knee, the reduction is 0.
 		let knee_start_level = decibels_to_gain(threshold - knee / 2.0);
 		let attack_factor = decay(values.get(ATTACK));
 		let release_factor = decay(values.get(RELEASE));

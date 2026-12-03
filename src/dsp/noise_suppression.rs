@@ -89,30 +89,25 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 ];
 
-/// RNNoise calls the 480 samples that it processes at once a frame.
 const FRAME_SAMPLES: usize = DenoiseState::FRAME_SIZE;
 const FRAME_MILLISECONDS: f32 = 10.0;
-/// The model expects samples in the range of 16-bit integers.
+// The model expects the range of 16-bit integers.
 const MODEL_SCALE: f32 = 32_768.0;
-/// Enough frames to touch every lazily created table of the model.
+// Enough to touch every lazily created table of the model.
 const WARM_UP_FRAMES: usize = 4;
 
-/// Whether blocks of this size hold whole frames, so that Low latency can process
-/// each frame in the block that brings it.
 pub fn allows_low_latency(block_size: usize) -> bool {
 	block_size > 0 && block_size.is_multiple_of(FRAME_SAMPLES)
 }
 
-/// RNNoise runs its transforms with tables that belong to the thread. Call this on
-/// the audio thread before its stream starts, so that they exist before the first
-/// block.
+/// Call on the audio thread before the stream starts, to create the tables of RNNoise.
 pub fn warm_up_audio_thread() {
 	let mut model = DenoiseState::new();
 	let mut output = [0.0; FRAME_SAMPLES];
 	for frame in 0..WARM_UP_FRAMES {
 		let mut input = [0.0; FRAME_SAMPLES];
 		for (index, sample) in input.iter_mut().enumerate() {
-			// A buzz at 200 Hz reaches every part of the model, which skips silence.
+			// A 200 Hz buzz, because the model skips silence.
 			let phase = ((frame * FRAME_SAMPLES + index) % 240) as f32 / 240.0;
 			*sample = (phase - 0.5) * MODEL_SCALE / 4.0;
 		}
@@ -120,7 +115,6 @@ pub fn warm_up_audio_thread() {
 	}
 }
 
-/// One processed frame that waits for the retroactive grace period.
 struct WaitingFrame {
 	suppressed: [f32; FRAME_SAMPLES],
 	dry: [f32; FRAME_SAMPLES],
@@ -136,16 +130,13 @@ pub(super) struct NoiseSuppression {
 	meters: Arc<EffectMeters>,
 	model: Box<DenoiseState<'static>>,
 	retroactive_frames: usize,
-	/// Each block holds whole frames, so no frame waits for the next block.
 	is_low_latency: bool,
-	/// The frame that the input fills while the output empties.
 	input: [f32; FRAME_SAMPLES],
 	previous_input: [f32; FRAME_SAMPLES],
 	output: [f32; FRAME_SAMPLES],
 	position: usize,
 	waiting_frames: Vec<WaitingFrame>,
 	waiting_position: usize,
-	/// The frames that still pass after the last voice.
 	open_frames_left: usize,
 	voice_gain: f32,
 	dry_floor: SmoothedValue,
@@ -184,7 +175,7 @@ impl NoiseSuppression {
 		for sample in &mut frame.suppressed {
 			*sample /= MODEL_SCALE;
 		}
-		// The model returns the previous frame, because its windows overlap by half.
+		// The output lags one frame, because the windows of the model overlap by half.
 		frame.dry = self.previous_input;
 		self.previous_input = self.input;
 		self.meters.record_voice_probability(voice_probability);
@@ -221,7 +212,6 @@ impl NoiseSuppression {
 	}
 }
 
-/// The share of the dry signal that limits the attenuation.
 fn dry_floor(values: &ParameterValues) -> f32 {
 	decibels_to_gain(-values.get(MAXIMUM_ATTENUATION))
 }
@@ -246,7 +236,6 @@ impl Effect for NoiseSuppression {
 
 	fn process(&mut self, block: &mut [f32]) {
 		if self.is_low_latency {
-			// Each block holds whole frames, so every frame starts and ends in it.
 			for frame in block.chunks_mut(FRAME_SAMPLES) {
 				self.input[..frame.len()].copy_from_slice(frame);
 				self.process_frame();
@@ -266,8 +255,7 @@ impl Effect for NoiseSuppression {
 	}
 
 	fn reset(&mut self) {
-		// The model forgets earlier audio within a few frames, and its reset would
-		// allocate.
+		// Its reset would allocate, and the model forgets old audio in a few frames.
 		self.input.fill(0.0);
 		self.previous_input.fill(0.0);
 		self.output.fill(0.0);
@@ -280,10 +268,10 @@ impl Effect for NoiseSuppression {
 		self.mix.finish();
 	}
 
-	/// One frame to collect, unless the blocks hold whole frames, one frame of
-	/// window overlap, and the frames that wait.
 	fn latency_samples(&self) -> usize {
 		let collection_frames = usize::from(!self.is_low_latency);
-		(collection_frames + 1 + self.retroactive_frames) * FRAME_SAMPLES
+		let window_overlap_frames = 1;
+		(collection_frames + window_overlap_frames + self.retroactive_frames)
+			* FRAME_SAMPLES
 	}
 }

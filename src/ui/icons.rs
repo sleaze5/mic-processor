@@ -1,6 +1,4 @@
-//! The glyphs of Segoe Fluent Icons on Windows 11, which Segoe MDL2 Assets on
-//! Windows 10 shares. The window picks the installed font at startup.
-
+// Segoe MDL2 Assets on Windows 10 has the glyphs of Segoe Fluent Icons.
 pub const FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 
 pub const MICROPHONE: &str = "\u{E720}";

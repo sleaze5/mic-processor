@@ -1,5 +1,3 @@
-//! The input card: the input device, the capture mode, and the block size.
-
 use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*};
 use mic_processor::dsp::noise_suppression::allows_low_latency;
 use mic_processor::endpoints::{Endpoint, EndpointDirection};

@@ -1,18 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-/// The gain of monitoring in dB. It changes only the monitor device, never the
-/// output device.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "f32", into = "f32")]
 pub struct MonitorVolume(f32);
 
 impl MonitorVolume {
 	pub const LOWEST_DECIBELS: f32 = -60.0;
-	/// Monitoring never raises the processed output, so that it never clips more
-	/// than the output.
 	pub const HIGHEST_DECIBELS: f32 = 0.0;
 
-	/// The volume nearest to `decibels`.
 	pub fn nearest(decibels: f32) -> Self {
 		if decibels.is_nan() {
 			return Self::default();

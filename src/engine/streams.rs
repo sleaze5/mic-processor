@@ -33,38 +33,28 @@ use super::route::RESAMPLER_DELAY_FRAMES;
 use crate::dsp::warm_up_audio_thread;
 use crate::endpoints::EndpointId;
 
-/// A stream thread wakes at least this often to see a stop request, because a
-/// device that stops sending events would otherwise block it.
+// A device can stop sending events, so the thread wakes to check for a stop.
 const EVENT_TIMEOUT_MILLISECONDS: u32 = 100;
 const HUNDRED_NANOSECONDS_PER_SECOND: i64 = 10_000_000;
 
-/// The endpoints and options of the route that the engine runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineRoute {
 	pub input: EndpointId,
 	pub capture_mode: CaptureMode,
 	pub output: EndpointId,
 	pub block_size: BlockSize,
-	/// The engine mixes the channels equally when this mix is missing or has
-	/// another channel count than the input device.
 	pub channel_mix: Option<ChannelMix>,
 }
 
-/// Facts about the running route for the UI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RouteDetails {
-	/// Differs from the requested mode when Shared Raw fell back to Shared.
 	pub active_capture_mode: CaptureMode,
 	pub input_format: StreamFormat,
 	pub output_format: StreamFormat,
-	/// The frames that the input device delivers per event.
 	pub capture_period_frames: usize,
-	/// The frames that the output device takes per event.
 	pub render_period_frames: usize,
 }
 
-/// The parts of the delay from the input device to the output device that the
-/// engine knows. The cable and the recording app add their own buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LatencyParts {
 	pub block: Duration,
@@ -80,8 +70,6 @@ impl LatencyParts {
 	}
 }
 
-/// A running route. Each WASAPI stream runs on its own thread with the Pro Audio
-/// MMCSS task. Dropping the engine stops both streams.
 pub struct Engine {
 	meters: Arc<RouteMeters>,
 	controls: RouteControls,
@@ -91,8 +79,6 @@ pub struct Engine {
 	_stream_threads: StreamThreads,
 }
 
-/// The stream that plays the processed signal on a monitor device. Dropping it
-/// stops only monitoring.
 struct Monitor {
 	endpoint: EndpointId,
 	failure: Arc<Mutex<Option<EngineError>>>,
@@ -151,8 +137,6 @@ impl Engine {
 		})
 	}
 
-	/// Plays the processed signal on `endpoint` too, in place of the previous
-	/// monitor device. A failure never stops the route.
 	pub fn start_monitor(&mut self, endpoint: &EndpointId) -> Result<(), EngineError> {
 		self.stop_monitor();
 		let failure = Arc::new(Mutex::new(None));
@@ -179,7 +163,6 @@ impl Engine {
 		self.monitor = None;
 	}
 
-	/// The device that plays the processed signal, if monitoring runs.
 	pub fn monitor_endpoint(&self) -> Option<&EndpointId> {
 		self.monitor.as_ref().map(|monitor| &monitor.endpoint)
 	}
@@ -196,7 +179,6 @@ impl Engine {
 		self.details
 	}
 
-	/// The current latency of the route, without the cable and the recording app.
 	pub fn latency_parts(&self, block_size: BlockSize) -> LatencyParts {
 		let details = self.details;
 		let input_rate = details.input_format.sample_rate;
@@ -236,7 +218,6 @@ impl Engine {
 		&mut self.controls
 	}
 
-	/// The error that stopped a stream. The route stays silent after a failure.
 	pub fn failure(&self) -> Option<EngineError> {
 		read_failure(&self.failure)
 	}
@@ -250,7 +231,6 @@ fn frames_to_duration(frames: usize, sample_rate: u32) -> Duration {
 	Duration::from_secs_f64(frames as f64 / f64::from(sample_rate))
 }
 
-/// Stops and joins the stream threads when dropped.
 #[derive(Default)]
 struct StreamThreads {
 	stop_requested: Arc<AtomicBool>,
@@ -258,8 +238,6 @@ struct StreamThreads {
 }
 
 impl StreamThreads {
-	/// Starts a thread that opens the stream of `role` and reports its format, then
-	/// runs `run` with the processor that it receives.
 	fn spawn<P: Send + 'static>(
 		&mut self,
 		role: StreamRole,
@@ -283,8 +261,7 @@ impl StreamThreads {
 					{
 						Ok(stream) => stream,
 						Err(error) => {
-							// The engine stops when it receives the error, or when the
-							// channel closes.
+							// If the send fails, the closed channel still stops the engine.
 							let error = EngineError::from_wasapi(role, error);
 							let _ = opened_sender.send(Err(error));
 							return;
@@ -317,7 +294,6 @@ impl Drop for StreamThreads {
 	}
 }
 
-/// The engine side of a stream thread while the stream starts.
 struct StreamStart<P> {
 	opened: Receiver<Result<OpenedStream, EngineError>>,
 	processor: Sender<P>,
@@ -328,21 +304,17 @@ impl<P> StreamStart<P> {
 		self.opened.recv().map_err(|_| EngineError::ThreadsUnavailable)?
 	}
 
-	/// Gives the processor to the opened stream, which then starts.
 	fn run(self, processor: P) -> Result<(), EngineError> {
 		self.processor.send(processor).map_err(|_| EngineError::ThreadsUnavailable)
 	}
 }
 
-/// The facts that a stream thread reports after it opened its device.
 struct OpenedStream {
 	format: StreamFormat,
 	period_frames: usize,
 	active_mode: CaptureMode,
 }
 
-/// Records why a stream stopped. A panic stops only its own stream: the other
-/// stream keeps running, and the output renders silence.
 fn record_outcome(
 	failure: &Mutex<Option<EngineError>>,
 	role: StreamRole,
@@ -363,8 +335,6 @@ fn record_failure(failure: &Mutex<Option<EngineError>>, error: EngineError) {
 	}
 }
 
-/// An initialized, event-driven WASAPI stream. It belongs to the thread that
-/// opened it.
 struct DeviceStream {
 	client: AudioClient,
 	event: Handle,
@@ -468,7 +438,7 @@ impl DeviceStream {
 		let render_client = self.client.get_audiorenderclient()?;
 		let frame_bytes = self.format.bytes_per_frame();
 		let mut buffer = vec![0; self.buffer_frames * frame_bytes];
-		// The rendering guide of WASAPI fills the buffer before the start.
+		// The WASAPI rendering guide fills the buffer before the start.
 		let mut is_started = false;
 		while !stop_requested.load(Relaxed) {
 			if is_started && !self.wait_for_buffer()? {
@@ -488,12 +458,11 @@ impl DeviceStream {
 		self.client.stop_stream()
 	}
 
-	/// Waits for the device event. Returns `false` after a timeout, once the
-	/// device proved that it is still valid.
 	fn wait_for_buffer(&self) -> Result<bool, WasapiError> {
 		match self.event.wait_for_event(EVENT_TIMEOUT_MILLISECONDS) {
 			Ok(()) => Ok(true),
 			Err(WasapiError::EventTimeout) => {
+				// Fails when the device is gone.
 				self.client.get_current_padding()?;
 				Ok(false)
 			},
@@ -502,15 +471,13 @@ impl DeviceStream {
 	}
 }
 
-/// Uses the format of Windows Sound settings when the device accepts it in
-/// exclusive mode, and otherwise a close variant of it. The variants hide why a
-/// device refuses, so the refusal of the settings format comes first.
 fn exclusive_format(
 	client: &AudioClient,
 	device_format: WaveFormat,
 ) -> Result<WaveFormat, WasapiError> {
 	match client.is_supported(&device_format, ShareMode::Exclusive) {
 		Ok(_) => Ok(device_format),
+		// The quirk variants hide why a device refuses, so this refusal comes first.
 		Err(WasapiError::Windows(error))
 			if error.code() == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED =>
 		{
@@ -536,8 +503,6 @@ fn stream_format(wave_format: &WaveFormat) -> Result<StreamFormat, WasapiError> 
 	})
 }
 
-/// Windows lists raw processing support as a device property. A raw stream
-/// skips the optional signal processing of the device driver.
 fn supports_raw_processing(device: &Device) -> bool {
 	// SAFETY: Both calls read a property of a valid device object.
 	let value = unsafe {
@@ -548,12 +513,10 @@ fn supports_raw_processing(device: &Device) -> bool {
 	value.ok().and_then(|value| bool::try_from(&value).ok()).unwrap_or(false)
 }
 
-/// Makes the processor of the current thread treat numbers below about 1e-38 as 0.
-/// Filters and envelopes decay to these subnormal numbers in silence, such as
-/// the exact zeros of a quiet microphone, and x64 processors compute them up to
-/// 100 times slower. They are about 750 dB below full scale, so no sound changes.
+// Decaying filters reach subnormal numbers in silence, which x64 computes up to
+// 100 times slower. They are far below audibility.
 fn flush_subnormal_numbers_to_zero() {
-	/// The flush-to-zero and denormals-are-zero bits of the MXCSR register.
+	// The flush-to-zero and denormals-are-zero bits of MXCSR.
 	const FLUSH_SUBNORMAL_NUMBERS: u32 = 0x8040;
 	let mut control = 0_u32;
 	// SAFETY: STMXCSR writes 4 bytes to a valid u32 that this function owns.
@@ -561,8 +524,7 @@ fn flush_subnormal_numbers_to_zero() {
 		asm!("stmxcsr [{}]", in(reg) &raw mut control, options(nostack, preserves_flags));
 	}
 	control |= FLUSH_SUBNORMAL_NUMBERS;
-	// SAFETY: LDMXCSR reads 4 bytes from a valid u32. The two bits only round
-	// subnormal numbers to 0, and the other bits of the register stay.
+	// SAFETY: LDMXCSR reads 4 bytes from a valid u32 and only adds the two bits.
 	unsafe {
 		asm!(
 			"ldmxcsr [{}]",
@@ -572,15 +534,12 @@ fn flush_subnormal_numbers_to_zero() {
 	}
 }
 
-/// Registers the current thread with the Pro Audio task of the Multimedia Class
-/// Scheduler Service, which gives it real-time priority, until dropped.
 struct ProAudioTask(HANDLE);
 
 impl ProAudioTask {
 	fn join() -> Option<Self> {
 		let mut task_index = 0;
-		// SAFETY: The task name is a valid null-terminated string, and the index
-		// outlives the call.
+		// SAFETY: The task name is null-terminated, and the index outlives the call.
 		unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &raw mut task_index) }
 			.ok()
 			.map(Self)
@@ -590,12 +549,11 @@ impl ProAudioTask {
 impl Drop for ProAudioTask {
 	fn drop(&mut self) {
 		// SAFETY: The handle came from AvSetMmThreadCharacteristicsW on this thread.
-		// A failed revert leaves the priority until the thread exits, which follows.
+		// A failed revert lasts only until the thread exits, which follows.
 		let _ = unsafe { AvRevertMmThreadCharacteristics(self.0) };
 	}
 }
 
-/// The device that a stream belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StreamRole {
 	Input,

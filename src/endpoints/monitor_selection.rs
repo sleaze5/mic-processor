@@ -2,18 +2,13 @@ use std::fmt;
 
 use super::{Endpoint, EndpointDirection, EndpointId, find_endpoint};
 
-/// Why monitoring cannot play with the current endpoints and settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MonitorBlocker {
-	/// Windows has no default playback device.
 	NoDefaultDevice,
 	Unavailable,
-	/// The monitor device already plays the processed signal as the output device.
 	IsOutputDevice,
 }
 
-/// Chooses the monitor device: the saved one, or the default playback device of
-/// Windows. It never replaces a saved device that is unavailable.
 pub fn select_monitor(
 	saved_monitor: Option<&EndpointId>,
 	default_playback: Option<&EndpointId>,

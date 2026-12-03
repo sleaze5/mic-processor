@@ -1,7 +1,3 @@
-//! The dock at the bottom of the window: the waveforms and levels of the signal
-//! taps, monitoring, the formats along the route, the loudness, the latency, and
-//! dropouts.
-
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
@@ -21,21 +17,16 @@ use super::{DisplayedLevel, MainWindow, formats, theme};
 const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
 const SIGNAL_VIEW_LABELS: [&str; 2] = ["Waveform", "Spectrum"];
 
-/// Loudness at or below this is silence, as the absolute gate of ITU-R BS.1770.
+// The absolute gate of ITU-R BS.1770.
 const SILENT_LOUDNESS: f32 = -70.0;
 
-/// The readouts change twice per second, so that they stay readable.
 const USAGE_INTERVAL: Duration = Duration::from_millis(500);
 
-/// The processor time of the app and of the audio threads, as the dock shows it.
 pub(super) struct UsageReadout {
 	processor_usage: ProcessorUsage,
 	last_reading: Instant,
-	/// The share of all logical processors that the app used.
 	app_share: Option<f64>,
-	/// The share of one core that the audio threads used.
 	processing_share: Option<f64>,
-	/// The largest share of its own duration that one packet took.
 	largest_packet_share: f32,
 }
 
@@ -50,7 +41,6 @@ impl UsageReadout {
 		}
 	}
 
-	/// Reads the usage again when the interval passed.
 	pub fn follow(&mut self, engine: Option<&Engine>) {
 		let elapsed = self.last_reading.elapsed();
 		if elapsed < USAGE_INTERVAL {
@@ -239,8 +229,6 @@ impl MainWindow {
 }
 
 impl MainWindow {
-	/// The processor time of the app, as Task Manager shows it, and of the audio
-	/// threads, against the time that the audio lasts.
 	fn render_usage(&self) -> Div {
 		let usage = &self.usage;
 		let app_text = usage.app_share.map_or_else(
@@ -282,7 +270,6 @@ impl MainWindow {
 	}
 }
 
-/// The short-term and momentary loudness of the processed output.
 fn loudness_readout(loudness: Loudness) -> impl IntoElement {
 	let text = |value: f32| {
 		if value <= SILENT_LOUDNESS { "-inf".to_owned() } else { format!("{value:.1}") }
@@ -302,8 +289,6 @@ fn loudness_readout(loudness: Loudness) -> impl IntoElement {
 		))
 }
 
-/// The held peak and the RMS level in dBFS, and a clip light that stays on for 2
-/// seconds after the peak reached full scale.
 fn level_readout(label: &'static str, color: Rgba, level: DisplayedLevel) -> Div {
 	div()
 		.flex()
@@ -333,8 +318,6 @@ fn level_readout(label: &'static str, color: Rgba, level: DisplayedLevel) -> Div
 		})
 }
 
-/// The sample rate and channels before and after the mono mix, such as
-/// "44.1 kHz · 2 ch → 48 kHz mono → 48 kHz · 2 ch".
 fn route_formats(details: RouteDetails) -> SharedString {
 	let summary = |format: StreamFormat| {
 		rate_and_channels(format.sample_rate, format.channel_count)

@@ -1,12 +1,9 @@
-/// How a device stream stores one sample. Every encoding is little-endian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SampleEncoding {
 	Float32,
 	Int16,
-	/// Signed 24-bit integers packed in 3 bytes.
 	Int24,
-	/// Signed 32-bit integers. Windows left-justifies 24 valid bits in a 32-bit
-	/// container, so those formats also use this encoding.
+	// Windows also stores 24 valid bits left-justified in 32-bit containers.
 	Int32,
 }
 
@@ -19,8 +16,6 @@ impl SampleEncoding {
 		}
 	}
 
-	/// Reads one sample from the first bytes of `source`, scaled so that integer
-	/// full scale is 1.0.
 	pub fn decode(self, source: &[u8]) -> f32 {
 		match self {
 			Self::Float32 => {
@@ -42,8 +37,6 @@ impl SampleEncoding {
 		}
 	}
 
-	/// Writes one sample to the first bytes of `destination`. Integer encodings
-	/// clip at full scale. Float32 keeps values above full scale.
 	#[expect(
 		clippy::cast_possible_truncation,
 		reason = "Each value is rounded and clamped to the integer range before the cast."
@@ -70,7 +63,6 @@ impl SampleEncoding {
 	}
 }
 
-/// The layout of the frames that one device stream reads or writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamFormat {
 	pub sample_rate: u32,

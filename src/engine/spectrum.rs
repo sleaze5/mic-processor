@@ -1,6 +1,3 @@
-//! The spectra of both signal taps. The capture thread only copies the audio of
-//! each block while the UI asks for spectra. The UI thread runs the transforms.
-
 use std::f32::consts::PI;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -11,46 +8,32 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use super::PROCESSING_SAMPLE_RATE;
 
-/// 4096 samples last 85 ms and give bins of 11.7 Hz, fine enough for the
-/// lowest notes of a voice.
+// 85 ms with 11.7 Hz bins, fine enough for the lowest notes of a voice.
 const TRANSFORM_SAMPLES: usize = 4096;
-/// A new spectrum every 1024 samples, about 47 per second. The windows overlap
-/// by 75%, so that no part of the signal is missed.
-const HOP_SAMPLES: usize = 1024;
+const HOP_SAMPLES: usize = TRANSFORM_SAMPLES / 4;
 pub const SPECTRUM_BINS: usize = TRANSFORM_SAMPLES / 2 + 1;
-/// The capture thread can be 1 second ahead of the UI before audio is lost.
 const QUEUE_CAPACITY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
-/// The level of a bin without energy, so that its logarithm stays finite.
 pub const SPECTRUM_FLOOR_DECIBELS: f32 = -150.0;
 
-/// The frequency at the middle of a bin.
 #[expect(clippy::cast_precision_loss, reason = "Bin indices are small integers.")]
 pub fn bin_frequency(bin: f32) -> f32 {
 	bin * PROCESSING_SAMPLE_RATE as f32 / TRANSFORM_SAMPLES as f32
 }
 
-/// The level of each bin in dB, where a full-scale sine at the frequency of
-/// the bin reads 0 dB.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spectrum {
 	pub mixed_input: Vec<f32>,
 	pub processed_output: Vec<f32>,
 }
 
-/// Copies the audio of both signal taps on the capture thread.
 pub(crate) struct SpectrumFeed {
 	mixed_input: Producer<f32>,
 	processed_output: Producer<f32>,
 	is_enabled: Arc<AtomicBool>,
-	/// The mixed input of this block went into its queue, so the processed output
-	/// must follow.
 	is_recording: bool,
 }
 
 impl SpectrumFeed {
-	/// Copies a block before the chain. It copies nothing while no spectrum is
-	/// shown, or when either queue lacks room for the whole block, so that both
-	/// queues stay aligned.
 	pub fn record_mixed_input(&mut self, block: &[f32]) {
 		self.is_recording = self.is_enabled.load(Relaxed)
 			&& self.mixed_input.slots() >= block.len()
@@ -60,7 +43,6 @@ impl SpectrumFeed {
 		}
 	}
 
-	/// Copies the same block after the chain.
 	pub fn record_processed_output(&mut self, block: &[f32]) {
 		if self.is_recording {
 			push(&mut self.processed_output, block);
@@ -74,16 +56,12 @@ fn push(queue: &mut Producer<f32>, block: &[f32]) {
 	}
 }
 
-/// Turns the audio of both signal taps into spectra on the UI thread.
 pub struct Spectra {
 	mixed_input: Analyzer,
 	processed_output: Analyzer,
 	is_enabled: Arc<AtomicBool>,
-	/// The samples of each tap since the last spectrum.
 	new_samples: usize,
-	/// The samples of each tap since the start, up to a whole transform. A
-	/// window that still holds the silence before the start would show the step
-	/// into the signal as noise at every frequency.
+	// A window with the silence before the start shows the onset as broadband noise.
 	filled_samples: usize,
 	transform: Arc<dyn RealToComplex<f32>>,
 	window: Vec<f32>,
@@ -93,8 +71,6 @@ pub struct Spectra {
 }
 
 impl Spectra {
-	/// Starts or stops the copies on the capture thread. A new start forgets the
-	/// old audio, so that the first spectrum is current.
 	pub fn set_enabled(&mut self, is_enabled: bool) {
 		if is_enabled && !self.is_enabled.load(Relaxed) {
 			self.mixed_input.restart();
@@ -105,8 +81,6 @@ impl Spectra {
 		self.is_enabled.store(is_enabled, Relaxed);
 	}
 
-	/// Analyzes the audio that arrived. Returns the loudest level of each bin over
-	/// the new spectra, or `None` when no new spectrum exists.
 	pub fn take_spectrum(&mut self) -> Option<Spectrum> {
 		let mut spectrum = Spectrum {
 			mixed_input: vec![SPECTRUM_FLOOR_DECIBELS; SPECTRUM_BINS],
@@ -124,8 +98,6 @@ impl Spectra {
 		has_spectrum.then_some(spectrum)
 	}
 
-	/// Takes the same number of samples from both queues until one hop is
-	/// complete, so that both taps stay aligned. Returns whether it is.
 	fn collect_hop(&mut self) -> bool {
 		let taken = (HOP_SAMPLES - self.new_samples)
 			.min(self.mixed_input.queue.slots())
@@ -174,17 +146,15 @@ enum Tap {
 	ProcessedOutput,
 }
 
-/// The newest samples of one signal tap, in a ring.
 struct Analyzer {
 	queue: Consumer<f32>,
 	history: Vec<f32>,
-	/// Where the next sample goes, which is also the oldest sample.
-	position: usize,
+	oldest_index: usize,
 }
 
 impl Analyzer {
 	fn new(queue: Consumer<f32>) -> Self {
-		Self { queue, history: vec![0.0; TRANSFORM_SAMPLES], position: 0 }
+		Self { queue, history: vec![0.0; TRANSFORM_SAMPLES], oldest_index: 0 }
 	}
 
 	fn restart(&mut self) {
@@ -198,15 +168,16 @@ impl Analyzer {
 	fn take(&mut self, count: usize) {
 		if let Ok(chunk) = self.queue.read_chunk(count) {
 			for sample in chunk {
-				self.history[self.position] = sample;
-				self.position = (self.position + 1) % TRANSFORM_SAMPLES;
+				self.history[self.oldest_index] = sample;
+				self.oldest_index = (self.oldest_index + 1) % TRANSFORM_SAMPLES;
 			}
 		}
 	}
 
-	/// The samples from the oldest to the newest.
 	fn history(&self) -> impl Iterator<Item = &f32> {
-		self.history[self.position..].iter().chain(&self.history[..self.position])
+		self.history[self.oldest_index..]
+			.iter()
+			.chain(&self.history[..self.oldest_index])
 	}
 }
 
@@ -237,8 +208,6 @@ pub(crate) fn create_spectra() -> (SpectrumFeed, Spectra) {
 	(feed, spectra)
 }
 
-/// The side lobes of the Hann window stay 31 dB below a tone and fall by 18 dB
-/// per octave, so that quiet sound beside a loud tone stays visible.
 #[expect(clippy::cast_precision_loss, reason = "Sample indices are small integers.")]
 fn hann_window() -> Vec<f32> {
 	(0..TRANSFORM_SAMPLES)

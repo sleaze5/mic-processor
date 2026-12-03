@@ -1,6 +1,3 @@
-//! The channel mix, the first stage of the chain: the share of each input channel
-//! in the mono signal. A preset takes one row, and Custom shows every channel.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -13,6 +10,7 @@ use super::controls::{
 };
 use super::{MainWindow, SelectId, icons, theme};
 
+const EQUAL_PRESET_INDEX: usize = 0;
 const STEREO_PRESETS: [&str; 4] = ["Equal", "Left", "Right", "Custom"];
 
 impl MainWindow {
@@ -87,7 +85,6 @@ impl MainWindow {
 			.child(muted_text("Nonzero weights scale to 100%."))
 	}
 
-	/// The presets of a device with more than 2 channels.
 	fn render_mix_select(
 		&self,
 		selected_index: usize,
@@ -136,8 +133,6 @@ impl MainWindow {
 			.into_any_element()
 	}
 
-	/// Index 0 is an equal mix, then each channel alone, and then a custom mix, which
-	/// starts from the current weights.
 	fn select_mix_preset(&mut self, index: usize, channel_count: usize) {
 		self.is_custom_mix = index > channel_count;
 		if self.is_custom_mix {
@@ -233,15 +228,13 @@ impl MainWindow {
 	}
 }
 
-/// The preset that the mix equals, if any: 0 for an equal mix, and otherwise the
-/// number of the only channel.
 fn preset_index(mix: &ChannelMix) -> Option<usize> {
 	let percentages = mix.effective_percentages();
 	let equal_percentage = 100.0 / percentages.len() as f32;
 	let is_close =
 		|percentage: f32, expected: f32| (percentage - expected).abs() < 0.05;
 	if percentages.iter().all(|percentage| is_close(*percentage, equal_percentage)) {
-		return Some(0);
+		return Some(EQUAL_PRESET_INDEX);
 	}
 	percentages
 		.iter()

@@ -76,7 +76,8 @@ fn format(is_check_only: bool) -> Result {
 	run_cargo(&arguments)
 }
 
-/// Hardware tests run one at a time, because they share the audio devices.
+const ONE_TEST_AT_A_TIME_ON_SHARED_AUDIO_DEVICES: &str = "--test-threads=1";
+
 fn test(should_include_hardware: bool) -> Result {
 	run_cargo(&["test", "--workspace", "--locked"])?;
 	if should_include_hardware {
@@ -86,7 +87,7 @@ fn test(should_include_hardware: bool) -> Result {
 			"--locked",
 			"--",
 			"--ignored",
-			"--test-threads=1",
+			ONE_TEST_AT_A_TIME_ON_SHARED_AUDIO_DEVICES,
 		])?;
 	}
 	Ok(())

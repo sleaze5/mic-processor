@@ -1,6 +1,3 @@
-//! The transfer curve of an effect: the output level for each input level, and
-//! where the current input is.
-
 use gpui::{
 	Bounds, Div, PathBuilder, Pixels, Point, Window, canvas, div, fill, point,
 	prelude::*, px, size,
@@ -10,13 +7,10 @@ use mic_processor::dsp::EffectState;
 use super::meter::level_fraction;
 use super::theme;
 
-/// Both axes show this level to 0 dBFS.
 const FLOOR_DECIBELS: f32 = -60.0;
 const GRID_DECIBELS: [f32; 3] = [-45.0, -30.0, -15.0];
-/// The curve has a point at every 2 pixels.
-const CURVE_STEP: f32 = 2.0;
+const CURVE_STEP_PIXELS: f32 = 2.0;
 
-/// `input_peak` is the linear level of the mark on the curve.
 pub fn transfer_curve(state: EffectState, input_peak: f32) -> Div {
 	div()
 		.flex_none()
@@ -79,7 +73,7 @@ fn paint_curve(bounds: Bounds<Pixels>, state: &EffectState, window: &mut Window)
 		} else {
 			path.line_to(place);
 		}
-		offset += px(CURVE_STEP);
+		offset += px(CURVE_STEP_PIXELS);
 	}
 	// A path that cannot be built is not painted in this frame.
 	if let Ok(path) = path.build() {

@@ -1,6 +1,3 @@
-//! The real-time audio of one route: WASAPI streams, channel mixing,
-//! resampling, blocks, clock drift, and format conversion.
-
 mod block_size;
 mod capture_mode;
 mod chain;
@@ -38,6 +35,4 @@ pub use spectrum::{
 };
 pub use waveform::{SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan};
 
-/// The sample rate of all processing. Every input is resampled to it, and every
-/// output is resampled from it.
 pub const PROCESSING_SAMPLE_RATE: u32 = crate::dsp::SAMPLE_RATE_HERTZ;

@@ -19,8 +19,6 @@ fn endpoint(
 	}
 }
 
-/// The endpoints of a computer with a USB headset and VB-CABLE, named as Windows
-/// names them.
 fn headset_and_vb_cable() -> Vec<Endpoint> {
 	use EndpointDirection::{Capture, Render};
 	vec![

@@ -1,6 +1,3 @@
-//! The tray icon, which keeps the app running after its window closes, the
-//! single instance of the app, and the resume of Windows after sleep.
-
 use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -37,28 +34,24 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 const CLASS_NAME: PCWSTR = w!("MicProcessorTray");
 const ICON_ID: u32 = 1;
-/// The resource of the icon in the executable, as `build.rs` embeds it.
+/// `winresource` in `build.rs` embeds the icon as resource 1.
 const ICON_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(1));
 const ICON_MESSAGE: u32 = WM_APP + 1;
-/// Another instance sends this message when the user starts the app again.
 const OPEN_MESSAGE: u32 = WM_APP + 2;
 const EXIT_MESSAGE: u32 = WM_APP + 3;
-/// Carries the menu window and its size.
 const SHOW_MENU_MESSAGE: u32 = WM_APP + 4;
-/// Windows sends this event when the user selects the icon with the keyboard.
+/// A Shell constant that the `windows` crate lacks.
 const NIN_KEYSELECT: u32 = WM_USER + 1;
-/// A running instance that still starts has no tray window yet.
+/// A starting instance has no tray window yet.
 const FIND_ATTEMPTS: u32 = 20;
 const FIND_INTERVAL: Duration = Duration::from_millis(100);
 
-/// A window of the app, as Windows identifies it.
 #[derive(Clone, Copy)]
 pub struct WindowHandle(pub isize);
 
 impl WindowHandle {
 	pub fn hide(self) {
-		// SAFETY: A stale handle only makes the call fail. The result is whether the
-		// window was visible.
+		// SAFETY: A stale handle only fails. The result is the old visibility.
 		let _ = unsafe { ShowWindowAsync(self.hwnd(), SW_HIDE) };
 	}
 
@@ -67,15 +60,13 @@ impl WindowHandle {
 		unsafe { IsWindowVisible(self.hwnd()).as_bool() }
 	}
 
-	/// Whether the window is on the screen: visible and not minimized.
 	pub fn is_shown(self) -> bool {
 		// SAFETY: A stale handle only gives false.
 		self.is_visible() && !unsafe { IsIconic(self.hwnd()).as_bool() }
 	}
 
 	fn show(self) {
-		// SAFETY: A stale handle only makes the calls fail. Windows may refuse the
-		// foreground, and then the window flashes in the taskbar.
+		// SAFETY: A stale handle only fails. A refused foreground only flashes.
 		unsafe {
 			let command =
 				if IsIconic(self.hwnd()).as_bool() { SW_RESTORE } else { SW_SHOW };
@@ -89,12 +80,10 @@ impl WindowHandle {
 	}
 }
 
-/// What the user asked for at the icon.
 #[derive(Default)]
 struct Requests {
 	is_menu_requested: AtomicBool,
 	is_exit_requested: AtomicBool,
-	/// Windows resumed from sleep or hibernation.
 	has_resumed: AtomicBool,
 }
 
@@ -104,8 +93,7 @@ pub struct Tray {
 }
 
 impl Tray {
-	/// Adds the tray icon. Returns `None` when Windows refuses it, so that the
-	/// window must not hide.
+	/// `None` when Windows refuses the icon, and then the window must not hide.
 	pub fn start(main_window: WindowHandle) -> Option<Self> {
 		let requests = Arc::new(Requests::default());
 		let (started_sender, started) = mpsc::channel();
@@ -119,24 +107,25 @@ impl Tray {
 		Some(Self { window: started.recv().ok()??, requests })
 	}
 
-	/// Whether the user selected Exit.
 	pub fn is_exit_requested(&self) -> bool {
 		self.requests.is_exit_requested.load(Relaxed)
 	}
 
-	/// Whether Windows resumed from sleep since the last call.
 	pub fn take_resume(&self) -> bool {
 		self.requests.has_resumed.swap(false, Relaxed)
 	}
 
-	/// Whether the user asked for the menu since the last call.
 	pub fn take_menu_request(&self) -> bool {
 		self.requests.is_menu_requested.swap(false, Relaxed)
 	}
 
-	/// Shows a hidden window as the menu at the icon. Its size is in logical pixels.
-	pub fn show_menu(&self, menu: WindowHandle, width: i16, height: i16) {
-		let size = (isize::from(height) << 16) | isize::from(width);
+	pub fn show_menu(
+		&self,
+		menu: WindowHandle,
+		logical_width: i16,
+		logical_height: i16,
+	) {
+		let size = (isize::from(logical_height) << 16) | isize::from(logical_width);
 		self.post(SHOW_MENU_MESSAGE, WPARAM(menu.0.cast_unsigned()), LPARAM(size));
 	}
 
@@ -144,21 +133,18 @@ impl Tray {
 		self.post(OPEN_MESSAGE, WPARAM::default(), LPARAM::default());
 	}
 
-	/// Removes the icon, then requests the exit.
 	pub fn exit(&self) {
 		self.post(EXIT_MESSAGE, WPARAM::default(), LPARAM::default());
 	}
 
 	fn post(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
-		// SAFETY: The message carries plain values, and a stale handle only makes the
-		// call fail.
+		// SAFETY: The values are plain, and a stale handle only fails.
 		let _ =
 			unsafe { PostMessageW(Some(self.window.hwnd()), message, wparam, lparam) };
 	}
 }
 
-/// Opens the window of an instance that already runs. Returns `false` when this is
-/// the only instance, which it stays until the process ends.
+/// `false` when this is the only instance, which it stays until it exits.
 pub fn open_running_instance() -> bool {
 	let name = HSTRING::from(format!("Local\\{}", metadata::IDENTIFIER));
 	// SAFETY: The name is a valid string. Windows closes the handle with the process.
@@ -170,13 +156,12 @@ pub fn open_running_instance() -> bool {
 		return false;
 	}
 	for _ in 0..FIND_ATTEMPTS {
-		// SAFETY: The class name is a valid string, and the calls fail on a window that
-		// closed in between.
+		// SAFETY: The class name is valid, and a closed window only fails.
 		unsafe {
 			if let Ok(tray_window) = FindWindowW(CLASS_NAME, None) {
 				let mut process_id = 0;
 				GetWindowThreadProcessId(tray_window, Some(&raw mut process_id));
-				// Without the foreground right, the window flashes in the taskbar.
+				// Without the foreground right, the window only flashes in the taskbar.
 				let _ = AllowSetForegroundWindow(process_id);
 				let _ = PostMessageW(
 					Some(tray_window),
@@ -195,9 +180,8 @@ pub fn open_running_instance() -> bool {
 struct TrayState {
 	main_window: WindowHandle,
 	requests: Arc<Requests>,
-	/// Where the user asked for the menu, in physical pixels.
 	menu_anchor: POINT,
-	/// Windows sends this message after Explorer restarted, without the icons.
+	/// Explorer sends it after a restart, which drops the icons.
 	taskbar_created_message: u32,
 }
 
@@ -221,7 +205,7 @@ fn run_tray_thread(
 	}));
 	let tray_window =
 		create_tray_window().ok().filter(|tray_window| add_icon(*tray_window).is_ok());
-	// The window that waits for the result may already be closed.
+	// The waiting window may already be closed.
 	let _ =
 		started
 			.send(tray_window.map(|window| {
@@ -239,11 +223,9 @@ fn run_tray_thread(
 	}
 }
 
-/// The window is never shown. A message-only window would miss the restart of
-/// Explorer.
+/// A message-only window would miss the restart of Explorer.
 fn create_tray_window() -> windows::core::Result<HWND> {
-	// SAFETY: The class and its name live as long as the process, and the window
-	// belongs to this thread.
+	// SAFETY: The class lives with the process, and the window belongs to this thread.
 	unsafe {
 		let module = GetModuleHandleW(None)?;
 		let class = WNDCLASSW {
@@ -303,7 +285,7 @@ extern "system" fn follow_message(
 			exit(tray_window);
 			LRESULT(0)
 		},
-		// Windows sends it to every top-level window, also a hidden one.
+		// Windows sends it to every top-level window, hidden ones too.
 		(WM_POWERBROADCAST, _) => {
 			if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize {
 				STATE.with_borrow(|state| {
@@ -335,7 +317,6 @@ fn low_word(value: isize) -> u16 {
 	(value & 0xFFFF) as u16
 }
 
-/// The words are the signed position of the icon or the pointer.
 fn request_menu(position: WPARAM) {
 	let position = position.0.cast_signed();
 	STATE.with_borrow_mut(|state| {
@@ -349,10 +330,13 @@ fn request_menu(position: WPARAM) {
 	});
 }
 
-/// Shows the menu window of the app at the icon. Its size is in logical pixels.
-fn show_menu(menu: WindowHandle, width: i32, height: i32, anchor: POINT) {
-	// SAFETY: A stale handle only makes the calls fail, and the output values outlive
-	// each call.
+fn show_menu(
+	menu: WindowHandle,
+	logical_width: i32,
+	logical_height: i32,
+	anchor: POINT,
+) {
+	// SAFETY: A stale handle only fails, and the outputs outlive each call.
 	unsafe {
 		let monitor = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
 		let mut monitor_info = MONITORINFO {
@@ -363,15 +347,15 @@ fn show_menu(menu: WindowHandle, width: i32, height: i32, anchor: POINT) {
 			return;
 		}
 		let (mut dpi, mut dpi_y) = (USER_DEFAULT_SCREEN_DPI, 0);
-		// Without the scale of the monitor, the menu has its size at 100%.
+		// On failure, the default DPI keeps the menu at 100%.
 		let _ =
 			GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut dpi_y);
 		let area = monitor_info.rcWork;
 		let scaled = |length: i32| {
 			length * dpi.cast_signed() / USER_DEFAULT_SCREEN_DPI.cast_signed()
 		};
-		let width = scaled(width).min(area.right - area.left);
-		let height = scaled(height).min(area.bottom - area.top);
+		let width = scaled(logical_width).min(area.right - area.left);
+		let height = scaled(logical_height).min(area.bottom - area.top);
 		let x = anchor.x.clamp(area.left, area.right - width);
 		let y = (anchor.y - height).clamp(area.top, area.bottom - height);
 		// GPUI gives every window a frame.
@@ -380,8 +364,7 @@ fn show_menu(menu: WindowHandle, width: i32, height: i32, anchor: POINT) {
 			GWL_STYLE,
 			isize::try_from(WS_POPUP.0).unwrap_or(0),
 		);
-		// The first move lets the window follow the scale of the monitor, which
-		// changes its size.
+		// The first move applies the scale of the monitor, which changes the size.
 		let _ = SetWindowPos(
 			menu.hwnd(),
 			Some(HWND_TOPMOST),
@@ -407,8 +390,7 @@ fn show_menu(menu: WindowHandle, width: i32, height: i32, anchor: POINT) {
 
 fn exit(tray_window: HWND) {
 	let icon = icon_of(tray_window);
-	// SAFETY: The icon data outlives the call. Without the removal, the icon would
-	// stay until the pointer moves over it.
+	// SAFETY: The data outlives the call. A dead icon stays until hovered.
 	unsafe {
 		let _ = Shell_NotifyIconW(NIM_DELETE, &raw const icon);
 		PostQuitMessage(0);
@@ -425,10 +407,10 @@ fn add_icon(tray_window: HWND) -> windows::core::Result<()> {
 	icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
 	icon.uCallbackMessage = ICON_MESSAGE;
 	icon.hIcon = load_icon()?;
-	// The last element stays 0, which ends the text.
-	let capacity = icon.szTip.len() - 1;
-	for (target, unit) in
-		icon.szTip[..capacity].iter_mut().zip(metadata::DISPLAY_NAME.encode_utf16())
+	let length_before_terminator = icon.szTip.len() - 1;
+	for (target, unit) in icon.szTip[..length_before_terminator]
+		.iter_mut()
+		.zip(metadata::DISPLAY_NAME.encode_utf16())
 	{
 		*target = unit;
 	}
@@ -450,8 +432,7 @@ fn icon_of(tray_window: HWND) -> NOTIFYICONDATAW {
 }
 
 fn load_icon() -> windows::core::Result<HICON> {
-	// SAFETY: The resource belongs to the executable, and a shared icon lives as long
-	// as the process.
+	// SAFETY: The resource is in the executable, and a shared icon is never freed.
 	let icon = unsafe {
 		LoadImageW(
 			Some(GetModuleHandleW(None)?.into()),

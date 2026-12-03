@@ -1,7 +1,3 @@
-//! Log files in the data directory for developers and advanced users. The log
-//! holds `app.log` and the previous file, `app.log.1`, so that it never grows
-//! beyond 2 MiB.
-
 use std::fmt::{self, Display, Write as _};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -13,10 +9,8 @@ use crate::storage::find_data_directory;
 
 const FILE_NAME: &str = "app.log";
 const PREVIOUS_FILE_NAME: &str = "app.log.1";
-/// A file that would grow beyond this size becomes the previous file.
 pub const FILE_LIMIT_BYTES: u64 = 1024 * 1024;
 
-/// The log of the app. Only the UI thread writes it, except the panic hook.
 pub struct Log {
 	directory: PathBuf,
 	file: Option<File>,
@@ -32,27 +26,24 @@ impl Log {
 		Some(Self::in_directory(find_data_directory()?))
 	}
 
-	/// Writes one line with the current time. `message` is a short lowercase
-	/// text, and each field holds a detail.
+	/// `message` is short lowercase text.
 	pub fn write(&mut self, message: &str, fields: &[(&str, &dyn Display)]) {
 		self.write_at(SystemTime::now(), message, fields);
 	}
 
-	/// Writes one line, such as
-	/// `2026-12-03 20:15:01.123Z route started block_size="480"`.
 	pub fn write_at(
 		&mut self,
 		time: SystemTime,
 		message: &str,
 		fields: &[(&str, &dyn Display)],
 	) {
-		let mut line = format!("{} {message}", Timestamp(time));
+		let mut line = format!("{} {message}", UtcTimestamp(time));
 		for (name, value) in fields {
 			// Writing to a string cannot fail.
 			let _ = write!(line, " {name}={:?}", value.to_string());
 		}
 		line.push('\n');
-		// A log that cannot be written loses the line. The app works without it.
+		// An unwritable log only loses the line.
 		let _ = self.append(line.as_bytes());
 	}
 
@@ -82,8 +73,7 @@ impl Log {
 	}
 }
 
-/// Writes each panic to the log, after the previous hook. It also runs on audio
-/// threads, because a panic already ends their real-time work.
+/// Also runs on audio threads, where a panic already ended the real-time work.
 pub fn log_panics() {
 	let Some(directory) = find_data_directory() else {
 		return;
@@ -107,10 +97,9 @@ pub fn log_panics() {
 	}));
 }
 
-/// A time in UTC with milliseconds.
-struct Timestamp(SystemTime);
+struct UtcTimestamp(SystemTime);
 
-impl Display for Timestamp {
+impl Display for UtcTimestamp {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		let since_epoch = self.0.duration_since(UNIX_EPOCH).unwrap_or_default();
 		let seconds = since_epoch.as_secs();
@@ -127,8 +116,7 @@ impl Display for Timestamp {
 	}
 }
 
-/// The year, month, and day of a day count since 1970-01-01, after the
-/// algorithm of Howard Hinnant for the proleptic Gregorian calendar.
+/// Howard Hinnant's `civil_from_days` algorithm.
 fn civil_date(days_since_epoch: u64) -> (u64, u64, u64) {
 	let days = days_since_epoch + 719_468;
 	let era = days / 146_097;
@@ -138,7 +126,6 @@ fn civil_date(days_since_epoch: u64) -> (u64, u64, u64) {
 		/ 365;
 	let day_of_year =
 		day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-	// The year starts in March, so that the leap day is the last day.
 	let month_from_march = (5 * day_of_year + 2) / 153;
 	let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
 	let month =

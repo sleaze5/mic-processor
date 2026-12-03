@@ -1,5 +1,3 @@
-//! A field for one line of text, such as a name. The caret stays at the end.
-
 use std::ops::Range;
 
 use gpui::{
@@ -11,25 +9,20 @@ use gpui::{
 use super::theme;
 
 pub enum TextFieldEvent {
-	/// The user pressed Enter.
 	Submit,
-	/// The user pressed Escape.
 	Cancel,
 }
 
 pub struct TextField {
 	text: String,
 	focus: FocusHandle,
-	/// The first typed text replaces the whole text.
 	is_replacing: bool,
-	/// The bytes at the end that an input method still changes.
 	marked_length: usize,
 }
 
 impl EventEmitter<TextFieldEvent> for TextField {}
 
 impl TextField {
-	/// A field that takes the focus, with a text that the first input replaces.
 	pub fn new(text: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
 		let focus = cx.focus_handle().tab_stop(true);
 		window.focus(&focus);

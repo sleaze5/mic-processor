@@ -1,8 +1,3 @@
-//! Export and import of profiles: one JSON format for one profile or for every
-//! profile, as a file or as text on the clipboard. The format has its own
-//! version, and each profile inside keeps the version of the profile format, so
-//! that an export of an older app imports with the same migrations as a file.
-
 use std::fmt;
 
 use serde::Serialize;
@@ -13,11 +8,9 @@ use super::{MIGRATIONS, PROFILE_VERSION, Profile};
 use crate::metadata;
 use crate::storage::{MigrationError, migrate};
 
-/// Names the format, so that the app rejects other JSON with a clear error.
 const EXPORT_FORMAT: &str = "mic-processor-profiles";
 const EXPORT_VERSION: u32 = 1;
 
-/// A profile with the name that it had in its library.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NamedProfile {
 	pub name: String,
@@ -28,7 +21,6 @@ pub struct NamedProfile {
 struct Export<'a> {
 	format: &'static str,
 	version: u32,
-	/// For the reader of the file only. The import ignores it.
 	app_version: &'static str,
 	profiles: Vec<ExportedProfile<'a>>,
 }
@@ -41,7 +33,6 @@ struct ExportedProfile<'a> {
 	profile: &'a Profile,
 }
 
-/// The profiles as indented JSON.
 pub fn export_profiles(profiles: &[NamedProfile]) -> String {
 	let export = Export {
 		format: EXPORT_FORMAT,
@@ -60,10 +51,6 @@ pub fn export_profiles(profiles: &[NamedProfile]) -> String {
 	serde_json::to_string_pretty(&export).unwrap_or_default()
 }
 
-/// Reads an export, or a single profile file of the profiles folder, which takes
-/// `file_name` as its name. Each profile moves to the current version. A profile
-/// that cannot be read is left out, and an effect that this version does not
-/// know is left out of its profile.
 pub fn parse_profiles(
 	text: &str,
 	file_name: Option<&str>,
@@ -72,7 +59,7 @@ pub fn parse_profiles(
 		return Err(ImportError::NotProfiles);
 	};
 	if document.get("format").and_then(Value::as_str) != Some(EXPORT_FORMAT) {
-		// A file of the profiles folder holds one profile and its version.
+		// Not an export, so a single profile file.
 		let profile = read_profile(document)?;
 		let name = file_name.unwrap_or(IMPORTED_NAME).to_owned();
 		return Ok(vec![NamedProfile { name, profile }]);
@@ -96,6 +83,7 @@ pub fn parse_profiles(
 		match read_profile(entry) {
 			Ok(profile) => profiles.push(NamedProfile { name, profile }),
 			Err(ImportError::Newer) => return Err(ImportError::Newer),
+			// An unreadable profile is left out.
 			Err(_) => {},
 		}
 	}

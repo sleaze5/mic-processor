@@ -1,25 +1,20 @@
-//! The loudness of the processed output, as ITU-R BS.1770 and EBU R 128 measure
-//! it: momentary over 400 ms and short-term over 3 s, updated every 100 ms.
-
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use crate::dsp::loudness::{KWeighting, loudness_of};
 
 use super::PROCESSING_SAMPLE_RATE;
 
+// ITU-R BS.1770 windows: momentary 400 ms, short-term 3 s, every 100 ms.
 const STEP_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize / 10;
 const MOMENTARY_STEPS: usize = 4;
 const SHORT_TERM_STEPS: usize = 30;
 
-/// The newest loudness of the processed output, in LUFS.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Loudness {
 	pub momentary: f32,
 	pub short_term: f32,
 }
 
-/// The loudness that the capture thread publishes for the UI. Each `f32` is
-/// stored as its bits.
 pub(crate) struct PublishedLoudness {
 	momentary_bits: AtomicU32,
 	short_term_bits: AtomicU32,
@@ -35,7 +30,6 @@ impl Default for PublishedLoudness {
 }
 
 impl PublishedLoudness {
-	/// The newest loudness, or `None` before the first 100 ms of audio.
 	pub fn read(&self) -> Option<Loudness> {
 		let loudness = Loudness {
 			momentary: f32::from_bits(self.momentary_bits.load(Relaxed)),
@@ -50,16 +44,12 @@ impl PublishedLoudness {
 	}
 }
 
-/// Measures the loudness on the capture thread. The time before the start of
-/// the route counts as silence.
 pub(crate) struct LoudnessMeter {
 	weighting: KWeighting,
 	step_energy: f64,
 	step_samples: usize,
-	/// The weighted energy of each of the last steps, in a ring.
 	step_energies: [f64; SHORT_TERM_STEPS],
-	/// Where the next step goes, which is also the oldest step.
-	position: usize,
+	oldest_step_index: usize,
 }
 
 impl LoudnessMeter {
@@ -69,7 +59,7 @@ impl LoudnessMeter {
 			step_energy: 0.0,
 			step_samples: 0,
 			step_energies: [0.0; SHORT_TERM_STEPS],
-			position: 0,
+			oldest_step_index: 0,
 		}
 	}
 
@@ -84,14 +74,14 @@ impl LoudnessMeter {
 	}
 
 	fn finish_step(&mut self, published: &PublishedLoudness) {
-		self.step_energies[self.position] = self.step_energy;
-		self.position = (self.position + 1) % SHORT_TERM_STEPS;
+		self.step_energies[self.oldest_step_index] = self.step_energy;
+		self.oldest_step_index = (self.oldest_step_index + 1) % SHORT_TERM_STEPS;
 		self.step_energy = 0.0;
 		self.step_samples = 0;
-		// Summing the steps again avoids the rounding drift of a running sum.
+		// Summing again avoids the rounding drift of a running sum.
 		let newest_first = (1..=SHORT_TERM_STEPS).map(|age| {
 			self.step_energies
-				[(self.position + SHORT_TERM_STEPS - age) % SHORT_TERM_STEPS]
+				[(self.oldest_step_index + SHORT_TERM_STEPS - age) % SHORT_TERM_STEPS]
 		});
 		let mut short_term_energy = 0.0;
 		let mut momentary_energy = 0.0;

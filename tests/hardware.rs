@@ -1,9 +1,5 @@
-//! Checks the route on real devices. It needs a microphone and VB-CABLE, and no
-//! other app may play into the cable. Run it with `cargo xtask test --hardware`,
-//! and speak into the microphone while it runs: some devices, such as the Sound
-//! Blaster G3, send exact zeros while the room is quiet.
-//! Set `MIC_PROCESSOR_TEST_INPUT` to part of the microphone name to select it.
-//! Otherwise, the test uses the default microphone of Windows.
+//! Needs a microphone and VB-CABLE that no other app plays into.
+//! Speak while it runs, because some microphones send exact zeros in a quiet room.
 
 use std::thread;
 use std::time::Duration;
@@ -15,9 +11,8 @@ use mic_processor::endpoints::{
 use mic_processor::engine::{BlockSize, CaptureMode, Engine, EngineRoute};
 use wasapi::{DeviceEnumerator, Direction, SampleType, StreamMode};
 
-/// The route needs a moment to fill its queue before audio reaches the cable.
-const START_DELAY: Duration = Duration::from_secs(1);
-/// Long enough for the tester to start speaking after the test starts.
+const QUEUE_FILL_DELAY: Duration = Duration::from_secs(1);
+// Leaves the tester time to start speaking.
 const SPEECH_RECORDING_MILLISECONDS: usize = 10_000;
 const SILENCE_RECORDING_MILLISECONDS: usize = 2000;
 
@@ -37,7 +32,6 @@ fn find_test_input(endpoints: &[Endpoint]) -> EndpointId {
 		.expect("Windows has a default microphone")
 }
 
-/// Records the first channel of a capture endpoint in shared mode.
 fn record_first_channel(endpoint: &EndpointId, milliseconds: usize) -> Vec<f32> {
 	wasapi::initialize_mta().ok().expect("COM initializes");
 	let device =
@@ -99,7 +93,7 @@ fn microphone_reaches_the_virtual_microphone_only_while_the_route_runs() {
 		channel_mix: None,
 	})
 	.unwrap();
-	thread::sleep(START_DELAY);
+	thread::sleep(QUEUE_FILL_DELAY);
 	let while_running =
 		record_first_channel(&virtual_microphone, SPEECH_RECORDING_MILLISECONDS);
 	let processed_peak = engine.meters().take_levels().processed_output.peak;

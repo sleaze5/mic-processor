@@ -1,14 +1,12 @@
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-/// Values that one effect publishes for the UI. Each `f32` is stored as its bits,
-/// which order like the values while they are not negative.
+const NO_NEW_VALUE: u32 = f32::NAN.to_bits();
+
 pub struct EffectMeters {
 	input_peak: AtomicU32,
 	output_peak: AtomicU32,
 	gain_reduction_decibels: AtomicU32,
 	voice_probability: AtomicU32,
-	/// The newest values of the leveler, which can be negative. Not a number
-	/// means that none arrived since the UI took them last.
 	loudness: AtomicU32,
 	level_gain_decibels: AtomicU32,
 }
@@ -20,32 +18,28 @@ impl Default for EffectMeters {
 			output_peak: AtomicU32::default(),
 			gain_reduction_decibels: AtomicU32::default(),
 			voice_probability: AtomicU32::default(),
-			loudness: AtomicU32::new(f32::NAN.to_bits()),
-			level_gain_decibels: AtomicU32::new(f32::NAN.to_bits()),
+			loudness: AtomicU32::new(NO_NEW_VALUE),
+			level_gain_decibels: AtomicU32::new(NO_NEW_VALUE),
 		}
 	}
 }
 
-/// The largest values since the UI took them last. The peaks are linear, where 1
-/// is full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EffectLevels {
 	pub input_peak: f32,
 	pub output_peak: f32,
 	pub gain_reduction_decibels: f32,
 	pub voice_probability: f32,
-	/// The newest momentary loudness that the leveler measured, in LUFS.
+	/// In LUFS.
 	pub loudness: Option<f32>,
-	/// The newest gain of the leveler, positive when it raises the voice.
 	pub level_gain_decibels: Option<f32>,
 }
 
 impl EffectMeters {
-	/// Returns the values since the last call, and starts new measurements.
 	pub fn take(&self) -> EffectLevels {
 		let take = |value: &AtomicU32| f32::from_bits(value.swap(0, Relaxed));
 		let take_newest = |value: &AtomicU32| {
-			Some(f32::from_bits(value.swap(f32::NAN.to_bits(), Relaxed)))
+			Some(f32::from_bits(value.swap(NO_NEW_VALUE, Relaxed)))
 				.filter(|value| !value.is_nan())
 		};
 		EffectLevels {
@@ -84,6 +78,7 @@ impl EffectMeters {
 }
 
 fn record(meter: &AtomicU32, value: f32) {
+	// The bits of a positive `f32` order like its value.
 	if value.is_finite() && value > 0.0 {
 		meter.fetch_max(value.to_bits(), Relaxed);
 	}

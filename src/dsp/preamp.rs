@@ -19,14 +19,12 @@ const GAIN: usize = 0;
 const INVERT_POLARITY: usize = 1;
 const REMOVE_DC_OFFSET: usize = 2;
 
-/// The corner of the DC filter. It lowers 20 Hz by 0.04 dB.
 const DC_CUTOFF_HERTZ: f64 = 2.0;
 
 pub(super) struct Preamp {
 	values: Arc<ParameterValues>,
 	gain: SmoothedValue,
 	dc_filter: DcFilter,
-	/// The share of the signal without its DC offset.
 	dc_filter_share: SmoothedValue,
 }
 
@@ -45,8 +43,7 @@ fn dc_filter_share(values: &ParameterValues) -> f32 {
 	f32::from(values.is_on(REMOVE_DC_OFFSET))
 }
 
-/// A high pass of the first order, with its zero at 0 Hz. Its memory is in f64,
-/// because its pole is close to 1.
+// The memory is in f64, because the pole is close to 1.
 #[derive(Default)]
 struct DcFilter {
 	previous_input: f64,
@@ -69,7 +66,7 @@ impl DcFilter {
 	}
 }
 
-/// Polarity is the sign of the gain, so that a switch ramps through silence.
+// The sign carries the polarity, so that a switch ramps through silence.
 fn signed_gain(values: &ParameterValues) -> f32 {
 	let gain = decibels_to_gain(values.get(GAIN));
 	if values.is_on(INVERT_POLARITY) { -gain } else { gain }
@@ -82,8 +79,7 @@ impl Effect for Preamp {
 		self.gain.set_target(signed_gain(&self.values));
 		self.dc_filter_share.set_target(dc_filter_share(&self.values));
 		if self.dc_filter_share.is_settled_at(0.0) {
-			// A filter that starts from a clear memory passes its first sample
-			// unchanged, so turning it on later makes no step.
+			// A cleared filter turns on without a step.
 			self.dc_filter = DcFilter::default();
 			for sample in block {
 				*sample *= self.gain.next();

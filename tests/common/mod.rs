@@ -1,10 +1,7 @@
-//! Helpers that several test crates share.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// A directory for one test that is deleted when the test ends.
 pub struct TestDirectory(PathBuf);
 
 impl TestDirectory {
@@ -31,8 +28,7 @@ impl TestDirectory {
 
 impl Drop for TestDirectory {
 	fn drop(&mut self) {
-		// A leftover directory affects no other test, because each name holds the
-		// process ID and the test name.
+		// A leftover directory has a unique name, so it affects no other test.
 		let _ = fs::remove_dir_all(&self.0);
 	}
 }

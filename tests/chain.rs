@@ -1,5 +1,3 @@
-//! The effect chain: order, bypass, processing off, and changes while it runs.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -9,11 +7,8 @@ use mic_processor::engine::{
 };
 
 const BLOCK_SIZE: usize = 480;
-/// Bypass switches crossfade over 480 samples.
 const CROSSFADE_SAMPLES: usize = 480;
-/// Changes of the effects fade out over 240 samples and back in over 240.
 const FADE_SAMPLES: usize = 240;
-/// Enough blocks for every fade and crossfade to finish.
 const SETTLE_BLOCKS: usize = 4;
 
 struct Gain(f32);
@@ -52,7 +47,6 @@ impl Effect for HardClip {
 	}
 }
 
-/// Delays and scales the signal, like an effect with lookahead.
 struct ScaledDelay {
 	length: usize,
 	gain: f32,
@@ -88,7 +82,6 @@ impl Effect for ScaledDelay {
 	}
 }
 
-/// Records when it is dropped.
 struct DropTracker(Arc<AtomicBool>);
 
 impl Effect for DropTracker {
@@ -109,7 +102,6 @@ impl Drop for DropTracker {
 	}
 }
 
-/// Processes `block_count` blocks of a constant value and returns the output.
 fn process_constant(
 	processor: &mut ChainProcessor,
 	value: f32,
@@ -124,7 +116,6 @@ fn process_constant(
 	output
 }
 
-/// Processes one block that holds a single impulse at its first sample.
 fn process_impulse(processor: &mut ChainProcessor) -> Vec<f32> {
 	let mut block = vec![0.0; BLOCK_SIZE];
 	block[0] = 1.0;
@@ -270,7 +261,7 @@ fn effect_beyond_the_latency_limit_leaves_the_chain_unchanged() {
 	let delay = controller.add(0, Box::new(ScaledDelay::new(10, 1.0))).unwrap();
 	controller.add(1, Box::new(ScaledDelay::new(20, 1.0))).unwrap();
 	let entries = controller.entries().to_vec();
-	// With the other effects, each delay makes the chain one sample too long.
+	// With the other delays, each makes the chain one sample too long.
 	let added = ScaledDelay::new(MAX_CHAIN_LATENCY_SAMPLES - 29, 1.0);
 	let replacement = ScaledDelay::new(MAX_CHAIN_LATENCY_SAMPLES - 19, 1.0);
 

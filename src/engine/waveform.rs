@@ -1,26 +1,24 @@
 use rtrb::{Consumer, Producer, RingBuffer};
 
-/// One span of the waveforms lasts 2 ms, finer than a column of a wide dock, so
-/// that the picture keeps the same detail at every block size.
-pub const WAVEFORM_SPAN_SAMPLES: usize = 96;
-/// The audio threads can be 1 second ahead of the UI before spans are lost.
-const QUEUE_CAPACITY_SPANS: usize = 500;
+use super::PROCESSING_SAMPLE_RATE;
 
-/// The lowest and the highest sample of a signal in one span.
+// 2 ms, finer than one column of a wide dock.
+pub const WAVEFORM_SPAN_SAMPLES: usize = 96;
+const QUEUE_CAPACITY_SPANS: usize =
+	PROCESSING_SAMPLE_RATE as usize / WAVEFORM_SPAN_SAMPLES;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SampleRange {
 	pub minimum: f32,
 	pub maximum: f32,
 }
 
-/// The same 2 ms of both signal taps.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WaveformSpan {
 	pub mixed_input: SampleRange,
 	pub processed_output: SampleRange,
 }
 
-/// Measures one signal tap on the capture thread.
 pub(crate) struct WaveformProducer {
 	range: SampleRange,
 	sample_count: usize,
@@ -38,7 +36,7 @@ impl WaveformProducer {
 			}
 			self.sample_count += 1;
 			if self.sample_count == WAVEFORM_SPAN_SAMPLES {
-				// When the UI is behind, the span is lost. Only the picture misses it.
+				// A full queue loses the span, which only the picture misses.
 				let _ = self.queue.push(self.range);
 				self.sample_count = 0;
 			}
@@ -46,7 +44,6 @@ impl WaveformProducer {
 	}
 }
 
-/// The waveforms of both signal taps, on the UI thread.
 pub(crate) struct Waveforms {
 	mixed_input: Consumer<SampleRange>,
 	processed_output: Consumer<SampleRange>,

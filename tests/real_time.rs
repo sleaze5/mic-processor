@@ -1,5 +1,3 @@
-//! Audio threads never allocate or free memory, whatever effects the chain holds.
-
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -7,13 +5,13 @@ use mic_processor::dsp::{EffectKind, EffectState, warm_up_audio_thread};
 use mic_processor::engine::create_chain;
 
 const BLOCK_SIZE: usize = 480;
+const BLOCKS_IN_ONE_SECOND: usize = 100;
 
 thread_local! {
 	static IS_COUNTING: Cell<bool> = const { Cell::new(false) };
 	static MEMORY_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Counts the memory calls of the threads that ask for it.
 struct CountingAllocator;
 
 fn count() {
@@ -40,9 +38,8 @@ unsafe impl GlobalAlloc for CountingAllocator {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
-/// The memory calls of one second of audio through `process`.
 fn memory_calls_of(mut process: impl FnMut(&mut [f32])) -> usize {
-	let mut blocks: Vec<Vec<f32>> = (0..100)
+	let mut blocks: Vec<Vec<f32>> = (0..BLOCKS_IN_ONE_SECOND)
 		.map(|block| {
 			(0..BLOCK_SIZE)
 				.map(|index| {

@@ -1,6 +1,3 @@
-//! The building blocks of the UI. Every control is drawn in GPUI, never as a
-//! native Windows control.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -14,12 +11,9 @@ use gpui::{
 use super::keyboard::Control;
 use super::{icons, theme};
 
-/// Floating layers, from lowest to highest. A full-window layer catches the
-/// pointer while a menu is open or a slider is dragged.
 const POINTER_LAYER_PRIORITY: usize = 1;
 const MENU_PRIORITY: usize = 2;
 
-/// One glyph of the icon font.
 pub fn icon(icon_font: &SharedString, glyph: &'static str, color: Rgba) -> Div {
 	div()
 		.flex()
@@ -32,8 +26,6 @@ pub fn icon(icon_font: &SharedString, glyph: &'static str, color: Rgba) -> Div {
 		.child(glyph)
 }
 
-/// A part of the window with a title strip above its content. A panel without
-/// content is only its strip.
 #[derive(IntoElement)]
 pub struct Panel {
 	header: AnyElement,
@@ -92,17 +84,14 @@ impl RenderOnce for Panel {
 	}
 }
 
-/// A panel for one part of the route.
 pub fn card(header: impl IntoElement) -> Panel {
 	Panel::new(header, theme::surface())
 }
 
-/// A panel for one step of the chain inside its card.
 pub fn chain_stage(header: impl IntoElement) -> Panel {
 	Panel::new(header, theme::inset())
 }
 
-/// A panel for related parameters of an effect.
 pub fn group_panel(title: &'static str) -> Panel {
 	let header = div()
 		.flex()
@@ -112,8 +101,6 @@ pub fn group_panel(title: &'static str) -> Panel {
 	Panel::new(header, theme::surface())
 }
 
-/// The title strip of a panel: an icon, the title, and controls or a status on
-/// the right.
 pub fn card_header(
 	icon_font: &SharedString,
 	glyph: &'static str,
@@ -142,7 +129,6 @@ pub fn card_header(
 		.child(div().flex().items_center().gap_2().child(trailing))
 }
 
-/// A control with its label above it.
 pub fn field(label: &'static str, control: impl IntoElement) -> Div {
 	div()
 		.flex()
@@ -156,7 +142,6 @@ pub fn muted_text(text: impl Into<SharedString>) -> Div {
 	div().text_xs().text_color(theme::text_muted()).child(text.into())
 }
 
-/// A short text in the color of its tone.
 pub fn toned_text(text: impl Into<SharedString>, tone: Tone) -> Div {
 	let color = match tone {
 		Tone::Neutral => theme::text_muted(),
@@ -174,7 +159,6 @@ pub enum Tone {
 	Warning,
 }
 
-/// A short status, such as an active mode.
 pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 	let (text_color, background) = match tone {
 		Tone::Neutral => (theme::text_muted(), theme::control()),
@@ -193,8 +177,6 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 		.child(text.into())
 }
 
-/// A message that the user should act on or know. The caller adds its action, if
-/// any, as a child.
 pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
 	div()
 		.flex()
@@ -215,8 +197,6 @@ pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
 		)
 }
 
-/// A fact for power users: a small label and a value. Technical values use the
-/// monospace font.
 pub fn fact(label: &'static str, value: impl Into<SharedString>) -> Div {
 	div()
 		.flex()
@@ -258,7 +238,6 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Contr
 	})
 }
 
-/// A button whose action is not available. The tooltip says why.
 pub fn disabled_button(
 	id: impl Into<ElementId>,
 	label: &'static str,
@@ -298,7 +277,6 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 	})
 }
 
-/// The text and the track of a switch, without its label.
 pub fn switch_state(is_on: bool) -> Div {
 	let (track_color, thumb_color, border_color) = if is_on {
 		(theme::accent(), theme::window_background(), theme::accent())
@@ -335,7 +313,6 @@ pub fn switch_state(is_on: bool) -> Div {
 		)
 }
 
-/// A small button with one glyph and a tooltip that names its action.
 pub fn icon_button(
 	id: impl Into<ElementId>,
 	icon_font: &SharedString,
@@ -358,8 +335,6 @@ pub fn icon_button(
 	})
 }
 
-/// A row of mutually exclusive options. `selected` is `None` when no option
-/// matches the current state, such as a custom channel mix.
 pub fn segmented<V: 'static>(
 	id: &str,
 	labels: &[&'static str],
@@ -409,7 +384,6 @@ pub fn segmented<V: 'static>(
 		}))
 }
 
-/// A tooltip with one text, drawn in GPUI.
 pub fn text_tooltip(
 	text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
@@ -425,7 +399,6 @@ impl Render for TextTooltip {
 	}
 }
 
-/// The box of every tooltip.
 pub fn tooltip_surface() -> Div {
 	div()
 		.max_w(theme::TOOLTIP_MAX_WIDTH)
@@ -442,33 +415,23 @@ pub fn tooltip_surface() -> Div {
 #[derive(Default)]
 pub struct SelectOption {
 	pub label: SharedString,
-	/// A technical value at the right, such as a format.
 	pub detail: SharedString,
-	/// A sentence below the label.
 	pub description: SharedString,
-	/// The tone of the description, such as Good for an option that fits another
-	/// setting.
 	pub tone: Tone,
 }
 
 pub struct SelectSetup {
 	pub id: SharedString,
 	pub selected_label: SharedString,
-	/// A second line under the selected label makes the select a picker, such
-	/// as the format of a device.
 	pub selected_detail: Option<SharedString>,
 	pub selected_index: Option<usize>,
 	pub options: Vec<SelectOption>,
-	/// The text of the menu when it has no options.
 	pub empty_text: &'static str,
-	/// The open menu, or `None` while the menu of this select is closed.
 	pub open_menu: Option<OpenMenu>,
-	/// The menu opens above the select, such as at the bottom of the window.
 	pub should_open_upward: bool,
 	pub icon_font: SharedString,
 }
 
-/// The open menu of a select. It holds the keyboard focus.
 #[derive(Clone)]
 pub struct OpenMenu {
 	pub highlighted_index: usize,
@@ -478,15 +441,12 @@ pub struct OpenMenu {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectEvent {
-	/// Opens the menu with this option highlighted.
 	Open(usize),
 	Close,
 	Highlight(usize),
-	/// Selects an option that differs from the selected one, and closes the menu.
 	Choose(usize),
 }
 
-/// A button that opens a menu of options below it.
 pub fn select<V: 'static>(
 	setup: SelectSetup,
 	on_event: impl Fn(&mut V, SelectEvent, &mut Window, &mut Context<V>) + 'static,
@@ -569,8 +529,7 @@ pub fn select<V: 'static>(
 			open_menu,
 			icon_font: setup.icon_font,
 		};
-		// An anchored element starts at its parent, so the empty parent puts the
-		// menu below the trigger.
+		// An anchored element starts at its empty parent, below the trigger.
 		container = container.child(float_over_window(dismiss_layer)).child(
 			div().h_0().child(
 				deferred(
@@ -655,8 +614,7 @@ where
 		.bg(theme::overlay())
 		.border_1()
 		.border_color(theme::control_border())
-		// Without occlusion, the pointer layer below the menu would take the
-		// press on an option and close the menu before the click.
+		// Without occlusion, the pointer layer takes the press and closes the menu.
 		.occlude()
 		.on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
 			let key = event.keystroke.key.as_str();
@@ -669,8 +627,7 @@ where
 			cx.stop_propagation();
 			on_key_down(view, select_event, window, cx);
 		}))
-		// A control clicks when Enter or Space is released, so the menu also acts
-		// on the release. Otherwise the release would open the menu again.
+		// Controls click on key release, so the menu acts on release too.
 		.on_key_up(cx.listener(move |view, event: &KeyUpEvent, window, cx| {
 			if matches!(event.keystroke.key.as_str(), "enter" | "space")
 				&& highlighted_index < option_count
@@ -731,7 +688,6 @@ where
 	}))
 }
 
-/// The highlighted option after a navigation key, or `None` for other keys.
 fn highlighted_after(
 	key: &str,
 	highlighted_index: usize,
@@ -749,10 +705,7 @@ fn highlighted_after(
 
 pub struct SliderSetup {
 	pub id: ElementId,
-	/// The position of the thumb, from 0 to 1.
 	pub fraction: f32,
-	/// The layout writes the bounds of the track here, so that the pointer
-	/// position becomes a fraction.
 	pub track_bounds: Rc<Cell<Bounds<Pixels>>>,
 	pub is_dragging: bool,
 }
@@ -760,8 +713,7 @@ pub struct SliderSetup {
 const SLIDER_STEP: f32 = 0.01;
 const SLIDER_PAGE: f32 = 0.1;
 
-/// A horizontal slider. `on_change` receives the new fraction, and `true` when
-/// the drag or the key press ends.
+// The `bool` of `on_change` is true when the drag or the key press ends.
 pub fn slider<V: 'static>(
 	setup: SliderSetup,
 	on_drag_start: impl Fn(&mut V, &mut Context<V>) + 'static,
@@ -837,8 +789,7 @@ pub fn slider<V: 'static>(
 			pointer_layer(window)
 				.on_mouse_move(cx.listener(
 					move |view, event: &MouseMoveEvent, _, cx| {
-						// After a release outside the window, the next move ends
-						// the drag.
+						// A release outside the window ends the drag on the next move.
 						let is_released =
 							event.pressed_button != Some(MouseButton::Left);
 						on_change(
@@ -877,7 +828,6 @@ fn slider_thumb(fraction: f32, is_focused: bool) -> Div {
 		.when(is_focused, |thumb| thumb.border_1().border_color(theme::focus_border()))
 }
 
-/// The fraction after a slider key, or `None` for other keys.
 fn fraction_after(key: &str, fraction: f32) -> Option<f32> {
 	let changed = match key {
 		"left" | "down" => fraction - SLIDER_STEP,
@@ -891,8 +841,6 @@ fn fraction_after(key: &str, fraction: f32) -> Option<f32> {
 	Some(changed.clamp(0.0, 1.0))
 }
 
-/// A thin thumb at the right edge that shows which part of the content is
-/// visible. It shows nothing when all of the content fits.
 pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
 	canvas(
 		|_, _, _| {},
@@ -921,8 +869,6 @@ pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
 	.size_full()
 }
 
-/// A transparent layer over the whole window, so that a menu closes on any
-/// click, and a slider follows the pointer outside of its track.
 pub fn pointer_layer(window: &Window) -> Stateful<Div> {
 	let viewport = window.viewport_size();
 	div().id("pointer-layer").w(viewport.width).h(viewport.height).occlude()

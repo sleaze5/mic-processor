@@ -1,20 +1,13 @@
 use super::PROCESSING_SAMPLE_RATE;
 
-/// The time constant of the averaged queue fill. Averaging hides the sawtooth
-/// that block pushes and device pulls cause.
+// Averaging hides the sawtooth of block pushes and device pulls.
 const SMOOTHING_SECONDS: f64 = 0.5;
-/// The correction per second of averaged queue error. With the integral gain,
-/// the loop settles in about 20 seconds without overshoot.
+// With these gains the loop settles in about 20 s without overshoot.
 const PROPORTIONAL_GAIN: f64 = 0.1;
 const INTEGRAL_GAIN: f64 = 0.004;
-/// 2000 ppm changes the pitch by about 3.5 cents, and covers far more drift
-/// than real device clocks have.
+// 2000 ppm is about 3.5 cents of pitch and far more than real clock drift.
 const MAX_CORRECTION: f64 = 0.002;
 
-/// Keeps the processed audio queue near its target fill, so that the clocks of
-/// the input and output devices can run at slightly different speeds without
-/// emptying or filling the queue. Matching nominal sample rates do not prevent
-/// this drift.
 pub(crate) struct DriftController {
 	target_frames: f64,
 	smoothed_frames: f64,
@@ -30,14 +23,10 @@ impl DriftController {
 		}
 	}
 
-	/// Restarts the average at the target after the queue refilled. The integral
-	/// keeps the measured drift.
 	pub fn restart_average(&mut self) {
 		self.smoothed_frames = self.target_frames;
 	}
 
-	/// Returns the speed at which to consume queued audio, relative to the
-	/// processing sample rate. A speed above 1 drains the queue.
 	pub fn update(&mut self, queued_frames: usize, elapsed_seconds: f64) -> f64 {
 		let smoothing = 1.0 - (-elapsed_seconds / SMOOTHING_SECONDS).exp();
 		self.smoothed_frames +=

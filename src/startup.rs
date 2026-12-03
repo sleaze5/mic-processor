@@ -1,6 +1,3 @@
-//! Start with Windows: the per-user Run value, which starts the app minimized to
-//! the tray when the user signs in.
-
 use std::ffi::OsStr;
 use std::fmt;
 use std::os::windows::ffi::OsStrExt;
@@ -14,7 +11,6 @@ use windows::Win32::System::Registry::{
 use windows::core::{HSTRING, PCWSTR};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-/// The Run value passes this argument, so that the window stays in the tray.
 const MINIMIZED_ARGUMENT: &str = "--minimized";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,13 +28,11 @@ impl fmt::Display for StartupError {
 
 impl std::error::Error for StartupError {}
 
-/// Whether Windows started the app through the Run value.
 pub fn is_started_minimized() -> bool {
 	std::env::args().skip(1).any(|argument| argument == MINIMIZED_ARGUMENT)
 }
 
-/// Whether the Run value exists. It is the only record of the setting, so that
-/// a change in the Startup apps of Windows shows here too.
+/// The Run value is the only record of the setting.
 pub fn starts_with_windows() -> bool {
 	read_run_command().is_some()
 }
@@ -68,7 +62,6 @@ pub fn set_start_with_windows(is_on: bool) -> Result<(), StartupError> {
 	}
 }
 
-/// Points an existing Run value at this executable, after the user moved it.
 pub fn follow_moved_executable() {
 	if let (Some(saved), Some(current)) = (read_run_command(), run_command())
 		&& saved != current
@@ -78,8 +71,6 @@ pub fn follow_moved_executable() {
 	}
 }
 
-/// The command of the Run value for this executable, as UTF-16 without the
-/// final zero.
 fn run_command() -> Option<Vec<u16>> {
 	let executable = std::env::current_exe().ok()?;
 	let mut command: Vec<u16> = OsStr::new("\"").encode_wide().collect();
@@ -92,8 +83,7 @@ fn write_run_command(command: &[u16]) -> WIN32_ERROR {
 	let mut data = command.to_vec();
 	data.push(0);
 	let byte_count = u32::try_from(data.len() * 2).unwrap_or(u32::MAX);
-	// SAFETY: Both strings and `data` live during the call, and `byte_count` is
-	// the size of `data`.
+	// SAFETY: `data` and both strings outlive the call, and `byte_count` is its size.
 	unsafe {
 		RegSetKeyValueW(
 			HKEY_CURRENT_USER,
@@ -106,8 +96,6 @@ fn write_run_command(command: &[u16]) -> WIN32_ERROR {
 	}
 }
 
-/// The command of the Run value without the final zero, or `None` when it does
-/// not exist.
 fn read_run_command() -> Option<Vec<u16>> {
 	let key = HSTRING::from(RUN_KEY);
 	let name = HSTRING::from(metadata::NAME);
@@ -128,8 +116,7 @@ fn read_run_command() -> Option<Vec<u16>> {
 		return None;
 	}
 	let mut data = vec![0_u16; (byte_count as usize).div_ceil(2)];
-	// SAFETY: `data` holds `byte_count` bytes, and every pointer lives during the
-	// call.
+	// SAFETY: `data` holds `byte_count` bytes, and every pointer outlives the call.
 	let code = unsafe {
 		RegGetValueW(
 			HKEY_CURRENT_USER,
@@ -144,6 +131,7 @@ fn read_run_command() -> Option<Vec<u16>> {
 	if code != ERROR_SUCCESS {
 		return None;
 	}
-	data.truncate((byte_count as usize / 2).saturating_sub(1));
+	let length_without_terminator = (byte_count as usize / 2).saturating_sub(1);
+	data.truncate(length_without_terminator);
 	Some(data)
 }

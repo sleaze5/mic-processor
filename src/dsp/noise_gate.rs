@@ -132,7 +132,6 @@ pub(super) struct NoiseGate {
 	detector: LevelDetector,
 	lookahead: LookaheadDelay,
 	lookahead_samples: usize,
-	/// The samples until an open gate closes.
 	open_samples_left: usize,
 	is_open: bool,
 	attenuation_decibels: f32,
@@ -156,8 +155,6 @@ impl NoiseGate {
 		}
 	}
 
-	/// The levels are linear: `opening_level` is the threshold, and `closing_level`
-	/// is the threshold with the hysteresis.
 	fn follow_level(
 		&mut self,
 		level: f32,
@@ -178,7 +175,6 @@ impl NoiseGate {
 	}
 }
 
-/// What a closed gate does.
 struct Curve {
 	is_expander: bool,
 	threshold: f32,
@@ -205,8 +201,7 @@ fn closed_attenuation(level: f32, curve: &Curve) -> f32 {
 	}
 }
 
-/// The output level for a steady input level that rises from silence, without the
-/// output levels.
+// Assumes a rising level, so the hysteresis does not apply.
 pub(super) fn transfer_decibels(values: &ParameterValues, input: f32) -> f32 {
 	let curve = Curve::read(values);
 	if input >= curve.threshold {
@@ -243,7 +238,7 @@ impl Effect for NoiseGate {
 			} else {
 				curve.range
 			};
-			// More attenuation closes the gate, so it follows the release.
+			// Rising attenuation is the release of a gate.
 			self.attenuation_decibels = follow(
 				self.attenuation_decibels,
 				target,

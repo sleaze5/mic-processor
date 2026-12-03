@@ -1,10 +1,3 @@
-//! The leveler: a slow gain that keeps the loudness of the voice near a target,
-//! measured as ITU-R BS.1770 describes, and holds while the voice pauses.
-//!
-//! Only steps of 10 ms above the freeze level enter the measurement, like the
-//! absolute gate of ITU-R BS.1770. Otherwise the fading end of each word would
-//! read as a quiet voice and raise the gain.
-
 use std::sync::{Arc, LazyLock};
 
 use super::loudness::{KWeighting, loudness_of};
@@ -81,8 +74,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 ];
 
-/// The loudness is measured in steps of 10 ms over the last 400 ms of voice, as
-/// the momentary loudness of ITU-R BS.1770.
+// ITU-R BS.1770 momentary loudness: 400 ms in steps of 10 ms.
 const STEP_SAMPLES: usize = 480;
 const STEPS_PER_WINDOW: usize = 40;
 #[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
@@ -92,18 +84,13 @@ pub(super) struct Leveler {
 	values: Arc<ParameterValues>,
 	meters: Arc<EffectMeters>,
 	weighting: KWeighting,
-	/// The weighted energy of the current step.
 	step_energy: f64,
 	step_samples: usize,
-	/// The weighted energy of each of the last steps of voice, in a ring.
 	window_energies: [f64; STEPS_PER_WINDOW],
 	window_position: usize,
 	window_energy: f64,
-	/// The steps in the window, up to a whole window.
 	window_steps: usize,
 	gain_decibels: f32,
-	/// The linear gain of the current sample, and its change per sample within
-	/// the step.
 	gain: f32,
 	gain_step: f32,
 }
@@ -126,9 +113,6 @@ impl Leveler {
 		}
 	}
 
-	/// Ends a step of 10 ms. A step of voice enters the window, sets the target
-	/// from the loudness of the window, and moves the gain one step toward it
-	/// over the next 10 ms. A pause holds the gain.
 	fn finish_step(&mut self) {
 		#[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
 		let step_loudness = loudness_of(self.step_energy / STEP_SAMPLES as f64);
@@ -138,11 +122,9 @@ impl Leveler {
 		let (maximum_cut, maximum_boost) =
 			(values.get(MAXIMUM_CUT), values.get(MAXIMUM_BOOST));
 		if step_loudness < values.get(FREEZE_BELOW) {
-			// A changed limit applies at once, also while the gain holds.
-			self.move_gain_to(
-				self.gain_decibels.clamp(-maximum_cut, maximum_boost),
-				0.0,
-			);
+			let held_gain_within_new_limits =
+				self.gain_decibels.clamp(-maximum_cut, maximum_boost);
+			self.move_gain_to(held_gain_within_new_limits, 0.0);
 			return;
 		}
 		let oldest = &mut self.window_energies[self.window_position];
@@ -152,7 +134,6 @@ impl Leveler {
 		self.window_steps = (self.window_steps + 1).min(STEPS_PER_WINDOW);
 		// Rounding can leave a tiny negative sum after loud audio.
 		self.window_energy = self.window_energy.max(0.0);
-		// Until 400 ms of voice arrived, the window holds fewer steps.
 		#[expect(
 			clippy::cast_precision_loss,
 			reason = "The window is a small integer."
@@ -170,10 +151,9 @@ impl Leveler {
 		self.move_gain_to(target, factor);
 	}
 
-	/// Moves the gain toward `target`, keeping `factor` of the distance, and
-	/// ramps the linear gain over the next step.
-	fn move_gain_to(&mut self, target: f32, factor: f32) {
-		self.gain_decibels = target + (self.gain_decibels - target) * factor;
+	fn move_gain_to(&mut self, target: f32, kept_distance_share: f32) {
+		self.gain_decibels =
+			target + (self.gain_decibels - target) * kept_distance_share;
 		self.meters.record_level_gain(self.gain_decibels);
 		#[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
 		let step_count = STEP_SAMPLES as f32;
@@ -193,7 +173,7 @@ impl Effect for Leveler {
 			self.step_samples += 1;
 			if self.step_samples == STEP_SAMPLES {
 				self.step_samples = 0;
-				// The ramp ends exactly at the gain of the step.
+				// Removes the rounding drift of the ramp.
 				self.gain = decibels_to_gain(self.gain_decibels);
 				self.finish_step();
 			}

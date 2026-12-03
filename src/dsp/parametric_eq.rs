@@ -15,7 +15,6 @@ const BAND_TYPES: &[&str] = &[
 	"Notch",
 	"Band-pass",
 ];
-/// What each type does, in the order of `BAND_TYPES`.
 const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
 	"Raises or lowers a bell-shaped range around the frequency by Gain.",
 	"Raises or lowers everything below the frequency by Gain, and half of Gain at the frequency.",
@@ -26,21 +25,20 @@ const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
 	"Keeps only a range around the frequency, and removes the rest.",
 ];
 pub const PEAKING: usize = 0;
-/// The index of the octaves in the choice of the bandwidth unit.
+const LOW_SHELF: usize = 1;
+const HIGH_SHELF: usize = 2;
+/// The octaves option of the bandwidth unit.
 pub const OCTAVES: usize = 1;
 const SLOPES: &[&str] = &["12 dB", "24 dB", "36 dB", "48 dB"];
 const MAX_STAGES: usize = 4;
-/// The quality factor of a Butterworth filter of the second order.
 const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
-/// Coefficients follow their parameters in steps of 32 samples.
-const UPDATE_SAMPLES: usize = 32;
-/// A parameter moves 63% of the way to its target in 10 ms.
+const COEFFICIENT_UPDATE_INTERVAL_SAMPLES: usize = 32;
+// 63% of the way in 10 ms.
 const SMOOTHING_PER_UPDATE: f32 = 0.0645;
 
-/// The parameters of one band, in the order of their values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BandParameter {
-	/// The band is in the list of the user.
+	/// The band is in the list, on or off.
 	IsUsed,
 	IsOn,
 	Type,
@@ -55,14 +53,12 @@ pub enum BandParameter {
 const PARAMETERS_PER_BAND: usize = 9;
 pub const OUTPUT_GAIN: usize = MAX_BANDS * PARAMETERS_PER_BAND;
 
-/// The place of a parameter of a band in the values of the effect.
 pub const fn band_parameter(band: usize, parameter: BandParameter) -> usize {
 	band * PARAMETERS_PER_BAND + parameter as usize
 }
 
-/// The type and frequency of the bands that a new effect starts with.
 const DEFAULT_BANDS: [(usize, f32); 4] =
-	[(1, 100.0), (PEAKING, 300.0), (PEAKING, 2500.0), (2, 8000.0)];
+	[(LOW_SHELF, 100.0), (PEAKING, 300.0), (PEAKING, 2500.0), (HIGH_SHELF, 8000.0)];
 
 pub(super) const PRESETS: &[Preset] = &[
 	Preset { name: "Flat", description: "Every band at 0 dB.", values: &[] },
@@ -183,7 +179,6 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 	]
 }
 
-/// Whether the type has a gain. The others pass or remove a range.
 pub fn has_gain(band_type: usize) -> bool {
 	matches!(
 		shape_of(band_type),
@@ -197,8 +192,8 @@ pub fn has_slope(band_type: usize) -> bool {
 
 fn shape_of(band_type: usize) -> FilterShape {
 	match band_type {
-		1 => FilterShape::LowShelf,
-		2 => FilterShape::HighShelf,
+		LOW_SHELF => FilterShape::LowShelf,
+		HIGH_SHELF => FilterShape::HighShelf,
 		3 => FilterShape::HighPass,
 		4 => FilterShape::LowPass,
 		5 => FilterShape::Notch,
@@ -207,15 +202,12 @@ fn shape_of(band_type: usize) -> FilterShape {
 	}
 }
 
-/// The response of the effect without the smoothing of its parameters, for the
-/// graph. It calculates the coefficients once for every frequency.
 pub struct Response {
 	stages: Vec<Coefficients>,
 	output_gain_decibels: f32,
 }
 
 impl Response {
-	/// The response of the whole effect.
 	pub fn of_effect(values: &ParameterValues) -> Self {
 		let bands = (0..MAX_BANDS)
 			.filter(|band| is_active(values, *band))
@@ -226,7 +218,6 @@ impl Response {
 		}
 	}
 
-	/// The response of one band, also while it is off.
 	pub fn of_band(values: &ParameterValues, band: usize) -> Self {
 		Self {
 			stages: BandTarget::read(values, band).active_coefficients().collect(),
@@ -246,14 +237,12 @@ fn to_decibels(magnitude: f64) -> f32 {
 	(20.0 * magnitude.max(1e-9).log10()) as f32
 }
 
-/// What makes a filter another filter, so that it must start again.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FilterKind {
 	shape: FilterShape,
 	stage_count: usize,
 }
 
-/// The values that a band moves toward.
 #[derive(Clone, Copy, PartialEq)]
 struct BandTarget {
 	kind: FilterKind,
@@ -283,8 +272,6 @@ impl BandTarget {
 		}
 	}
 
-	/// The coefficients of each stage. A steeper slope is a Butterworth filter of a
-	/// higher order, and Q lifts or lowers its resonant stage.
 	fn coefficients(&self) -> [Coefficients; MAX_STAGES] {
 		let mut stages = [Coefficients::IDENTITY; MAX_STAGES];
 		let FilterKind { shape, stage_count } = self.kind;
@@ -304,9 +291,7 @@ impl BandTarget {
 		self.coefficients().into_iter().take(self.kind.stage_count)
 	}
 
-	/// Whether the band passes every sample unchanged: a type with a gain at 0 dB.
-	/// Its coefficients then have equal numerators and denominators, so its memory
-	/// stays clear.
+	// At 0 dB the numerator equals the denominator, so the memory stays clear.
 	fn is_identity(&self) -> bool {
 		let FilterKind { shape, .. } = self.kind;
 		matches!(
@@ -315,7 +300,6 @@ impl BandTarget {
 		) && self.gain_decibels == 0.0
 	}
 
-	/// Moves toward the target. Returns whether anything changed.
 	fn follow(&mut self, target: &Self) -> bool {
 		if self == target {
 			return false;
@@ -334,8 +318,7 @@ impl BandTarget {
 	}
 }
 
-/// The quality factor of one stage of a Butterworth filter. The first stage is the
-/// most resonant one.
+// The first stage is the most resonant.
 #[expect(clippy::cast_possible_truncation, reason = "A quality factor fits in f32.")]
 fn butterworth_q(index: usize, stage_count: usize) -> f32 {
 	let angle = PI * (2 * index + 1) as f64 / (4 * stage_count) as f64;
@@ -348,8 +331,6 @@ struct Band {
 	coefficients: [Coefficients; MAX_STAGES],
 	stages: [Biquad; MAX_STAGES],
 	is_active: bool,
-	/// The share of the filtered signal. It fades out before the filter becomes
-	/// another one.
 	share: SmoothedValue,
 }
 
@@ -385,7 +366,7 @@ impl Band {
 				self.share.set_target(1.0);
 			}
 		}
-		for piece in block.chunks_mut(UPDATE_SAMPLES) {
+		for piece in block.chunks_mut(COEFFICIENT_UPDATE_INTERVAL_SAMPLES) {
 			let mut goal = self.target;
 			goal.kind = self.current.kind;
 			if self.current.follow(&goal) {
@@ -415,8 +396,6 @@ impl Band {
 		}
 	}
 
-	/// Starts the filter again at its target. The coefficients always belong to
-	/// the current values, so they change only with them.
 	fn restart(&mut self) {
 		if self.current != self.target {
 			self.current = self.target;

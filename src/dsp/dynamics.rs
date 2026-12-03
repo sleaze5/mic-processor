@@ -1,33 +1,24 @@
-//! The parts that the compressor and the noise gate share: the level detector,
-//! the envelope, the lookahead delay, and the output levels.
-
 use super::biquad::{Biquad, Coefficients, FilterShape};
 use super::smoothing::SmoothedValue;
 use super::{Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_gain};
 
-/// The peak detector falls to 37% in 10 ms, so that it does not follow the zero
-/// crossings of a voice.
+// Slow enough not to follow the zero crossings of a voice.
 const PEAK_FALL_MILLISECONDS: f32 = 10.0;
 const MAX_LOOKAHEAD_MILLISECONDS: f32 = 20.0;
-/// A dry or wet level at its minimum is silent.
 const SILENT_DECIBELS: f32 = -60.0;
-/// The level of silence, so that its logarithm stays finite.
 const FLOOR_LEVEL: f32 = 1e-6;
 
 pub(super) const DETECTORS: &[&str] = &["Peak", "RMS"];
-/// What each detector does, in the order of `DETECTORS`.
 const DETECTOR_DESCRIPTIONS: &[&str] = &[
 	"Follows each peak, and falls to 37% in 10 ms. It reacts to consonants and plosives.",
 	"Follows the average power over the RMS window, which is close to loudness. It reacts less to short peaks.",
 ];
 
-/// The filters of the detector are off at the ends of the audible range.
 const LOWEST_HERTZ: f32 = 20.0;
 const HIGHEST_HERTZ: f32 = 20_000.0;
-/// The quality factor of a Butterworth filter, with 12 dB per octave.
+// Butterworth.
 const FILTER_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
-/// The places of the parameters of the detector after its first one.
 const RMS_WINDOW_OFFSET: usize = 1;
 const HIGH_PASS_OFFSET: usize = 2;
 const LOW_PASS_OFFSET: usize = 3;
@@ -102,7 +93,6 @@ pub(super) fn level_parameters() -> [Parameter; 2] {
 	]
 }
 
-/// Measures the level of a signal.
 #[derive(Default)]
 pub(super) struct LevelDetector {
 	high_pass: Biquad,
@@ -112,9 +102,7 @@ pub(super) struct LevelDetector {
 }
 
 impl LevelDetector {
-	/// The linear level after `sample`, where 1 is full scale. The effects compare
-	/// it with linear thresholds, so that only levels near a curve need a
-	/// logarithm.
+	/// Linear, so that only levels near the curve need a logarithm.
 	pub fn next_level(&mut self, sample: f32, settings: &DetectorSettings) -> f32 {
 		let sample = self.filter(sample, settings);
 		self.peak = sample.abs().max(self.peak * settings.peak_fall);
@@ -140,12 +128,10 @@ impl LevelDetector {
 	}
 }
 
-/// The level in dBFS of a linear level from the detector.
 pub(super) fn level_decibels(level: f32) -> f32 {
 	20.0 * level.max(FLOOR_LEVEL).log10()
 }
 
-/// The settings of the detector for one block.
 pub(super) struct DetectorSettings {
 	is_rms: bool,
 	peak_fall: f32,
@@ -155,16 +141,15 @@ pub(super) struct DetectorSettings {
 }
 
 impl DetectorSettings {
-	/// Reads the parameters of the detector, which start at `first`.
-	pub fn read(values: &ParameterValues, first: usize) -> Self {
-		let high_pass = values.get(first + HIGH_PASS_OFFSET);
-		let low_pass = values.get(first + LOW_PASS_OFFSET);
+	pub fn read(values: &ParameterValues, detector_index: usize) -> Self {
+		let high_pass = values.get(detector_index + HIGH_PASS_OFFSET);
+		let low_pass = values.get(detector_index + LOW_PASS_OFFSET);
 		let filter =
 			|shape, frequency| Coefficients::new(shape, frequency, 0.0, FILTER_Q);
 		Self {
-			is_rms: values.choice(first) == 1,
+			is_rms: values.choice(detector_index) == 1,
 			peak_fall: decay(PEAK_FALL_MILLISECONDS),
-			rms_share: 1.0 - decay(values.get(first + RMS_WINDOW_OFFSET)),
+			rms_share: 1.0 - decay(values.get(detector_index + RMS_WINDOW_OFFSET)),
 			high_pass: (high_pass > LOWEST_HERTZ)
 				.then(|| filter(FilterShape::HighPass, high_pass)),
 			low_pass: (low_pass < HIGHEST_HERTZ)
@@ -173,12 +158,9 @@ impl DetectorSettings {
 	}
 }
 
-/// A gain change this close to its target is at its target. The difference is
-/// inaudible, and a settled envelope lets the effects skip the gain calculation.
+// Inaudible, and a settled envelope lets the effects skip the gain calculation.
 const SETTLED_DECIBELS: f32 = 1e-4;
 
-/// Moves a gain change in dB toward its target, with one factor per sample while
-/// it rises and another while it falls.
 pub(super) fn follow(
 	current: f32,
 	target: f32,
@@ -190,9 +172,6 @@ pub(super) fn follow(
 	if (next - target).abs() < SETTLED_DECIBELS { target } else { next }
 }
 
-/// The linear gain of a gain change in dB. It calculates the gain again only when
-/// the change differs from the previous sample, which is rare while an envelope
-/// is settled.
 pub(super) struct ReductionGain {
 	reduction_decibels: f32,
 	gain: f32,
@@ -218,12 +197,10 @@ impl ReductionGain {
 	}
 }
 
-/// The factor per sample of a value that falls to 37% in this time.
-pub(super) fn decay(milliseconds: f32) -> f32 {
-	(-1000.0 / (milliseconds.max(0.01) * SAMPLE_RATE)).exp()
+pub(super) fn decay(time_constant_milliseconds: f32) -> f32 {
+	(-1000.0 / (time_constant_milliseconds.max(0.01) * SAMPLE_RATE)).exp()
 }
 
-/// Delays the signal, so that the detector sees it earlier.
 #[derive(Default)]
 pub(super) struct LookaheadDelay {
 	buffer: Vec<f32>,
@@ -262,7 +239,6 @@ pub(super) fn to_samples(milliseconds: f32) -> usize {
 	(milliseconds * SAMPLE_RATE / 1000.0).round() as usize
 }
 
-/// The gains of the processed and the unprocessed signal.
 pub(super) struct OutputLevels {
 	wet: SmoothedValue,
 	dry: SmoothedValue,

@@ -1,7 +1,3 @@
-//! The de-esser: lowers sibilance, such as "s" and "sh", when it stands out
-//! from the rest of the voice. It compares the level above its frequency with
-//! the level of the whole signal, so that it acts the same at every loudness.
-
 use std::sync::{Arc, LazyLock};
 
 use super::biquad::{Biquad, Coefficients, FilterShape};
@@ -69,17 +65,12 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 ];
 
-/// The reduction starts this fast, so that the start of an "s" is caught.
 const ATTACK_MILLISECONDS: f32 = 0.5;
-/// The detector averages the power over this time. A peak detector would read
-/// high frequencies low, because few samples fall on their peaks, and the
-/// average smooths the ripple of a low voice to about 0.2 dB.
+// A power average, because a peak detector reads high frequencies low.
 const AVERAGE_MILLISECONDS: f32 = 5.0;
-/// The quality factor of a Butterworth filter, with 12 dB per octave.
 const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
-/// The shelf follows the reduction in steps of 16 samples, 0.33 ms.
-const UPDATE_SAMPLES: usize = 16;
-/// Powers below this are silence, -120 dBFS. Their ratio means nothing.
+const SHELF_UPDATE_INTERVAL_SAMPLES: usize = 16;
+// -120 dBFS.
 const SILENT_POWER: f32 = 1e-12;
 
 pub(super) struct DeEsser {
@@ -88,16 +79,13 @@ pub(super) struct DeEsser {
 	detector_high_pass: Biquad,
 	detector_coefficients: Coefficients,
 	detector_frequency: f32,
-	/// The mean squares of the whole signal and of the sound above the frequency.
 	full_power: f32,
 	high_power: f32,
 	reduction_decibels: f32,
 	shelf: Biquad,
 	shelf_coefficients: Coefficients,
-	/// The reduction that the shelf has.
 	shelf_reduction_decibels: f32,
 	wideband_gain: ReductionGain,
-	/// The share of the wideband output, so that a change of the mode fades.
 	wideband_share: SmoothedValue,
 	update_position: usize,
 }
@@ -123,8 +111,6 @@ impl DeEsser {
 		}
 	}
 
-	/// Moves the shelf to the current reduction. A shelf without reduction is no
-	/// filter, so its memory starts empty when it acts again.
 	#[expect(
 		clippy::float_cmp,
 		reason = "Only a bitwise equal reduction can keep its coefficients."
@@ -169,7 +155,7 @@ impl Effect for DeEsser {
 		if frequency != self.detector_frequency {
 			self.detector_frequency = frequency;
 			self.detector_coefficients = high_pass(frequency);
-			// The shelf takes the new frequency at its next update.
+			// NaN forces the next shelf update.
 			self.shelf_reduction_decibels = f32::NAN;
 		}
 		let threshold_power = decibels_to_gain(2.0 * values.get(THRESHOLD));
@@ -204,7 +190,8 @@ impl Effect for DeEsser {
 			if self.update_position == 0 {
 				self.update_shelf(frequency);
 			}
-			self.update_position = (self.update_position + 1) % UPDATE_SAMPLES;
+			self.update_position =
+				(self.update_position + 1) % SHELF_UPDATE_INTERVAL_SAMPLES;
 			let share = self.wideband_share.next();
 			let split = if share < 1.0 {
 				#[expect(

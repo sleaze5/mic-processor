@@ -1,6 +1,3 @@
-//! The diagnostics card: exact formats, timing, and health of the route for
-//! power users. It is collapsed by default.
-
 use gpui::{Context, Div, div, prelude::*};
 use mic_processor::engine::{BlockSize, Engine, PROCESSING_SAMPLE_RATE};
 
@@ -138,7 +135,6 @@ fn render_timing(engine: &Engine, block_size: BlockSize) -> Div {
 	)
 }
 
-/// A titled group of facts inside the diagnostics card.
 fn group(title: &'static str, facts: Div) -> Div {
 	div()
 		.flex()

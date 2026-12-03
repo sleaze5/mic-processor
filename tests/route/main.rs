@@ -1,6 +1,3 @@
-//! The processing of one route on simulated device clocks: drift, resampling,
-//! channel mixing, and the output format.
-
 mod monitor;
 mod simulation;
 
@@ -19,7 +16,6 @@ fn tone(_: usize, time: f64) -> f32 {
 	sine(TONE_HZ, TONE_AMPLITUDE, time)
 }
 
-/// The analysis reads the last second of a run, after the drift correction settled.
 fn last_second(samples: &[f32], sample_rate: u32) -> &[f32] {
 	let analyzed_frames =
 		usize::try_from(sample_rate).expect("sample rates fit in usize");
@@ -148,14 +144,14 @@ fn channel_mix_change_ramps_without_a_step() {
 	let run =
 		run_route(&scenario, |channel, _| if channel == 0 { left_level } else { 0.0 });
 
-	// The first second holds the start of the route, which is not smoothed.
+	// The first second holds the unsmoothed start of the route.
 	let after_start = &run.first_channel[48_000..];
 	let largest_step = after_start
 		.windows(2)
 		.map(|pair| (pair[1] - pair[0]).abs())
 		.fold(0.0, f32::max);
-	// A 20 ms ramp moves 0.5 over 960 samples. A step would move it within the
-	// 128 taps of the output resampler.
+	// A 20 ms ramp moves 0.5 over 960 samples.
+	// A step would move it within the 128 taps of the output resampler.
 	assert!(largest_step < 0.002, "the mix change stepped by {largest_step}");
 	assert!(after_start[0] > 0.49, "the left channel was not mixed in");
 	assert!(
@@ -177,8 +173,8 @@ fn equal_mix_averages_the_channels() {
 
 	let analyzed = last_second(&run.first_channel, PROCESSING_SAMPLE_RATE);
 	let level = amplitude_at(analyzed, tone_frequency(analyzed, 48_000.0), 48_000.0);
-	// The average of A and -A/2 is A/4. The resampler and the drift correction
-	// keep the level of a tone within 0.1 dB.
+	// The average of A and -A/2 is A/4.
+	// The resampler and the drift correction keep the level within 0.1 dB.
 	let level_error = decibels(level / (TONE_AMPLITUDE / 4.0));
 	assert!(level_error.abs() < 0.1, "level changed by {level_error} dB");
 }

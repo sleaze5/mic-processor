@@ -1,6 +1,3 @@
-//! The spectra of both signal taps over each other, from 20 Hz to 20 kHz on a
-//! logarithmic scale, with the held peaks of the processed output.
-
 use gpui::{
 	Bounds, Div, PathBuilder, Pixels, Rgba, Window, canvas, div, fill, point,
 	prelude::*, px, relative, size,
@@ -19,13 +16,10 @@ const GRID_HERTZ: [f32; 9] =
 const LABELED_HERTZ: [(f32, &str); 3] =
 	[(100.0, "100"), (1000.0, "1k"), (10_000.0, "10k")];
 const GRID_DECIBELS: [f32; 3] = [-24.0, -48.0, -72.0];
-/// A displayed level falls this fast, so that short sounds stay readable.
 const FALL_DECIBELS_PER_SECOND: f32 = 40.0;
 const HELD_FALL_DECIBELS_PER_SECOND: f32 = 10.0;
-/// The curves have a point every 2 pixels.
-const POINT_STEP: f32 = 2.0;
+const POINT_STEP_PIXELS: f32 = 2.0;
 
-/// The levels that the view shows, with their ballistics.
 pub struct DisplayedSpectrum {
 	mixed_input: Vec<f32>,
 	processed_output: Vec<f32>,
@@ -42,8 +36,6 @@ impl DisplayedSpectrum {
 		}
 	}
 
-	/// The levels after `seconds`, in which the route measured `measured`, if it
-	/// measured a spectrum. The motion depends on time alone.
 	pub fn follow(&mut self, measured: Option<&Spectrum>, seconds: f32) {
 		let fall = FALL_DECIBELS_PER_SECOND * seconds;
 		let held_fall = HELD_FALL_DECIBELS_PER_SECOND * seconds;
@@ -57,7 +49,6 @@ impl DisplayedSpectrum {
 		follow_levels(&mut self.held_output, processed_output, held_fall);
 	}
 
-	/// A copy for one frame.
 	fn snapshot(&self) -> Self {
 		Self {
 			mixed_input: self.mixed_input.clone(),
@@ -73,8 +64,6 @@ fn follow_levels(displayed: &mut [f32], measured: &[f32], fall: f32) {
 	}
 }
 
-/// The mixed input lies behind the translucent processed output, so that what
-/// the chain removed stays visible, as in the waveforms.
 pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 	let levels = displayed.snapshot();
 	let plot = canvas(
@@ -116,7 +105,6 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 		))
 }
 
-/// The share of the width from the left edge at a frequency.
 fn frequency_fraction(frequency: f32) -> f32 {
 	(frequency / LOWEST_HERTZ).ln() / (HIGHEST_HERTZ / LOWEST_HERTZ).ln()
 }
@@ -125,13 +113,10 @@ fn frequency_at(fraction: f32) -> f32 {
 	LOWEST_HERTZ * (HIGHEST_HERTZ / LOWEST_HERTZ).powf(fraction)
 }
 
-/// The share of the height from the top edge at a level.
 fn level_fraction(decibels: f32) -> f32 {
 	(decibels / LOWEST_DECIBELS).clamp(0.0, 1.0)
 }
 
-/// The level that a span of frequencies shows: the loudest bin inside it, or,
-/// where the span is narrower than a bin, the level between the closest bins.
 #[expect(
 	clippy::cast_possible_truncation,
 	clippy::cast_sign_loss,
@@ -155,20 +140,19 @@ fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {
 	levels[below] + (levels[above] - levels[below]) * share
 }
 
-/// The points of a curve, from the left edge to the right edge.
 fn curve_points(bounds: Bounds<Pixels>, levels: &[f32]) -> Vec<gpui::Point<Pixels>> {
 	let width = f32::from(bounds.size.width);
 	let mut points = Vec::new();
 	let mut offset = 0.0;
 	while offset <= width {
 		let low = frequency_at(offset / width);
-		let high = frequency_at(((offset + POINT_STEP) / width).min(1.0));
+		let high = frequency_at(((offset + POINT_STEP_PIXELS) / width).min(1.0));
 		let level = level_between(levels, low, high);
 		points.push(point(
 			bounds.left() + px(offset),
 			bounds.top() + bounds.size.height * level_fraction(level),
 		));
-		offset += POINT_STEP;
+		offset += POINT_STEP_PIXELS;
 	}
 	points
 }
@@ -211,7 +195,6 @@ fn paint_line(
 	}
 }
 
-/// Lines at each grid frequency and level.
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	for frequency in GRID_HERTZ {
 		let line = Bounds {

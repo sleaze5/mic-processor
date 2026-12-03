@@ -1,7 +1,5 @@
 use super::ParameterValues;
 
-/// A built-in starting point for one effect. It gives the values of some
-/// parameters by their stable names, and every other parameter takes its default.
 #[derive(Debug, PartialEq)]
 pub struct Preset {
 	pub name: &'static str,
@@ -10,8 +8,6 @@ pub struct Preset {
 }
 
 impl Preset {
-	/// The value that the preset gives to a parameter, or `None` for a parameter
-	/// outside presets.
 	fn value_of(&self, values: &ParameterValues, index: usize) -> Option<f32> {
 		let parameter = &values.parameters()[index];
 		parameter.is_in_presets.then(|| {

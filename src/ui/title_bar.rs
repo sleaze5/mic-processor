@@ -1,5 +1,3 @@
-//! The title bar that replaces the one of Windows.
-
 use gpui::{Div, Rgba, SharedString, Stateful, Window, WindowControlArea, div, prelude::*};
 use mic_processor::metadata;
 
@@ -89,8 +87,7 @@ pub fn title_bar(
 		))
 }
 
-/// Windows handles the click of a caption button through its control area, and
-/// shows snap layouts over the maximize button.
+// Windows handles the click and shows snap layouts through the control area.
 fn caption_button(
 	id: &'static str,
 	glyph: &'static str,

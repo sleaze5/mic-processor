@@ -5,7 +5,6 @@ use crate::measurement::{
 	sample_count, set, sine,
 };
 
-/// Two tones together, after the envelopes settled.
 fn two_tones(low: (f64, f64), high: (f64, f64), seconds: f64) -> Vec<f32> {
 	sine(low.0, low.1, seconds)
 		.iter()
@@ -25,20 +24,20 @@ fn voice_without_sibilance_passes_unchanged() {
 
 	let output = process(&de_esser, &signal);
 
-	// The start of any sound holds high frequencies for a moment, like a click.
+	// Any onset holds high frequencies for a moment, like a click.
 	assert_eq!(settled(&output), settled(&signal));
 }
 
 #[test]
 fn split_band_lowers_sibilance_by_its_range_and_keeps_the_body() {
 	let de_esser = effect_with(EffectKind::DeEsser, &[("range", 8.0)]);
-	// The sibilance is louder than the body, far above the threshold of -12 dB.
+	// The sibilance is far above the -12 dB threshold.
 	let signal = two_tones((200.0, 0.05), (14_000.0, 0.2), 1.0);
 
 	let output = process(&de_esser, &signal);
 
 	assert_decibels(decibels(amplitude_at(settled(&output), 200.0) / 0.05), 0.0, 0.05);
-	// At 14 kHz, the shelf at 6 kHz reaches nearly its full cut.
+	// At 14 kHz the 6 kHz shelf reaches nearly its full cut.
 	assert_decibels(
 		decibels(amplitude_at(settled(&output), 14_000.0) / 0.2),
 		-8.0,
@@ -54,8 +53,7 @@ fn split_band_lowers_sibilance_by_its_range_and_keeps_the_body() {
 #[test]
 fn reduction_is_the_excess_above_the_threshold() {
 	let de_esser = effect_with(EffectKind::DeEsser, &[("mode", 1.0), ("range", 24.0)]);
-	// A tone far above the frequency is all sibilance: 0 dB against the whole
-	// signal, 12 dB above the threshold.
+	// A tone far above the frequency is all sibilance, 12 dB above the threshold.
 	let signal = sine(12_000.0, 0.3, 1.0);
 
 	let output = process(&de_esser, &signal);
@@ -87,7 +85,6 @@ fn sibilance_bursts_and_mode_changes_never_click() {
 	let de_esser = effect_with(EffectKind::DeEsser, &[("range", 12.0)]);
 	let mut effect = de_esser.create_effect();
 	effect.prepare(480);
-	// A voice with an "s" of 100 ms every 300 ms.
 	let body = sine(200.0, 0.3, 3.0);
 	let hiss = sine(7000.0, 0.2, 3.0);
 	let burst_samples = sample_count(0.1);
@@ -107,8 +104,7 @@ fn sibilance_bursts_and_mode_changes_never_click() {
 		effect.process(block);
 	}
 
-	// The output never steps further than the input does, plus the slope that a
-	// reduction of 12 dB within 0.5 ms adds to the hiss of amplitude 0.2.
+	// 0.01 is the slope that a 12 dB cut within 0.5 ms adds to the 0.2 hiss.
 	assert!(
 		largest_step(&output) <= largest_step(&dry) + 0.01,
 		"{}",

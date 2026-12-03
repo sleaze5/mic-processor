@@ -1,6 +1,3 @@
-//! The lifecycle of the route: settings, endpoints, the engine, monitoring, and
-//! the default microphone of Windows.
-
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
@@ -24,23 +21,22 @@ use mic_processor::settings::{Settings, SettingsFile, SignalView};
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
 use crate::startup;
 
+const SOUND_CONTROL_PANEL_RECORDING_TAB: &str = "mmsys.cpl,,1";
+
 pub enum RouteStatus {
 	Running,
 	Blocked(RouteBlocker),
 	Failed(String),
 }
 
-/// Which profiles an export holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportScope {
 	Current,
 	All,
 }
 
-/// The text of a file or of the clipboard that an import reads.
 pub struct ImportSource {
 	pub text: String,
-	/// The name of the file without its extension, which names a single profile.
 	pub file_name: Option<String>,
 }
 
@@ -56,30 +52,20 @@ pub struct RouteController {
 	default_microphone: Option<EndpointId>,
 	default_roles: DefaultRoles,
 	default_playback: Option<EndpointId>,
-	/// Off at each start, so that the app never plays the microphone unasked.
+	/// Off at each start, so the app never plays the microphone unasked.
 	is_monitoring: bool,
-	/// Why monitoring is on but does not play.
 	monitor_problem: Option<String>,
-	/// The result of the last action that the user started, such as a failed
-	/// save.
 	notice: Option<String>,
 	is_processing: bool,
 	starts_with_windows: bool,
-	/// Keeps the virtual microphone at 100% while the setting is on.
 	full_volume_keeper: Option<FullVolumeKeeper>,
 	default_assignment: DefaultAssignment,
 	log: Option<Log>,
 }
 
-/// The app makes the virtual microphone the default once in each run, so that a
-/// later manual change stays.
 enum DefaultAssignment {
 	Pending,
-	/// The defaults before the change, which the exit restores.
-	Assigned {
-		previous: DefaultMicrophones,
-		virtual_microphone: EndpointId,
-	},
+	Assigned { previous: DefaultMicrophones, virtual_microphone: EndpointId },
 	Finished,
 }
 
@@ -134,7 +120,7 @@ impl RouteController {
 		self.endpoints.iter().filter(move |endpoint| endpoint.direction == direction)
 	}
 
-	/// The running engine, or `None` after a stream failed.
+	/// `None` after a stream failed.
 	pub fn engine(&self) -> Option<&Engine> {
 		self.engine.as_ref().filter(|engine| engine.failure().is_none())
 	}
@@ -179,8 +165,6 @@ impl RouteController {
 		}
 	}
 
-	/// Makes the virtual microphone the default for every role once per run,
-	/// after the route runs, and remembers the previous defaults.
 	fn assign_default_microphone(&mut self) {
 		if !self.settings.is_default_while_running
 			|| !matches!(self.default_assignment, DefaultAssignment::Pending)
@@ -220,8 +204,6 @@ impl RouteController {
 		self.refresh_defaults();
 	}
 
-	/// Points each role that still uses the virtual microphone back to the
-	/// microphone that it had before the app changed it.
 	fn restore_default_microphones(&mut self) {
 		let DefaultAssignment::Assigned { previous, virtual_microphone } =
 			std::mem::replace(
@@ -249,8 +231,6 @@ impl RouteController {
 		self.apply_full_volume();
 	}
 
-	/// Starts or stops the keeper of the volume of the virtual microphone, for
-	/// the cable of the settings.
 	fn apply_full_volume(&mut self) {
 		let virtual_microphone = self
 			.settings
@@ -282,7 +262,6 @@ impl RouteController {
 		self.monitor_problem.as_deref()
 	}
 
-	/// The roles of Windows for which the default microphone is the default.
 	pub fn default_roles(&self) -> DefaultRoles {
 		self.default_roles
 	}
@@ -299,7 +278,6 @@ impl RouteController {
 		self.is_processing
 	}
 
-	/// The channel mix that the route applies, or would apply once it runs.
 	pub fn channel_mix(&self) -> Option<ChannelMix> {
 		let channel_count = self
 			.engine
@@ -319,14 +297,10 @@ impl RouteController {
 		self.engine.as_mut()?.controls_mut().take_waveform_span()
 	}
 
-	/// The spectra of the running route.
 	pub fn spectra_mut(&mut self) -> Option<&mut Spectra> {
 		Some(self.engine.as_mut()?.controls_mut().spectra_mut())
 	}
 
-	/// Shows the waveforms or the spectra in the dock. It never touches the route.
-	/// Changes the volume of monitoring at once, and saves it when `is_final`,
-	/// such as at the end of a drag.
 	pub fn set_monitor_volume(&mut self, volume: MonitorVolume, is_final: bool) {
 		self.settings.monitor_volume = volume;
 		if let Some(engine) = &self.engine {
@@ -342,15 +316,13 @@ impl RouteController {
 		self.save_settings();
 	}
 
-	/// Stops the streams before the app exits, so that the devices are released
-	/// at once.
 	pub fn shut_down(&mut self) {
 		self.engine = None;
 		self.restore_default_microphones();
 		self.log("app exited", &[]);
 	}
 
-	/// Opens the streams again after sleep, because Windows ends them.
+	/// Windows ends the streams during sleep.
 	pub fn follow_resume(&mut self) {
 		self.log("windows resumed", &[]);
 		if self.load_endpoints() {
@@ -358,8 +330,7 @@ impl RouteController {
 		}
 	}
 
-	/// Runs on every UI refresh: follows endpoint changes, shows stream failures,
-	/// and releases removed effects. Returns whether the window must render again.
+	/// Returns whether the window must render again.
 	pub fn poll(&mut self) -> bool {
 		let was_running = self.engine().is_some();
 		let has_endpoint_change =
@@ -404,7 +375,6 @@ impl RouteController {
 			|| self.engine().is_some()
 	}
 
-	/// Lists the endpoints again and restarts the route with them.
 	pub fn refresh_endpoints(&mut self) {
 		if self.load_endpoints() {
 			self.restart_route();
@@ -413,7 +383,6 @@ impl RouteController {
 
 	pub fn select_input(&mut self, input: EndpointId) {
 		self.settings.input = Some(input);
-		// A new input device starts with an equal mix of its channels.
 		self.chain_editor.channel_mix = None;
 		self.save_profile();
 		self.save_settings_and_restart();
@@ -429,8 +398,6 @@ impl RouteController {
 		self.save_settings_and_restart();
 	}
 
-	/// Selects an output device. A VB-Audio cable brings its virtual microphone, so
-	/// that the route never captures its own output.
 	pub fn select_output(&mut self, output: EndpointId) {
 		let cable = find_vb_audio_cables(&self.endpoints)
 			.into_iter()
@@ -440,8 +407,6 @@ impl RouteController {
 		self.save_settings_and_restart();
 	}
 
-	/// Applies a channel mix to the running route at once. Saves it only when
-	/// `should_save` is true, such as at the end of a slider drag.
 	pub fn set_channel_mix(&mut self, mix: ChannelMix, should_save: bool) {
 		self.apply_channel_mix(&mix);
 		self.chain_editor.channel_mix = Some(mix);
@@ -463,8 +428,6 @@ impl RouteController {
 		self.chain_editor.profile_name()
 	}
 
-	/// Switches the sound to another profile without a restart of the route. Every
-	/// edit was already saved.
 	pub fn select_profile(&mut self, name: &str) {
 		let outcome =
 			self.edit_chain(|editor, chain| editor.switch(name.to_owned(), chain));
@@ -483,13 +446,11 @@ impl RouteController {
 		}
 	}
 
-	/// Creates an empty profile and selects it.
 	pub fn create_profile(&mut self) {
 		let outcome = self.create_and_select_profile("Profile", &Profile::default());
 		self.show_profile_error(outcome);
 	}
 
-	/// Creates a copy of the current profile and selects it.
 	pub fn duplicate_profile(&mut self) {
 		let base = format!("{} copy", self.chain_editor.profile_name());
 		let profile = self.chain_editor.profile();
@@ -497,7 +458,6 @@ impl RouteController {
 		self.show_profile_error(outcome);
 	}
 
-	/// The current profile, or every profile, as the text of an export file.
 	pub fn export_profiles(&mut self, scope: ExportScope) -> String {
 		let current = NamedProfile {
 			name: self.chain_editor.profile_name().to_owned(),
@@ -506,7 +466,7 @@ impl RouteController {
 		let profiles = match (scope, self.chain_editor.library()) {
 			(ExportScope::All, Some(library)) => {
 				let mut profiles = library.load_all();
-				// The current profile has a file only after its first change.
+				// The current profile has no file before its first change.
 				match profiles.iter_mut().find(|named| named.name == current.name) {
 					Some(saved) => *saved = current,
 					None => profiles.push(current),
@@ -519,8 +479,6 @@ impl RouteController {
 		export_profiles(&profiles)
 	}
 
-	/// Adds the profiles of each source, and selects the new profile when the
-	/// sources held only one.
 	pub fn import_profiles(
 		&mut self,
 		sources: &[ImportSource],
@@ -572,7 +530,7 @@ impl RouteController {
 		let Some(library) = self.chain_editor.library() else {
 			return Ok(());
 		};
-		// The first profile has a file only after its first change.
+		// The current profile has no file before its first change.
 		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
 		let name = library.create(&library.find_unused_name(base_name), profile)?;
 		self.select_profile(&name);
@@ -590,7 +548,6 @@ impl RouteController {
 		Ok(())
 	}
 
-	/// Removes the sound of the current profile.
 	pub fn reset_profile(&mut self) -> Result<(), ProfileError> {
 		let name = self.chain_editor.profile_name().to_owned();
 		if let Some(library) = self.chain_editor.library() {
@@ -600,7 +557,6 @@ impl RouteController {
 		Ok(())
 	}
 
-	/// Deletes the current profile and selects the default profile.
 	pub fn delete_profile(&mut self) -> Result<(), ProfileError> {
 		if let Some(library) = self.chain_editor.library() {
 			library.delete(self.chain_editor.profile_name())?;
@@ -618,7 +574,6 @@ impl RouteController {
 	fn refresh_profile_names(&mut self) {
 		self.profile_names =
 			self.chain_editor.library().map(ProfileLibrary::names).unwrap_or_default();
-		// Without a data directory, only the current profile exists.
 		let current = self.chain_editor.profile_name().to_owned();
 		if !self.profile_names.contains(&current) {
 			self.profile_names.push(current);
@@ -642,8 +597,6 @@ impl RouteController {
 		self.chain_editor.effects()
 	}
 
-	/// Adds an effect at the end of the chain, and returns it unless the chain
-	/// refused it.
 	pub fn add_effect(&mut self, kind: EffectKind) -> Option<EffectKey> {
 		let outcome = self.edit_chain(|editor, chain| editor.add(kind, chain));
 		let key = outcome.as_ref().ok().copied();
@@ -668,8 +621,6 @@ impl RouteController {
 		self.finish_chain_edit(outcome);
 	}
 
-	/// Changes a parameter of the running effect at once. Prepares the effect again
-	/// and saves only when `is_final` is true, such as at the end of a slider drag.
 	pub fn set_parameter(
 		&mut self,
 		key: EffectKey,
@@ -688,12 +639,10 @@ impl RouteController {
 		}
 	}
 
-	/// Sets every parameter of an effect back to its default.
 	pub fn reset_effect(&mut self, key: EffectKey) {
 		self.change_every_parameter(key, |state| state.values().reset_all());
 	}
 
-	/// Sets the parameters of an effect to one of its presets.
 	pub fn apply_preset(&mut self, key: EffectKey, preset_index: usize) {
 		self.change_every_parameter(key, |state| {
 			if let Some(preset) = state.kind().presets().get(preset_index) {
@@ -702,8 +651,7 @@ impl RouteController {
 		});
 	}
 
-	/// Changes any parameters of an effect at once. Only a changed value that sets
-	/// the latency prepares the effect again, because that restarts its sound.
+	/// Preparing an effect again restarts its sound, so only a latency change does it.
 	fn change_every_parameter(
 		&mut self,
 		key: EffectKey,
@@ -726,8 +674,6 @@ impl RouteController {
 		self.finish_parameter_change(key, has_changed_latency);
 	}
 
-	/// Saves the parameters, and prepares the effect again after a change of its
-	/// latency.
 	fn finish_parameter_change(&mut self, key: EffectKey, can_change_latency: bool) {
 		let outcome = if can_change_latency {
 			self.edit_chain(|editor, chain| editor.replace(key, chain))
@@ -774,8 +720,6 @@ impl RouteController {
 		self.apply_monitoring();
 	}
 
-	/// Selects a monitor device, or with `None` the default playback device of
-	/// Windows.
 	pub fn select_monitor(&mut self, monitor: Option<EndpointId>) {
 		self.settings.monitor = monitor;
 		self.save_settings();
@@ -795,10 +739,9 @@ impl RouteController {
 		}
 	}
 
-	/// Opens the Recording tab of the Sound control panel of Windows.
 	pub fn open_sound_settings(&mut self) {
 		if std::process::Command::new("control.exe")
-			.arg("mmsys.cpl,,1")
+			.arg(SOUND_CONTROL_PANEL_RECORDING_TAB)
 			.spawn()
 			.is_err()
 		{
@@ -807,8 +750,6 @@ impl RouteController {
 		}
 	}
 
-	/// Restarts a route that does not run, such as after its saved device
-	/// reconnected. A running route keeps running.
 	fn follow_endpoint_change(&mut self) {
 		if !self.load_endpoints() {
 			return;
@@ -821,8 +762,7 @@ impl RouteController {
 		}
 	}
 
-	/// Opens the streams again when the format of a device in use changed,
-	/// because Windows ends the streams of a device whose format changes.
+	/// Windows ends the streams of a device whose format changes.
 	fn follow_format_changes(&mut self, endpoints: &[EndpointId]) {
 		let route_endpoints = [
 			self.settings.input.as_ref(),
@@ -843,7 +783,6 @@ impl RouteController {
 		}
 	}
 
-	/// Lists the endpoints. A failure stops the route and returns `false`.
 	fn load_endpoints(&mut self) -> bool {
 		match list_endpoints() {
 			Ok(endpoints) => {
@@ -900,7 +839,6 @@ impl RouteController {
 		self.assign_default_microphone();
 	}
 
-	/// The monitor device that the settings select, for an output device.
 	fn selected_monitor(&self) -> Option<Result<EndpointId, MonitorBlocker>> {
 		let cable = self.settings.cable.as_ref()?;
 		Some(select_monitor(
@@ -933,8 +871,6 @@ impl RouteController {
 		}
 	}
 
-	/// Restarts monitoring when its device changed, such as after the default
-	/// playback device changed, or after a device reconnected.
 	fn follow_monitor_change(&mut self) {
 		if !self.is_monitoring {
 			return;
@@ -949,8 +885,6 @@ impl RouteController {
 		}
 	}
 
-	/// Saves endpoints that the selection chose by default, so that a later
-	/// launch never replaces them on its own.
 	fn remember_selection(&mut self, selection: &RouteSelection) {
 		let is_saved = self.settings.input.as_ref() == Some(&selection.input)
 			&& self.settings.cable.as_ref() == Some(&selection.cable);
@@ -1009,7 +943,6 @@ impl RouteController {
 		}
 	}
 
-	/// Shows the result of an action in the window, and logs it.
 	fn show_notice(&mut self, text: String) {
 		self.log("notice shown", &[("text", &text)]);
 		self.notice = Some(text);

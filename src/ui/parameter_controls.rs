@@ -1,6 +1,3 @@
-//! The controls of the parameters of an effect: a slider with a typed value, a
-//! choice, or a switch.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -19,14 +16,10 @@ use super::keyboard::Control;
 use super::{MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
-/// A choice with more options than this is a select.
 const MAX_SEGMENTS: usize = 4;
 
-/// One parameter of one effect.
 pub(super) type ParameterId = (EffectKey, usize);
 
-/// What a parameter does exactly, its options, and its range, default, and key,
-/// so that a user can tune it or describe it to someone else.
 fn parameter_tooltip(
 	parameter: &'static Parameter,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
@@ -64,8 +57,6 @@ impl Render for ParameterTooltip {
 	}
 }
 
-/// The range, the default, and the key of a parameter, such as "Range: -60.0 to
-/// 40.0 dB · Default: 0.0 dB · Key: gain".
 fn parameter_facts(parameter: &Parameter) -> String {
 	let mut facts = Vec::new();
 	if let ParameterKind::Number { minimum, maximum, .. } = parameter.kind {
@@ -86,17 +77,13 @@ fn parameter_facts(parameter: &Parameter) -> String {
 	facts.join(" · ")
 }
 
-/// The text that the user types into the value of a parameter.
 pub(super) struct ValueEdit {
 	parameter: ParameterId,
 	text: String,
-	/// The first typed character replaces the whole text.
 	is_replacing: bool,
 }
 
 impl MainWindow {
-	/// Every parameter of an effect, in a panel for each group. An effect with one
-	/// group needs no panel.
 	pub(super) fn render_parameters(
 		&mut self,
 		view: &EffectView,
@@ -118,7 +105,6 @@ impl MainWindow {
 		group_grid(groups, window)
 	}
 
-	/// The parameters below each other.
 	pub(super) fn render_parameter_rows(
 		&mut self,
 		view: &EffectView,
@@ -165,8 +151,6 @@ impl MainWindow {
 			.children(self.render_parameter_status(view, index))
 	}
 
-	/// A status that a parameter depends on elsewhere, such as Low latency of
-	/// RNNoise, which needs a block size of a multiple of 480 samples.
 	fn render_parameter_status(&self, view: &EffectView, index: usize) -> Option<Div> {
 		let is_low_latency = view.state.kind() == EffectKind::NoiseSuppression
 			&& index == noise_suppression::LOW_LATENCY;
@@ -184,7 +168,6 @@ impl MainWindow {
 		})
 	}
 
-	/// The control of a parameter without its label.
 	pub(super) fn render_parameter_control(
 		&mut self,
 		view: &EffectView,
@@ -281,7 +264,6 @@ impl MainWindow {
 			.into_any_element()
 	}
 
-	/// The value as text. A click, Enter, or a typed digit starts an edit.
 	pub(super) fn render_value_field(
 		&self,
 		id: ParameterId,
@@ -320,7 +302,7 @@ impl MainWindow {
 				.child(text)
 				.child(div().text_color(theme::text_muted()).child(unit.symbol()))
 				.on_key_down(cx.listener(move |main_window, event, _, cx| {
-					if main_window.follow_value_key(id, parameter, value, event, cx) {
+					if main_window.apply_value_key(id, parameter, value, event, cx) {
 						cx.stop_propagation();
 						cx.notify();
 					}
@@ -423,7 +405,6 @@ impl MainWindow {
 		self.value_edit = Some(ValueEdit { parameter, text, is_replacing: true });
 	}
 
-	/// Applies the typed text. A text that is no number changes nothing.
 	pub(super) fn commit_value_edit(&mut self) {
 		let Some(edit) = self.value_edit.take() else {
 			return;
@@ -438,8 +419,7 @@ impl MainWindow {
 		}
 	}
 
-	/// Returns whether the value field used the key.
-	fn follow_value_key(
+	fn apply_value_key(
 		&mut self,
 		id: ParameterId,
 		parameter: &Parameter,
@@ -499,8 +479,6 @@ impl MainWindow {
 	}
 }
 
-/// Panels of related parameters, in as many columns as fit. 2 columns come before 3,
-/// so that 4 groups never leave one alone.
 fn group_grid(groups: Vec<(&'static str, Div)>, window: &Window) -> Div {
 	let column_width = theme::GROUP_MIN_WIDTH.to_pixels(window.rem_size());
 	let fits = |column_count: usize| {

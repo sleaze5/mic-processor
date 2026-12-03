@@ -1,5 +1,3 @@
-//! Runs the route on simulated device clocks, and measures its output.
-
 use std::f64::consts::TAU;
 use std::ops::Range;
 use std::time::Duration;
@@ -8,8 +6,6 @@ use mic_processor::engine::{
 	BlockSize, ChannelMix, RouteParameters, SampleEncoding, StreamFormat, create_route,
 };
 
-/// One simulated device: its format, the frames that it moves per event, and how
-/// far its clock runs from the nominal sample rate.
 #[derive(Clone, Copy)]
 pub struct SimulatedDevice {
 	pub format: StreamFormat,
@@ -40,24 +36,21 @@ impl SimulatedDevice {
 	}
 }
 
-/// What a simulated run of a route does.
 pub struct RouteScenario {
 	pub input: SimulatedDevice,
 	pub output: SimulatedDevice,
 	pub block_size: BlockSize,
 	pub channel_mix: ChannelMix,
 	pub seconds: f64,
-	/// Each capture and render event arrives up to this late.
 	pub max_jitter_seconds: f64,
-	/// A channel mix that replaces the first one at the given second.
+	// The second at which this mix replaces the first one.
 	pub channel_mix_change: Option<(f64, ChannelMix)>,
-	/// The seconds in which the input device delivers no packets.
 	pub capture_gap: Option<Range<f64>>,
 }
 
+const NORMAL_LOAD_SCHEDULING_JITTER_SECONDS: f64 = 0.002;
+
 impl RouteScenario {
-	/// A scenario with the default block size, an equal mix, and the scheduling
-	/// jitter of 2 ms that audio threads see under normal system load.
 	pub fn new(input: SimulatedDevice, output: SimulatedDevice, seconds: f64) -> Self {
 		Self {
 			input,
@@ -65,7 +58,7 @@ impl RouteScenario {
 			block_size: BlockSize::default(),
 			channel_mix: ChannelMix::equal(input.format.channel_count),
 			seconds,
-			max_jitter_seconds: 0.002,
+			max_jitter_seconds: NORMAL_LOAD_SCHEDULING_JITTER_SECONDS,
 			channel_mix_change: None,
 			capture_gap: None,
 		}
@@ -73,18 +66,13 @@ impl RouteScenario {
 }
 
 pub struct RouteRun {
-	/// The first output channel of every rendered frame.
 	pub first_channel: Vec<f32>,
-	/// Every output channel of the last rendered device buffer.
 	pub last_buffer_channels: Vec<Vec<f32>>,
 	pub underrun_count: u64,
 	pub overrun_count: u64,
-	/// The highest queue latency in the second half of the run.
 	pub max_settled_queue_latency: Duration,
 }
 
-/// Runs a route on simulated time. The capture and render events arrive at the
-/// rates of their device clocks, late by a fixed pseudo-random pattern.
 pub fn run_route(
 	scenario: &RouteScenario,
 	signal: impl Fn(usize, f64) -> f32,
@@ -157,8 +145,7 @@ pub fn run_route(
 	}
 }
 
-/// Writes frames with the byte layout of each encoding, without the encoder of
-/// the app, so that the test does not check the encoder against itself.
+// Avoids the app's encoder, so the test does not check it against itself.
 #[expect(
 	clippy::cast_possible_truncation,
 	reason = "Test signals stay within full scale, so the rounded value fits in i16."
@@ -203,7 +190,7 @@ fn read_float_channels(device_buffer: &[u8], channel_count: usize) -> Vec<Vec<f3
 	channels
 }
 
-/// A fixed sequence of delays. A seeded generator keeps every run identical.
+// Seeded, so every run is identical.
 struct Jitter(u64);
 
 impl Default for Jitter {
@@ -230,8 +217,7 @@ pub fn sine(frequency: f64, amplitude: f64, time: f64) -> f32 {
 	(amplitude * (TAU * frequency * time).sin()) as f32
 }
 
-/// The amplitude of one frequency in `samples`, from the Goertzel algorithm over
-/// a Hann window. The window keeps other tones from leaking into the result.
+// The Goertzel algorithm over a Hann window, which keeps other tones out.
 pub fn amplitude_at(samples: &[f32], frequency: f64, sample_rate: f64) -> f64 {
 	let coefficient = 2.0 * (TAU * frequency / sample_rate).cos();
 	let window_length = samples.len() as f64;
@@ -249,7 +235,6 @@ pub fn amplitude_at(samples: &[f32], frequency: f64, sample_rate: f64) -> f64 {
 	4.0 * power.sqrt() / window_length
 }
 
-/// The frequency of a tone, from the rising zero crossings in `samples`.
 pub fn tone_frequency(samples: &[f32], sample_rate: f64) -> f64 {
 	let crossings: Vec<usize> = samples
 		.windows(2)

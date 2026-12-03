@@ -1,6 +1,3 @@
-//! The profile strip of the chain: the selection of the profile, its actions, and
-//! the forms of the actions that need a name, a confirmation, or a file.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +16,6 @@ use crate::app::{ExportScope, ImportSource, RouteController};
 
 use super::{EffectPanels, MainWindow, SelectId, icons, theme};
 
-/// An action that the user completes in a form.
 #[derive(Clone, Copy)]
 enum ProfileAction {
 	Rename,
@@ -32,16 +28,13 @@ enum ProfileAction {
 const EXPORT_SCOPES: [ExportScope; 2] = [ExportScope::Current, ExportScope::All];
 const EXPORT_SCOPE_LABELS: [&str; 2] = ["This profile", "All profiles"];
 
-/// The outcome of the last action of a form.
 struct FormMessage {
 	text: String,
 	tone: Tone,
 }
 
-/// What the user still fills in or confirms before a profile changes.
 pub(super) struct ProfileForm {
 	action: ProfileAction,
-	/// The name, for an action that needs one.
 	name: Option<(Entity<TextField>, Subscription)>,
 	message: Option<FormMessage>,
 }
@@ -179,13 +172,11 @@ impl MainWindow {
 		)
 	}
 
-	/// Switches the sound, and forgets what the UI remembers of the old sound.
 	pub(super) fn select_profile(&mut self, name: &str) {
 		self.controller.select_profile(name);
 		self.forget_sound();
 	}
 
-	/// Creates a profile at once and selects it.
 	fn create_profile_with(
 		&mut self,
 		create: impl FnOnce(&mut RouteController),
@@ -196,7 +187,6 @@ impl MainWindow {
 		cx.notify();
 	}
 
-	/// Forgets the edits and the panels of the sound that the profile replaced.
 	fn forget_sound(&mut self) {
 		self.value_edit = None;
 		self.profile_form = None;
@@ -306,7 +296,6 @@ impl MainWindow {
 			.child(muted_text(explanation))
 	}
 
-	/// Asks for a file, and saves the export in it.
 	fn save_export(&mut self, scope: ExportScope, cx: &mut Context<Self>) {
 		let text = self.controller.export_profiles(scope);
 		let suggested_name = match scope {
@@ -357,7 +346,6 @@ impl MainWindow {
 		cx.notify();
 	}
 
-	/// Asks for one or more files, and imports the profiles that they hold.
 	fn open_import_files(cx: &mut Context<Self>) {
 		let paths = cx.prompt_for_paths(PathPromptOptions {
 			files: true,
@@ -415,8 +403,7 @@ impl MainWindow {
 		match self.controller.import_profiles(sources) {
 			Ok(report) => {
 				if report.imported.len() == 1 {
-					// The import selected the new profile, so the panels of the old
-					// sound go, and the form stays for its result.
+					// The import selected the new profile but keeps the form.
 					let form = self.profile_form.take();
 					self.forget_sound();
 					self.profile_form = form;
@@ -450,7 +437,6 @@ fn render_import_form(cx: &mut Context<MainWindow>) -> Div {
 		))
 }
 
-/// The form of Rename, Reset, or Delete.
 fn render_change_form(
 	form: &ProfileForm,
 	current: &str,
@@ -493,8 +479,6 @@ fn cancel_button(cx: &mut Context<MainWindow>) -> impl IntoElement {
 	}))
 }
 
-/// Names the profiles that an import added and skipped, such as "Imported Stream
-/// 2. Skipped Default, which has the same sound."
 fn describe_import(report: &ImportReport) -> String {
 	let mut sentences = Vec::new();
 	if !report.imported.is_empty() {
@@ -510,7 +494,6 @@ fn describe_import(report: &ImportReport) -> String {
 	sentences.join(" ")
 }
 
-/// Up to 3 names, such as "Stream, Podcast, and Music", or a count for more.
 fn list_names(names: &[String]) -> String {
 	match names {
 		[name] => name.clone(),
@@ -520,14 +503,12 @@ fn list_names(names: &[String]) -> String {
 	}
 }
 
-/// The folder of the user's documents, where Windows file dialogs usually start.
 fn documents_directory() -> PathBuf {
 	std::env::var_os("USERPROFILE")
 		.map(|profile| PathBuf::from(profile).join("Documents"))
 		.unwrap_or_default()
 }
 
-/// A file name without an extension gets `.json`, so that the import finds it.
 fn with_json_extension(path: PathBuf) -> PathBuf {
 	if path.extension().is_some() { path } else { path.with_extension("json") }
 }

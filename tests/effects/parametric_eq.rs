@@ -27,7 +27,6 @@ fn one_band(parameters: &[(&str, f32)]) -> EffectState {
 	equalizer
 }
 
-/// The gain that a tone measures, after the filters settled.
 fn measured_decibels(equalizer: &EffectState, frequency: f64) -> f64 {
 	let output = process(equalizer, &sine(frequency, 0.1, 1.0));
 	decibels(amplitude_at(&output[24_000..], frequency) / 0.1)
@@ -67,7 +66,6 @@ fn shelves_reach_their_gain_on_their_side_and_half_of_it_at_their_frequency() {
 
 #[test]
 fn pass_filters_follow_the_butterworth_response_of_their_slope() {
-	// The bilinear transform maps a frequency to the tangent of its half angle.
 	let warped = |frequency: f64| (PI * frequency / SAMPLE_RATE).tan();
 	for (filter, slope) in [HIGH_PASS, LOW_PASS]
 		.into_iter()
@@ -103,8 +101,7 @@ fn notch_removes_its_frequency_and_passes_the_rest() {
 
 #[test]
 fn bandwidth_in_octaves_spans_the_half_power_points() {
-	// A band-pass of 1 octave around 1 kHz has its edges at 707 Hz and 1414 Hz. The
-	// warping of the frequency moves both edges by under 1%.
+	// A 1-octave band around 1 kHz has edges at 707 Hz and 1414 Hz, warped under 1%.
 	let equalizer = one_band(&[
 		("type", BAND_PASS),
 		("frequency", 1000.0),
@@ -192,9 +189,8 @@ fn changes_while_audio_runs_never_click() {
 			effect.process(block);
 		}
 
-		// The steepest slope of a 200 Hz sine at 24 dB above 0.1 is
-		// 0.1 * 15.85 * 2 pi 200 / 48000 = 0.0415 per sample. A hard switch of 12 dB
-		// would step by 0.075 at the peaks.
+		// Steepest slope: 0.1 * 15.85 * 2 pi 200 / 48000 = 0.0415 per sample.
+		// A hard switch of 12 dB would step by 0.075.
 		assert!(largest_step(&output) < 0.045, "{change:?}: {}", largest_step(&output));
 	}
 }
@@ -222,7 +218,7 @@ fn band_that_leaves_and_returns_to_0_db_never_clicks() {
 		effect.process(block);
 	}
 
-	// The steepest slope of the sine at 24 dB above 0.1 is 0.0415 per sample.
+	// The steepest slope of the sine is 0.0415 per sample.
 	assert!(largest_step(&output) < 0.045, "{}", largest_step(&output));
 	let settled = &output[sample_count(0.9)..];
 	assert_decibels(decibels(amplitude_at(settled, 200.0) / 0.1), 0.0, 0.01);

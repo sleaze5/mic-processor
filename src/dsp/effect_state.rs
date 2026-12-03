@@ -7,8 +7,7 @@ use super::{
 	leveler, noise_gate, noise_suppression, parametric_eq, preamp, true_peak_limiter,
 };
 
-/// The built-in effects, in the order of the Add effect menu.
-/// Profiles store the names.
+/// Profiles store the names, so they must stay stable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EffectKind {
@@ -23,6 +22,7 @@ pub enum EffectKind {
 }
 
 impl EffectKind {
+	/// In the order of the Add effect menu.
 	pub const ALL: [Self; 8] = [
 		Self::Preamp,
 		Self::ParametricEq,
@@ -47,7 +47,6 @@ impl EffectKind {
 		}
 	}
 
-	/// What the effect does, in one sentence for a new user.
 	pub fn description(self) -> &'static str {
 		match self {
 			Self::Preamp => "Raises or lowers the level, and can remove a DC offset.",
@@ -75,7 +74,6 @@ impl EffectKind {
 		}
 	}
 
-	/// The built-in starting points of the effect, or none.
 	pub fn presets(self) -> &'static [Preset] {
 		match self {
 			Self::Preamp => &[],
@@ -103,8 +101,6 @@ impl EffectKind {
 	}
 }
 
-/// The parameters and meters of one effect. They outlive the effect that runs in
-/// the chain, so that a restart of the route keeps them.
 #[derive(Clone)]
 pub struct EffectState {
 	kind: EffectKind,
@@ -133,19 +129,14 @@ impl EffectState {
 		&self.meters
 	}
 
-	/// Sets the values of a preset of this effect. Every parameter that the preset
-	/// does not name takes its default.
 	pub fn apply_preset(&self, preset: &Preset) {
 		preset.apply(&self.values);
 	}
 
-	/// The preset whose values the parameters have, or `None` for custom values.
 	pub fn applied_preset(&self) -> Option<&'static Preset> {
 		self.kind.presets().iter().find(|preset| preset.is_applied(&self.values))
 	}
 
-	/// The output level in dBFS for a steady input level, or `None` for an effect
-	/// that does not depend on the level alone.
 	pub fn transfer_decibels(&self, input: f32) -> Option<f32> {
 		match self.kind {
 			EffectKind::Compressor => {
@@ -158,8 +149,6 @@ impl EffectState {
 		}
 	}
 
-	/// Creates the effect that the chain runs. It follows these parameters and
-	/// publishes to these meters.
 	pub fn create_effect(&self) -> Box<dyn Effect> {
 		let values = Arc::clone(&self.values);
 		let meters = Arc::clone(&self.meters);
@@ -187,7 +176,6 @@ impl EffectState {
 	}
 }
 
-/// Measures the input and the output of an effect.
 struct MeteredEffect {
 	effect: Box<dyn Effect>,
 	meters: Arc<EffectMeters>,

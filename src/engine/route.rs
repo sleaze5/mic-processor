@@ -19,42 +19,28 @@ use super::spectrum::{Spectra, SpectrumFeed, create_spectra};
 use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
 use super::{BlockSize, ChannelMix, MonitorVolume, PROCESSING_SAMPLE_RATE, StreamFormat};
 
-/// One second of processed audio, plus room for the largest block.
 const QUEUE_CAPACITY_FRAMES: usize =
 	PROCESSING_SAMPLE_RATE as usize + BlockSize::LARGEST.sample_count();
-/// `rubato` calls the samples that it resamples at once a chunk. The resamplers
-/// work in chunks of 64 frames, about 1.3 ms, to add little latency.
+// `rubato` calls the frames that it resamples at once a chunk. 64 frames add
+// little latency.
 const RESAMPLER_CHUNK_FRAMES: usize = 64;
-/// A sinc of 128 taps delays the signal by 64 input frames.
 const RESAMPLER_SINC_LENGTH: usize = 128;
 pub(crate) const RESAMPLER_DELAY_FRAMES: usize = RESAMPLER_SINC_LENGTH / 2;
-/// The output resampler can follow clocks that drift apart by up to 1%.
 const MAX_RELATIVE_RATIO: f64 = 1.01;
-/// Captured packets are mixed in pieces of this many frames, so that buffers
-/// stay small and allocated once.
 const MIX_PIECE_FRAMES: usize = 256;
-/// The queue holds this much audio beyond the block and device periods, to
-/// absorb scheduling jitter of the audio threads.
-const QUEUE_MARGIN_FRAMES: usize = 96;
-/// How many monitor queues can be on their way to or from the capture thread.
+const JITTER_MARGIN_FRAMES: usize = 96;
 const MONITOR_HANDOVER_CAPACITY: usize = 4;
 
-/// Everything that the processing of one route depends on.
 #[derive(Clone, Debug)]
 pub struct RouteParameters {
 	pub input_format: StreamFormat,
 	pub output_format: StreamFormat,
-	/// The typical number of frames in one captured packet.
 	pub capture_period_frames: usize,
-	/// The typical number of frames that the output device takes at once.
 	pub render_period_frames: usize,
 	pub block_size: BlockSize,
 	pub channel_mix: ChannelMix,
 }
 
-/// The two halves of one route, the meters that they share, and the controls
-/// that change the route while it runs. The capture thread owns `capture`, the
-/// render thread owns `render`, and the UI thread owns `controls`.
 pub struct Route {
 	pub capture: CaptureProcessor,
 	pub render: RenderProcessor,
@@ -62,7 +48,6 @@ pub struct Route {
 	pub controls: RouteControls,
 }
 
-/// Changes the running route from the UI thread without a restart.
 pub struct RouteControls {
 	channel_mix: Arc<SharedChannelMix>,
 	chain: ChainController,
@@ -71,14 +56,11 @@ pub struct RouteControls {
 	buffered_frames: usize,
 	monitor_queues: Producer<Producer<f32>>,
 	retired_monitor_queues: Consumer<Producer<f32>>,
-	/// The bits of the `f32` gain of monitoring, which every monitor output reads.
 	monitor_gain_bits: Arc<AtomicU32>,
 	processing_load: Arc<ProcessingLoad>,
 }
 
 impl RouteControls {
-	/// Changes the volume of the current and every later monitor output. The
-	/// change ramps over one device period.
 	pub fn set_monitor_volume(&self, volume: MonitorVolume) {
 		self.monitor_gain_bits.store(volume.gain().to_bits(), Relaxed);
 	}
@@ -91,27 +73,20 @@ impl RouteControls {
 		Ok(())
 	}
 
-	/// Takes the next span of the waveforms, or `None` when no new span exists.
 	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
 		self.waveforms.take_span()
 	}
 
-	/// The spectra of both signal taps. They cost the capture thread nothing
-	/// while they are off.
 	pub fn spectra_mut(&mut self) -> &mut Spectra {
 		&mut self.spectra
 	}
 
-	/// Adds an output that renders the processed signal to a monitor device until
-	/// the returned processor is dropped. It never changes the primary output.
 	pub fn create_monitor(
 		&mut self,
 		format: StreamFormat,
 		render_period_frames: usize,
 	) -> Result<RenderProcessor, RouteError> {
-		// The capture thread returned these queues, so that their memory is released
-		// here.
-		while self.retired_monitor_queues.pop().is_ok() {}
+		self.release_retired_monitor_queues();
 		let (producer, consumer) = RingBuffer::new(QUEUE_CAPACITY_FRAMES);
 		let processor = RenderProcessor::new(
 			format,
@@ -128,6 +103,10 @@ impl RouteControls {
 		Ok(processor)
 	}
 
+	fn release_retired_monitor_queues(&mut self) {
+		while self.retired_monitor_queues.pop().is_ok() {}
+	}
+
 	pub fn chain(&self) -> &ChainController {
 		&self.chain
 	}
@@ -137,8 +116,6 @@ impl RouteControls {
 	}
 }
 
-/// Creates the processing of one route: captured device frames go in, and
-/// device frames for the output come out.
 pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 	let input_rate = parameters.input_format.sample_rate;
 	if input_rate == 0 {
@@ -213,8 +190,6 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 	Ok(Route { capture, render, meters, controls })
 }
 
-/// Mixes, resamples, and processes captured audio, and queues it for the render
-/// thread.
 pub struct CaptureProcessor {
 	format: StreamFormat,
 	mixer: ChannelMixer,
@@ -224,7 +199,6 @@ pub struct CaptureProcessor {
 }
 
 impl CaptureProcessor {
-	/// Processes one captured packet of whole frames in the input format.
 	pub fn process(&mut self, packet: &[u8]) {
 		let start = Instant::now();
 		self.mix_and_process(packet);
@@ -258,7 +232,6 @@ impl CaptureProcessor {
 	}
 }
 
-/// Converts mixed audio at the input sample rate to the processing sample rate.
 struct InputResampler {
 	resampler: Async<f32>,
 	chunk: Vec<f32>,
@@ -290,8 +263,6 @@ impl InputResampler {
 	}
 }
 
-/// Collects audio at the processing sample rate into blocks, and queues each
-/// complete block.
 struct BlockQueue {
 	block: Vec<f32>,
 	block_size: usize,
@@ -339,7 +310,6 @@ impl BlockQueue {
 	}
 }
 
-/// Queues processed audio for the monitor device while one exists.
 struct MonitorFeed {
 	arriving_queues: Consumer<Producer<f32>>,
 	queue: Option<Producer<f32>>,
@@ -349,7 +319,6 @@ struct MonitorFeed {
 impl MonitorFeed {
 	fn push(&mut self, block: &[f32]) {
 		if let Some(queue) = self.queue.take_if(|queue| queue.is_abandoned())
-			// The UI thread releases the memory of the queue.
 			&& let Err(PushError::Full(queue)) = self.retired_queues.push(queue)
 		{
 			self.queue = Some(queue);
@@ -358,8 +327,7 @@ impl MonitorFeed {
 		if self.queue.is_none() {
 			self.queue = self.arriving_queues.pop().ok();
 		}
-		// A monitor device that fell behind loses this block. The primary output
-		// keeps its own queue.
+		// A monitor that fell behind loses the block, and the primary output does not.
 		if let Some(queue) = &mut self.queue
 			&& let Ok(chunk) = queue.write_chunk_uninit(block.len())
 		{
@@ -368,8 +336,6 @@ impl MonitorFeed {
 	}
 }
 
-/// Takes queued audio at the speed of the output clock, and converts it to the
-/// output format.
 pub struct RenderProcessor {
 	format: StreamFormat,
 	queue: Consumer<f32>,
@@ -380,21 +346,15 @@ pub struct RenderProcessor {
 	resampled_length: usize,
 	nominal_ratio: f64,
 	drift: DriftController,
-	/// The queue fill at which rendering starts, after the start of the route
-	/// and after each underrun.
 	prime_frames: usize,
 	is_primed: bool,
 	meters: Arc<OutputMeters>,
 	processing_load: Arc<ProcessingLoad>,
-	/// The bits of the target gain of a monitor output. The output device has no
-	/// gain.
-	target_gain_bits: Option<Arc<AtomicU32>>,
+	target_monitor_gain_bits: Option<Arc<AtomicU32>>,
 	gain: f32,
 }
 
 impl RenderProcessor {
-	/// `buffered_frames` is the audio that the capture side delivers at once, on
-	/// average.
 	fn new(
 		format: StreamFormat,
 		render_period_frames: usize,
@@ -402,14 +362,14 @@ impl RenderProcessor {
 		queue: Consumer<f32>,
 		meters: Arc<OutputMeters>,
 		processing_load: Arc<ProcessingLoad>,
-		target_gain_bits: Option<Arc<AtomicU32>>,
+		target_monitor_gain_bits: Option<Arc<AtomicU32>>,
 	) -> Result<Self, RouteError> {
 		if format.sample_rate == 0 {
 			return Err(RouteError::UnsupportedSampleRate);
 		}
 		let period_frames =
 			to_processing_frames(render_period_frames, format.sample_rate);
-		let target_frames = buffered_frames + period_frames / 2 + QUEUE_MARGIN_FRAMES;
+		let target_frames = buffered_frames + period_frames / 2 + JITTER_MARGIN_FRAMES;
 		let nominal_ratio =
 			f64::from(format.sample_rate) / f64::from(PROCESSING_SAMPLE_RATE);
 		let resampler = create_resampler(nominal_ratio, FixedAsync::Output)?;
@@ -425,12 +385,12 @@ impl RenderProcessor {
 			drift: DriftController::new(target_frames),
 			prime_frames: target_frames + period_frames,
 			is_primed: false,
-			gain: target_gain_bits
+			gain: target_monitor_gain_bits
 				.as_ref()
 				.map_or(1.0, |bits| f32::from_bits(bits.load(Relaxed))),
 			meters,
 			processing_load,
-			target_gain_bits,
+			target_monitor_gain_bits,
 		})
 	}
 
@@ -438,8 +398,6 @@ impl RenderProcessor {
 		Arc::clone(&self.meters)
 	}
 
-	/// Fills `device_buffer` with whole frames in the output format. Writes
-	/// silence until the queue holds enough audio.
 	pub fn render(&mut self, device_buffer: &mut [u8]) {
 		let start = Instant::now();
 		self.fill(device_buffer);
@@ -459,7 +417,7 @@ impl RenderProcessor {
 		let sample_bytes = self.format.encoding.bytes_per_sample();
 		let frame_count = device_buffer.len() / frame_bytes;
 		let target_gain = self
-			.target_gain_bits
+			.target_monitor_gain_bits
 			.as_ref()
 			.map_or(1.0, |bits| f32::from_bits(bits.load(Relaxed)));
 		#[expect(clippy::cast_precision_loss, reason = "A period is a small integer.")]
@@ -473,7 +431,6 @@ impl RenderProcessor {
 			}
 		}
 
-		// The ramp ends exactly at the target.
 		self.gain = target_gain;
 		let queued_frames = self.queue.slots();
 		self.meters.queued_frames.store(saturating_u32(queued_frames), Relaxed);
@@ -482,7 +439,7 @@ impl RenderProcessor {
 				frame_count as f64 / f64::from(self.format.sample_rate);
 			let speed = self.drift.update(queued_frames, elapsed_seconds);
 			self.meters
-				.drift_correction_ppm
+				.drift_correction_ppm_bits
 				.store(((speed - 1.0) * 1e6).to_bits(), Relaxed);
 			// The ratio stays within the range that the resampler was built for.
 			let _ = self.resampler.set_resample_ratio(self.nominal_ratio / speed, true);
@@ -522,7 +479,6 @@ impl RenderProcessor {
 	}
 }
 
-/// Values that the audio threads publish for the UI.
 #[derive(Default)]
 pub struct RouteMeters {
 	mixed_input: LevelMeter,
@@ -533,17 +489,13 @@ pub struct RouteMeters {
 	loudness: PublishedLoudness,
 }
 
-/// Values that the render thread of one output publishes for the UI.
 #[derive(Default)]
 pub struct OutputMeters {
 	queued_frames: AtomicU32,
-	/// The bits of the `f64` speed correction of the output, in parts per million.
-	drift_correction_ppm: AtomicU64,
+	drift_correction_ppm_bits: AtomicU64,
 	underrun_count: AtomicU64,
 }
 
-/// The level of one signal tap since the UI took it last, as linear values
-/// where 1 is full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SignalLevel {
 	pub peak: f32,
@@ -557,7 +509,6 @@ pub struct SignalLevels {
 }
 
 impl RouteMeters {
-	/// Returns the levels since the last call, and starts new measurements.
 	pub fn take_levels(&self) -> SignalLevels {
 		SignalLevels {
 			mixed_input: self.mixed_input.take(),
@@ -565,32 +516,24 @@ impl RouteMeters {
 		}
 	}
 
-	/// The newest loudness of the processed output, or `None` before the first
-	/// 100 ms of audio.
 	pub fn loudness(&self) -> Option<Loudness> {
 		self.loudness.read()
 	}
 
-	/// The time that the capture thread and every output take to process.
 	pub fn processing_load(&self) -> &ProcessingLoad {
 		&self.processing_load
 	}
 
-	/// The meters of the primary output.
 	pub fn output(&self) -> &OutputMeters {
 		&self.output
 	}
 
-	/// The number of blocks that the capture thread dropped because the queue
-	/// was full.
 	pub fn overrun_count(&self) -> u64 {
 		self.overrun_count.load(Relaxed)
 	}
 }
 
 impl OutputMeters {
-	/// The duration of the processed audio that waits in the queue between the
-	/// capture and render threads.
 	pub fn queue_latency(&self) -> Duration {
 		let queued_frames = self.queued_frames.load(Relaxed);
 		Duration::from_secs_f64(
@@ -598,19 +541,15 @@ impl OutputMeters {
 		)
 	}
 
-	/// How much faster than nominal the output takes queued audio, in parts per
-	/// million, to follow the clock drift between the devices.
 	pub fn drift_correction_ppm(&self) -> f64 {
-		f64::from_bits(self.drift_correction_ppm.load(Relaxed))
+		f64::from_bits(self.drift_correction_ppm_bits.load(Relaxed))
 	}
 
-	/// The number of times that the output needed audio and the queue was empty.
 	pub fn underrun_count(&self) -> u64 {
 		self.underrun_count.load(Relaxed)
 	}
 }
 
-/// The peak and the energy of samples that one audio thread measured.
 #[derive(Clone, Copy, Default)]
 struct Measurement {
 	peak: f32,
@@ -634,9 +573,7 @@ impl Measurement {
 	}
 }
 
-/// Collects measurements until the UI takes them. Each `f32` is stored as its
-/// bits. The bits of a positive `f32` order like the values, so the peak can
-/// use `fetch_max`.
+// A positive `f32` orders like its bits, so the peak can use `fetch_max`.
 #[derive(Default)]
 struct LevelMeter {
 	peak: AtomicU32,
@@ -716,7 +653,6 @@ fn create_resampler(ratio: f64, fixed: FixedAsync) -> Result<Async<f32>, RouteEr
 	)?)
 }
 
-/// Resamples one mono chunk and returns the number of frames written.
 fn resample(resampler: &mut Async<f32>, input: &[f32], output: &mut [f32]) -> usize {
 	let output_capacity = output.len();
 	let (Ok(input), Ok(mut output)) = (

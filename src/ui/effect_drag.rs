@@ -1,6 +1,3 @@
-//! Dragging an effect to another place in the chain: the grip strip, the preview
-//! under the pointer, and the line at the place where it lands.
-
 use gpui::{
 	Context, Div, DragMoveEvent, IntoElement, Render, SharedString, Window, div,
 	prelude::*, px,
@@ -13,14 +10,12 @@ use crate::chain_editor::EffectKey;
 
 const GRIP_ROWS: usize = 3;
 
-/// The effect that the user drags.
 #[derive(Clone)]
 struct DraggedEffect {
 	key: EffectKey,
 	name: &'static str,
 }
 
-/// The preview under the pointer.
 struct DragPreview(SharedString);
 
 impl Render for DragPreview {
@@ -38,8 +33,6 @@ impl Render for DragPreview {
 	}
 }
 
-/// The strip at the left edge of the title of an effect. The user drags the effect
-/// by it.
 pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
 	let dragged = DraggedEffect { key: view.key, name: view.state.kind().name() };
 	let dot_row = || {
@@ -59,7 +52,6 @@ pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
 		.gap(theme::GRIP_GAP)
 		.w(theme::DRAG_STRIP_WIDTH)
 		.h(theme::PANEL_HEADER_HEIGHT)
-		// The strip starts at the edge of the panel, outside of its padding.
 		.ml(-theme::PANEL_PADDING)
 		.border_r_1()
 		.border_color(theme::border())
@@ -73,7 +65,6 @@ pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
 }
 
 impl MainWindow {
-	/// The cards of the effects, as targets for a dragged effect.
 	pub(super) fn render_effects(
 		&mut self,
 		views: &[EffectView],
@@ -125,7 +116,6 @@ impl MainWindow {
 		}))
 	}
 
-	/// Moves an effect into the gap before the effect with that index.
 	fn drop_effect(&mut self, key: EffectKey, gap: usize) {
 		let Some(current) =
 			self.controller.effects().iter().position(|effect| effect.key == key)

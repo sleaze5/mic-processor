@@ -1,6 +1,3 @@
-//! Keyboard access: the focus of a control, its visible focus border, and the
-//! scroll position that keeps a focused control in view.
-
 use gpui::{
 	AnyWindowHandle, App, ClickEvent, Div, ElementId, FocusHandle, Global, IntoElement,
 	Pixels, RenderOnce, ScrollHandle, Stateful, Window, canvas, div, prelude::*, px,
@@ -8,15 +5,11 @@ use gpui::{
 
 use super::theme;
 
-/// The space that stays between a focused control and the edge of the content.
 const REVEAL_MARGIN: Pixels = px(16.0);
 
-/// How the user moves through the window. The focus border shows only after the
-/// user pressed a key, so that a click shows none.
 pub struct KeyboardNavigation {
 	is_focus_visible: bool,
 	should_reveal_focus: bool,
-	/// The window whose content scrolls.
 	main_window: AnyWindowHandle,
 	content_scroll: ScrollHandle,
 }
@@ -47,12 +40,10 @@ impl KeyboardNavigation {
 	}
 }
 
-/// An element that takes keyboard focus. Enter and Space click it.
 #[derive(IntoElement)]
 pub struct Control {
 	id: ElementId,
 	element: Stateful<Div>,
-	/// A part that shows the focus by itself, in place of a border.
 	focus_part: Option<Box<dyn FnOnce(bool) -> Div>>,
 }
 
@@ -65,7 +56,6 @@ impl Control {
 		Self { element: build(div().id(id.clone()).relative()), id, focus_part: None }
 	}
 
-	/// Adds a part that shows whether the control has the visible focus.
 	pub fn focus_part(mut self, part: impl FnOnce(bool) -> Div + 'static) -> Self {
 		self.focus_part = Some(Box::new(part));
 		self
@@ -96,7 +86,6 @@ impl RenderOnce for Control {
 			.when(is_focus_visible, |control| {
 				control.border_color(theme::focus_border())
 			})
-			// A control without a border shows one inside its bounds.
 			.when(is_focus_visible && !has_border, |control| {
 				control.child(
 					div()
@@ -112,8 +101,6 @@ impl RenderOnce for Control {
 	}
 }
 
-/// Scrolls the content after the keyboard moved the focus to a control outside
-/// the visible area.
 fn reveal_when_focused(focus: FocusHandle) -> impl IntoElement {
 	canvas(
 		move |control_bounds, window, cx| {
@@ -128,8 +115,8 @@ fn reveal_when_focused(focus: FocusHandle) -> impl IntoElement {
 			let navigation = cx.global_mut::<KeyboardNavigation>();
 			navigation.should_reveal_focus = false;
 			let visible_bounds = navigation.content_scroll.bounds();
-			// A control of the dock lies outside of the content that scrolls.
-			if clip_bounds.bottom() > visible_bounds.bottom() {
+			let is_in_dock = clip_bounds.bottom() > visible_bounds.bottom();
+			if is_in_dock {
 				return;
 			}
 			let mut offset = navigation.content_scroll.offset();

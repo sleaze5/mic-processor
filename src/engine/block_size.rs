@@ -2,10 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::PROCESSING_SAMPLE_RATE;
 
-/// The number of samples that the effect chain processes at once.
-///
-/// The block size is independent of the device buffers and of the frame size of
-/// each effect, so its duration is not the latency of the route.
+const RNNOISE_FRAME_SAMPLES: usize = 480;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "usize", into = "usize")]
 pub struct BlockSize(usize);
@@ -33,10 +31,9 @@ impl BlockSize {
 	}
 }
 
-/// 480 samples are 10 ms, the frame size of RNNoise.
 impl Default for BlockSize {
 	fn default() -> Self {
-		Self(480)
+		Self(RNNOISE_FRAME_SAMPLES)
 	}
 }
 

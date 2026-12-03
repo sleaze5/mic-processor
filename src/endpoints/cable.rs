@@ -2,18 +2,13 @@ use serde::{Deserialize, Serialize};
 
 use super::{Endpoint, EndpointDirection, EndpointId};
 
-/// A virtual audio cable: what plays into its output device comes out of its
-/// virtual microphone, which other apps record. The virtual microphone is
-/// unknown for an output device that the app does not detect as a cable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cable {
 	pub output: EndpointId,
 	pub virtual_microphone: Option<EndpointId>,
 }
 
-/// Finds the cables of VB-Audio, such as CABLE Input and CABLE Output of
-/// VB-CABLE. Both endpoints of one cable share an interface name, such as
-/// "VB-Audio Virtual Cable". Users can rename endpoints, but not interfaces.
+// Users can rename endpoints but not interfaces, so cables match by interface name.
 pub fn find_vb_audio_cables(endpoints: &[Endpoint]) -> Vec<Cable> {
 	endpoints
 		.iter()
@@ -38,8 +33,7 @@ pub fn find_vb_audio_cables(endpoints: &[Endpoint]) -> Vec<Cable> {
 		.collect()
 }
 
-/// VB-Audio also makes Voicemeeter, whose endpoints pass through its mixer and
-/// are no cable.
+// Excludes Voicemeeter, whose endpoints pass through its mixer.
 pub fn is_vb_audio_cable(endpoint: &Endpoint) -> bool {
 	endpoint.interface_name.starts_with("VB-Audio")
 		&& endpoint.interface_name.contains("Cable")

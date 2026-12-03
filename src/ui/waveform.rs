@@ -1,7 +1,3 @@
-//! The waveforms of both signal taps over each other for the last 5 seconds, on
-//! a decibel scale that also shows quiet signals. They scroll smoothly at the
-//! refresh rate of the monitor.
-
 use std::collections::VecDeque;
 
 use gpui::{
@@ -29,30 +25,22 @@ const SPANS_PER_SECOND: f64 =
 	reason = "5 seconds of spans is a small positive count."
 )]
 const WINDOW_SPANS: usize = (WINDOW_SECONDS * SPANS_PER_SECOND) as usize;
-/// The history keeps 1 second more than it shows, for the lag of the playhead.
+// One extra second covers the lag of the playhead.
 #[expect(
 	clippy::cast_possible_truncation,
 	clippy::cast_sign_loss,
 	reason = "1 second of spans is a small positive count."
 )]
 const CAPACITY_SPANS: usize = WINDOW_SPANS + SPANS_PER_SECOND as usize;
-/// The playhead stays this far behind the newest span, beyond one block, so that
-/// it never waits for the next block.
+// Keeps the playhead from waiting for the next block.
 const LAG_MARGIN_SECONDS: f64 = 0.015;
-/// A playhead this far from its target jumps to it, such as after a pause.
 const SNAP_SECONDS: f64 = 0.1;
-/// The share of its distance to the target that the playhead closes per second.
-/// It absorbs the drift between the device clock and the clock of the window
-/// without a visible step.
+// Absorbs the drift between the device clock and the window clock.
 const CORRECTION_PER_SECOND: f64 = 2.0;
 
-/// The received spans and the time that the right edge of the waveforms shows.
 pub struct WaveformHistory {
-	/// The newest span is the last.
 	spans: VecDeque<WaveformSpan>,
-	/// The spans received since the window opened.
 	received_count: u64,
-	/// The time at the right edge, in spans since the window opened.
 	playhead: f64,
 }
 
@@ -73,9 +61,6 @@ impl WaveformHistory {
 		self.received_count += 1;
 	}
 
-	/// Moves the playhead by `seconds` of the clock, toward one block and a margin
-	/// behind the newest span. The spans arrive one block at a time, so the
-	/// playhead moves evenly between them.
 	#[expect(
 		clippy::cast_precision_loss,
 		reason = "Counts of spans and block sizes stay far below 2^52."
@@ -92,7 +77,6 @@ impl WaveformHistory {
 		};
 	}
 
-	/// The spans that the window shows, with the time of the first one.
 	fn visible(&self) -> VisibleSpans {
 		let first_index = self.received_count - self.spans.len() as u64;
 		VisibleSpans {
@@ -103,15 +87,12 @@ impl WaveformHistory {
 	}
 }
 
-/// A copy of the history for one frame.
 struct VisibleSpans {
 	spans: Vec<WaveformSpan>,
 	first_index: u64,
 	playhead: f64,
 }
 
-/// The mixed input lies behind the translucent processed output, so that what
-/// the chain removed stays visible.
 pub fn waveform(history: &WaveformHistory) -> Div {
 	let visible = history.visible();
 	let plot = canvas(
@@ -148,7 +129,6 @@ pub fn waveform(history: &WaveformHistory) -> Div {
 	)
 }
 
-/// Lines at silence, and at each grid level of both polarities.
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	let half_height = bounds.size.height / 2.0;
 	let paint_line = |offset: Pixels, window: &mut Window| {
@@ -170,9 +150,7 @@ fn grid_fraction(decibels: i16) -> f32 {
 	level_fraction(10_f32.powf(f32::from(decibels) / 20.0))
 }
 
-/// One column per device pixel, or per span when the spans are fewer. Each
-/// column holds the extremes of its spans. The columns belong to fixed times and
-/// move by fractions of a pixel, so that they scroll smoothly without shimmer.
+// Columns belong to fixed times, so they scroll without shimmer.
 #[expect(
 	clippy::cast_precision_loss,
 	clippy::cast_possible_truncation,

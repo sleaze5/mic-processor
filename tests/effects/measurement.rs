@@ -1,5 +1,3 @@
-//! Signals and measurements for the effect tests.
-
 use std::f64::consts::TAU;
 
 use mic_processor::dsp::{EffectKind, EffectState};
@@ -7,7 +5,6 @@ use mic_processor::dsp::{EffectKind, EffectState};
 pub const SAMPLE_RATE: f64 = 48_000.0;
 pub const BLOCK_SIZE: usize = 480;
 
-/// An effect with the given parameters, by their stable names.
 pub fn effect_with(kind: EffectKind, parameters: &[(&str, f32)]) -> EffectState {
 	let state = EffectState::new(kind);
 	for (key, value) in parameters {
@@ -26,7 +23,6 @@ pub fn set(state: &EffectState, key: &str, value: f32) {
 	state.values().set(index, value);
 }
 
-/// Runs a new effect over a whole signal in blocks of 10 ms.
 pub fn process(state: &EffectState, signal: &[f32]) -> Vec<f32> {
 	process_in_blocks(state, signal, BLOCK_SIZE)
 }
@@ -66,8 +62,7 @@ pub fn sample_count(seconds: f64) -> usize {
 	(seconds * SAMPLE_RATE).round() as usize
 }
 
-/// The amplitude of one frequency, from the Goertzel algorithm over a Hann
-/// window.
+// The Goertzel algorithm over a Hann window.
 pub fn amplitude_at(samples: &[f32], frequency: f64) -> f64 {
 	let coefficient = 2.0 * (TAU * frequency / SAMPLE_RATE).cos();
 	let window_length = samples.len() as f64;
@@ -85,13 +80,12 @@ pub fn amplitude_at(samples: &[f32], frequency: f64) -> f64 {
 	4.0 * power.max(0.0).sqrt() / window_length
 }
 
-/// Constant levels, as pairs of dBFS and seconds.
 #[expect(clippy::cast_possible_truncation, reason = "The levels fit in f32.")]
-pub fn steps(levels: &[(f64, f64)]) -> Vec<f32> {
-	levels
+pub fn steps(dbfs_and_seconds: &[(f64, f64)]) -> Vec<f32> {
+	dbfs_and_seconds
 		.iter()
-		.flat_map(|(level, seconds)| {
-			vec![amplitude_of(*level) as f32; sample_count(*seconds)]
+		.flat_map(|(dbfs, seconds)| {
+			vec![amplitude_of(*dbfs) as f32; sample_count(*seconds)]
 		})
 		.collect()
 }

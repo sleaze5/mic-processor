@@ -7,12 +7,9 @@ use crate::measurement::{
 	sample_count, sine,
 };
 
-/// The detector can miss this much, as `DETECTOR_MARGIN` and these tests measure.
 const CEILING_TOLERANCE_DECIBELS: f64 = 0.02;
 
-/// An independent true peak meter: 32 points per sample from a sinc of 256 taps
-/// with a Blackman window. The limiter uses 8 points and 24 taps with a Hann
-/// window.
+// Finer than the detector of the limiter, which uses 8 points and 24 taps.
 fn true_peak_decibels(samples: &[f32]) -> f64 {
 	const HALF_LENGTH: usize = 128;
 	const POINTS: usize = 32;
@@ -51,7 +48,6 @@ fn true_peak_decibels(samples: &[f32]) -> f64 {
 	decibels(peak)
 }
 
-/// Pseudo-random samples below 20 kHz, loud enough to need the limiter.
 #[expect(clippy::cast_possible_truncation, reason = "The sum fits in f32.")]
 fn dense_multitone(amplitude: f64, seconds: f64) -> Vec<f32> {
 	let tones: Vec<(f64, f64)> = (0..40)
@@ -61,14 +57,15 @@ fn dense_multitone(amplitude: f64, seconds: f64) -> Vec<f32> {
 		})
 		.collect();
 	let mut signal = sine(100.0, 0.0, seconds);
+	let syllable_samples = sample_count(0.05);
 	for (index, sample) in signal.iter_mut().enumerate() {
 		let time = index as f64 / SAMPLE_RATE;
 		let sum: f64 = tones
 			.iter()
 			.map(|(frequency, phase)| (TAU * frequency * time + phase).sin())
 			.sum();
-		// The level jumps up every 50 ms, like syllables.
-		let envelope = if index / 2400 % 2 == 0 { 1.0 } else { 0.1 };
+		let envelope =
+			if (index / syllable_samples).is_multiple_of(2) { 1.0 } else { 0.1 };
 		*sample = (sum * amplitude * envelope) as f32;
 	}
 	signal
@@ -94,8 +91,7 @@ fn true_peaks_stay_below_the_ceiling() {
 
 #[test]
 fn high_tone_between_the_samples_stays_below_the_ceiling() {
-	// The samples of a 12 kHz tone at 45 degrees miss its peaks by 3 dB, so a
-	// sample peak limiter would let it through.
+	// A 12 kHz tone sampled at 45 degrees misses its peaks by 3 dB.
 	for frequency in [11_999.0, 15_000.0, 19_000.0] {
 		let limiter = effect_with(EffectKind::TruePeakLimiter, &[("ceiling", -3.0)]);
 
@@ -104,7 +100,7 @@ fn high_tone_between_the_samples_stays_below_the_ceiling() {
 		let settled = &output[9600..];
 		let peak = true_peak_decibels(settled);
 		assert!(peak <= -3.0 + CEILING_TOLERANCE_DECIBELS, "{peak} at {frequency}");
-		// The margin of the detector costs at most 0.3 dB.
+		// The detector margin costs at most 0.3 dB.
 		assert!(peak > -3.3, "{peak} at {frequency}");
 	}
 }
@@ -116,7 +112,7 @@ fn signal_below_the_ceiling_passes_with_only_the_latency() {
 
 	let output = process(&limiter, &signal);
 
-	// 5 ms of lookahead are 240 samples, and the detector adds 11 - 1.
+	// 240 samples of 5 ms lookahead, plus 10 of the detector.
 	let latency = limiter.create_effect().latency_samples();
 	assert_eq!(latency, 250);
 	for (index, (delayed, sample)) in output[latency..].iter().zip(&signal).enumerate()
@@ -135,7 +131,7 @@ fn input_gain_raises_the_signal_into_the_ceiling() {
 	let output = process(&limiter, &sine(1000.0, 0.5, 1.0));
 
 	let level = decibels(amplitude_at(&output[24_000..], 1000.0));
-	// The ceiling, lowered by the detector margin of 20 log10(1.02) = 0.17 dB.
+	// The ceiling minus the detector margin of 20 log10(1.02) = 0.17 dB.
 	assert_decibels(level, -2.17, 0.05);
 }
 
@@ -166,15 +162,14 @@ fn automatic_release_holds_longer_after_long_limiting() {
 		let mut signal = sine(1000.0, 1.0, loud_seconds);
 		signal.extend(sine(1000.0, 0.1, 0.5));
 		let output = process(&limiter, &signal);
-		// The quiet tone 0.25 s to 0.35 s after the change, at -20 dBFS.
+		let quiet_dbfs = -20.0;
 		let start = sample_count(loud_seconds + 0.25);
 		let quiet = &output[start..start + sample_count(0.1)];
-		-20.0 - decibels(amplitude_at(quiet, 1000.0))
+		quiet_dbfs - decibels(amplitude_at(quiet, 1000.0))
 	};
 
 	assert!(reduction_after(0.0, 3.0) < 0.05, "{}", reduction_after(0.0, 3.0));
-	// The slow gain recovers 6.2 dB with a time constant of 1.5 s: about 4.6 dB
-	// remain after 0.3 s.
+	// A 1.5 s recovery from 6.2 dB leaves about 4.6 dB after 0.3 s.
 	assert!(reduction_after(1.0, 3.0) > 3.5, "{}", reduction_after(1.0, 3.0));
 	assert!(reduction_after(1.0, 0.02) < 1.0, "{}", reduction_after(1.0, 0.02));
 }

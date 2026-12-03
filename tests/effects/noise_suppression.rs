@@ -7,7 +7,6 @@ use crate::measurement::{
 	SAMPLE_RATE, assert_decibels, effect_with, process, process_in_blocks, sample_count,
 };
 
-/// Seeded noise with the amplitude of a loud fan.
 fn noise(amplitude: f32, seconds: f64) -> Vec<f32> {
 	let mut state = 0x5EED_u32;
 	(0..sample_count(seconds))
@@ -18,8 +17,6 @@ fn noise(amplitude: f32, seconds: f64) -> Vec<f32> {
 		.collect()
 }
 
-/// A glottal buzz with 3 vowel resonances, whose pitch and loudness move like
-/// speech.
 #[expect(clippy::cast_possible_truncation, reason = "The sum fits in f32.")]
 fn voice(amplitude: f64, seconds: f64) -> Vec<f32> {
 	let mut phase = 0.0;
@@ -67,14 +64,13 @@ fn defaults_give_exactly_the_output_of_the_model() {
 
 	let output = process(&suppression, &signal);
 
-	// The effect needs 480 samples to collect a frame. Its voice gate opens over
-	// the first frame.
+	// A frame takes 480 samples, and the voice gate opens over the first frame.
 	let mismatch = output[960..]
 		.iter()
 		.zip(&expected[480..])
 		.map(|(actual, expected)| (actual - expected).abs())
 		.fold(0.0, f32::max);
-	// The maximum attenuation of 100 dB keeps 1/100000 of the dry signal.
+	// The 100 dB maximum attenuation keeps 1/100000 of the dry signal.
 	assert!(mismatch < 2e-6, "{mismatch}");
 }
 

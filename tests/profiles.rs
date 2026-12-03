@@ -57,8 +57,8 @@ fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 	assert_eq!(states[0].values().get(0).to_bits(), 0.0_f32.to_bits());
 	assert!(states[0].values().is_on(1));
 	assert!(profile.effects[1].is_bypassed);
-	// The preamp reaches 40 dB at most.
-	assert_eq!(states[1].values().get(0).to_bits(), 40.0_f32.to_bits());
+	let preamp_maximum_gain = 40.0_f32;
+	assert_eq!(states[1].values().get(0).to_bits(), preamp_maximum_gain.to_bits());
 }
 
 #[test]
@@ -159,8 +159,7 @@ fn names_never_overwrite_a_profile_or_leave_the_directory() {
 		library.create(&"x".repeat(41), &Profile::default()),
 		Err(ProfileError::InvalidName)
 	));
-	// A change of the case alone is no other profile.
-	library.rename("Stream", "STREAM").unwrap();
+	library.rename("Stream", "STREAM").expect("a change of case keeps the profile");
 
 	assert_eq!(library.names(), ["Default", "STREAM", "Voice"]);
 	assert_eq!(library.load("STREAM"), profile_with(EffectKind::Preamp));

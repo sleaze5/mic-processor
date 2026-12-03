@@ -1,4 +1,3 @@
-# Runs one cargo xtask task. Each check of CI calls it with its own task.
 name: Task
 
 on:
@@ -25,10 +24,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # sccache cannot cache incremental builds, and CI builds each commit once.
+  # sccache cannot cache incremental builds.
   CARGO_INCREMENTAL: "0"
-  # Debug information makes the build slower and the caches larger, and CI
-  # never runs a debugger.
+  # CI never runs a debugger, and debug information slows the build.
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   CARGO_NET_RETRY: "10"

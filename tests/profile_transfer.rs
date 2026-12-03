@@ -123,6 +123,6 @@ fn imported_names_become_valid_file_names() {
 		.unwrap();
 
 	assert_eq!(report.imported, ["Live v20", "Imported profile", "Imported profile 2"]);
-	// The file stays inside the profiles folder.
-	assert!(directory.file("Live v20.json").exists());
+	let file_inside_profiles_folder = directory.file("Live v20.json");
+	assert!(file_inside_profiles_folder.exists());
 }

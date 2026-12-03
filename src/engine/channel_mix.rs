@@ -4,10 +4,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-/// The percentage weights that mix the channels of the input device into mono.
-///
-/// The weights need not add up to 100. Mixing scales the nonzero weights so that
-/// they add up to 100%, and a mix with only zero weights is silent.
+const RAMPS_PER_SECOND: u32 = 50;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<f32>", into = "Vec<f32>")]
 pub struct ChannelMix {
@@ -45,13 +43,10 @@ impl ChannelMix {
 		self.weights.len()
 	}
 
-	/// The share of each channel in the mono signal, in percent.
 	pub fn effective_percentages(&self) -> Vec<f32> {
 		self.gains().into_iter().map(|gain| gain * 100.0).collect()
 	}
 
-	/// The factor that mixing applies to each channel. The factors add up to 1,
-	/// or are all 0.
 	pub(crate) fn gains(&self) -> Vec<f32> {
 		let weight_sum: f32 = self.weights.iter().sum();
 		if weight_sum == 0.0 {
@@ -61,8 +56,6 @@ impl ChannelMix {
 	}
 }
 
-/// The gains of the channel mix that the UI thread changes while the route
-/// runs. The capture thread reads them at the start of each packet.
 pub(crate) struct SharedChannelMix {
 	gains: Box<[AtomicU32]>,
 	generation: AtomicU32,
@@ -82,19 +75,17 @@ impl SharedChannelMix {
 		self.gains.len()
 	}
 
-	/// Stores the gains of `mix`, which must have the same channel count.
+	// `mix` must have the same channel count.
 	pub fn store(&self, mix: &ChannelMix) {
 		for (slot, gain) in self.gains.iter().zip(mix.gains()) {
 			slot.store(gain.to_bits(), Ordering::Relaxed);
 		}
-		// The release pairs with the acquire in `ChannelMixer::follow_changes`, so
-		// the capture thread sees the gains of the generation that it reads.
+		// Pairs with the acquire in `ChannelMixer::follow_changes`, which then sees
+		// these gains.
 		self.generation.fetch_add(1, Ordering::Release);
 	}
 }
 
-/// Mixes frames into mono. When the channel mix changes, each gain ramps to its
-/// new value over 20 ms, so that the change does not click.
 pub(crate) struct ChannelMixer {
 	shared: Arc<SharedChannelMix>,
 	seen_generation: u32,
@@ -117,13 +108,12 @@ impl ChannelMixer {
 			steps: vec![0.0; gains.len()],
 			targets: gains.clone(),
 			gains,
-			ramp_frames: (sample_rate / 50) as usize,
+			ramp_frames: (sample_rate / RAMPS_PER_SECOND) as usize,
 			remaining_ramp_frames: 0,
 			shared,
 		}
 	}
 
-	/// Starts a ramp to the gains that the UI thread stored last.
 	pub fn follow_changes(&mut self) {
 		let generation = self.shared.generation.load(Ordering::Acquire);
 		if generation == self.seen_generation {
@@ -138,7 +128,6 @@ impl ChannelMixer {
 		self.remaining_ramp_frames = self.ramp_frames;
 	}
 
-	/// The gains for the next frame.
 	pub fn next_gains(&mut self) -> &[f32] {
 		if self.remaining_ramp_frames > 0 {
 			self.remaining_ramp_frames -= 1;

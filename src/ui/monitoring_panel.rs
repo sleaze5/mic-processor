@@ -1,6 +1,3 @@
-//! The monitoring section of the dock: the switch, the monitor device, and the
-//! volume.
-
 use std::rc::Rc;
 
 use gpui::{AnyElement, Context, Div, Window, div, prelude::*};
@@ -58,7 +55,6 @@ impl MainWindow {
 			.child(status)
 	}
 
-	/// The slider moves in dB, so that equal steps sound equal.
 	fn render_monitor_volume(
 		&self,
 		window: &Window,

@@ -1,5 +1,3 @@
-//! The chain card: the channel mix, the effects, and the processing switch.
-
 use gpui::{Context, Window, div, prelude::*};
 use mic_processor::engine::PROCESSING_SAMPLE_RATE;
 
