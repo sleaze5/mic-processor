@@ -49,3 +49,9 @@ pub fn period(frames: usize, sample_rate: u32) -> String {
 		frames as f64 * 1000.0 / f64::from(sample_rate)
 	)
 }
+
+/// A share as a percentage, with one decimal below 10%, such as "0.7%" or "23%".
+pub fn percentage(share: f64) -> String {
+	let percent = share * 100.0;
+	if percent < 10.0 { format!("{percent:.1}%") } else { format!("{percent:.0}%") }
+}

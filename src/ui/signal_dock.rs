@@ -1,14 +1,59 @@
 //! The dock at the bottom of the window: the waveforms and levels of the signal
 //! taps, monitoring, the formats along the route, the latency, and dropouts.
 
+use std::time::{Duration, Instant};
+
 use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
-use mic_processor::engine::{Engine, PROCESSING_SAMPLE_RATE, RouteDetails, StreamFormat};
+use mic_processor::engine::{
+	Engine, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails, StreamFormat,
+};
 
 use super::controls::{muted_text, text_tooltip};
 use super::formats::rate_and_channels;
 use super::meter::{decibel_text, level_bar, level_scale};
 use super::waveform::waveform;
 use super::{DisplayedLevel, MainWindow, formats, theme};
+
+/// The readouts change twice per second, so that they stay readable.
+const USAGE_INTERVAL: Duration = Duration::from_millis(500);
+
+/// The processor time of the app and of the audio threads, as the dock shows it.
+pub(super) struct UsageReadout {
+	processor_usage: ProcessorUsage,
+	last_reading: Instant,
+	/// The share of all logical processors that the app used.
+	app_share: Option<f64>,
+	/// The share of one core that the audio threads used.
+	processing_share: Option<f64>,
+	/// The largest share of its own duration that one packet took.
+	largest_packet_share: f32,
+}
+
+impl UsageReadout {
+	pub fn new() -> Self {
+		Self {
+			processor_usage: ProcessorUsage::default(),
+			last_reading: Instant::now(),
+			app_share: None,
+			processing_share: None,
+			largest_packet_share: 0.0,
+		}
+	}
+
+	/// Reads the usage again when the interval passed.
+	pub fn follow(&mut self, engine: Option<&Engine>) {
+		let elapsed = self.last_reading.elapsed();
+		if elapsed < USAGE_INTERVAL {
+			return;
+		}
+		self.last_reading = Instant::now();
+		self.app_share = self.processor_usage.take();
+		let load = engine.map(|engine| engine.meters().processing_load().take());
+		self.processing_share =
+			load.map(|load| load.busy.as_secs_f64() / elapsed.as_secs_f64());
+		self.largest_packet_share = load.map_or(0.0, |load| load.largest_share);
+	}
+}
 
 impl MainWindow {
 	pub(super) fn render_signal_dock(
@@ -145,6 +190,7 @@ impl MainWindow {
 								.child(format!("{dropout_count} dropouts")),
 						)
 					})
+					.child(self.render_usage())
 					.child(
 						div()
 							.id("latency")
@@ -159,6 +205,50 @@ impl MainWindow {
 							)),
 					),
 			)
+	}
+}
+
+impl MainWindow {
+	/// The processor time of the app, as Task Manager shows it, and of the audio
+	/// threads, against the time that the audio lasts.
+	fn render_usage(&self) -> Div {
+		let usage = &self.usage;
+		let app_text = usage.app_share.map_or_else(
+			|| "CPU".to_owned(),
+			|share| format!("CPU {}", formats::percentage(share)),
+		);
+		let processing_text = usage.processing_share.map(|share| {
+			format!(
+				"Processing {}, peak {}",
+				formats::percentage(share),
+				formats::percentage(f64::from(usage.largest_packet_share))
+			)
+		});
+		let readout = |id: &'static str, text: String, tooltip: &'static str| {
+			div()
+				.id(id)
+				.text_xs()
+				.font_family(theme::MONOSPACE_FONT)
+				.text_color(theme::text_muted())
+				.tooltip(text_tooltip(tooltip))
+				.child(text)
+		};
+		div()
+			.flex()
+			.items_center()
+			.gap_3()
+			.child(readout(
+				"app-usage",
+				app_text,
+				"The processor time of the whole app, with the window, as a share of all logical processors, as Task Manager shows it",
+			))
+			.children(processing_text.map(|text| {
+				readout(
+					"processing-load",
+					text,
+					"The time that the audio threads take to mix, resample, and process the audio, as a share of the time that the audio lasts. Peak is the slowest device period in the last half second. Near 100%, the device drops audio",
+				)
+			}))
 	}
 }
 

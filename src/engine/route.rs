@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
@@ -13,6 +13,7 @@ use rubato::{
 use super::chain::{ChainController, ChainProcessor, create_chain};
 use super::channel_mix::{ChannelMixer, SharedChannelMix};
 use super::drift::DriftController;
+use super::load::ProcessingLoad;
 use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
 use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
 
@@ -67,6 +68,7 @@ pub struct RouteControls {
 	buffered_frames: usize,
 	monitor_queues: Producer<Producer<f32>>,
 	retired_monitor_queues: Consumer<Producer<f32>>,
+	processing_load: Arc<ProcessingLoad>,
 }
 
 impl RouteControls {
@@ -100,6 +102,7 @@ impl RouteControls {
 			self.buffered_frames,
 			consumer,
 			Arc::default(),
+			Arc::clone(&self.processing_load),
 		)?;
 		self.monitor_queues
 			.push(producer)
@@ -172,6 +175,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		buffered_frames,
 		consumer,
 		Arc::clone(&meters.output),
+		Arc::clone(&meters.processing_load),
 	)?;
 	let controls = RouteControls {
 		channel_mix,
@@ -180,6 +184,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		buffered_frames,
 		monitor_queues,
 		retired_monitor_queues,
+		processing_load: Arc::clone(&meters.processing_load),
 	};
 	Ok(Route { capture, render, meters, controls })
 }
@@ -197,6 +202,16 @@ pub struct CaptureProcessor {
 impl CaptureProcessor {
 	/// Processes one captured packet of whole frames in the input format.
 	pub fn process(&mut self, packet: &[u8]) {
+		let start = Instant::now();
+		self.mix_and_process(packet);
+		let frame_count = packet.len() / self.format.bytes_per_frame();
+		self.blocks.meters.processing_load.record(
+			start.elapsed(),
+			frames_duration(frame_count, self.format.sample_rate),
+		);
+	}
+
+	fn mix_and_process(&mut self, packet: &[u8]) {
 		let frame_bytes = self.format.bytes_per_frame();
 		let sample_bytes = self.format.encoding.bytes_per_sample();
 		self.mixer.follow_changes();
@@ -341,6 +356,7 @@ pub struct RenderProcessor {
 	prime_frames: usize,
 	is_primed: bool,
 	meters: Arc<OutputMeters>,
+	processing_load: Arc<ProcessingLoad>,
 }
 
 impl RenderProcessor {
@@ -352,6 +368,7 @@ impl RenderProcessor {
 		buffered_frames: usize,
 		queue: Consumer<f32>,
 		meters: Arc<OutputMeters>,
+		processing_load: Arc<ProcessingLoad>,
 	) -> Result<Self, RouteError> {
 		if format.sample_rate == 0 {
 			return Err(RouteError::UnsupportedSampleRate);
@@ -375,6 +392,7 @@ impl RenderProcessor {
 			prime_frames: target_frames + period_frames,
 			is_primed: false,
 			meters,
+			processing_load,
 		})
 	}
 
@@ -385,6 +403,16 @@ impl RenderProcessor {
 	/// Fills `device_buffer` with whole frames in the output format. Writes
 	/// silence until the queue holds enough audio.
 	pub fn render(&mut self, device_buffer: &mut [u8]) {
+		let start = Instant::now();
+		self.fill(device_buffer);
+		let frame_count = device_buffer.len() / self.format.bytes_per_frame();
+		self.processing_load.record(
+			start.elapsed(),
+			frames_duration(frame_count, self.format.sample_rate),
+		);
+	}
+
+	fn fill(&mut self, device_buffer: &mut [u8]) {
 		if !self.is_primed && self.queue.slots() >= self.prime_frames {
 			self.is_primed = true;
 			self.drift.restart_average();
@@ -453,6 +481,7 @@ pub struct RouteMeters {
 	processed_output: LevelMeter,
 	output: Arc<OutputMeters>,
 	overrun_count: AtomicU64,
+	processing_load: Arc<ProcessingLoad>,
 }
 
 /// Values that the render thread of one output publishes for the UI.
@@ -485,6 +514,11 @@ impl RouteMeters {
 			mixed_input: self.mixed_input.take(),
 			processed_output: self.processed_output.take(),
 		}
+	}
+
+	/// The time that the capture thread and every output take to process.
+	pub fn processing_load(&self) -> &ProcessingLoad {
+		&self.processing_load
 	}
 
 	/// The meters of the primary output.
@@ -647,4 +681,12 @@ fn to_processing_frames(device_frames: usize, device_rate: u32) -> usize {
 
 fn saturating_u32(value: usize) -> u32 {
 	u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+fn frames_duration(frame_count: usize, sample_rate: u32) -> Duration {
+	#[expect(
+		clippy::cast_precision_loss,
+		reason = "A packet has far fewer than 2^52 frames."
+	)]
+	Duration::from_secs_f64(frame_count as f64 / f64::from(sample_rate))
 }

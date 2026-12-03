@@ -49,6 +49,7 @@ use equalizer_editor::BandId;
 use keyboard::KeyboardNavigation;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
+use signal_dock::UsageReadout;
 use title_bar::{TitleBarStatus, title_bar};
 use waveform::WaveformHistory;
 
@@ -206,6 +207,7 @@ struct MainWindow {
 	/// The mixed input and the processed output.
 	displayed_levels: [DisplayedLevel; 2],
 	waveform: WaveformHistory,
+	usage: UsageReadout,
 	/// When the window drew its last frame, for the motion of the meters.
 	last_frame: Option<Instant>,
 	native_handle: Option<WindowHandle>,
@@ -292,6 +294,7 @@ impl MainWindow {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 2],
 			waveform: WaveformHistory::new(),
+			usage: UsageReadout::new(),
 			last_frame: None,
 			native_handle: main_window_handle,
 			open_menu: None,
@@ -328,6 +331,7 @@ impl MainWindow {
 						cx.quit();
 						return false;
 					}
+					main_window.usage.follow(main_window.controller.engine());
 					if main_window.controller.poll() {
 						main_window.take_waveform_spans();
 						// A hidden window draws nothing, and a window that draws frames

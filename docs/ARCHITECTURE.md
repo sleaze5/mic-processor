@@ -10,7 +10,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - `src/lib.rs`: the library. It never imports GPUI.
     - `endpoints`: Core Audio endpoints: listing, cables, route selection, monitor selection, endpoint notifications, and the default microphone roles. `policy_config.rs` isolates the undocumented `IPolicyConfig` interface. Later, endpoint volume through documented APIs.
-    - `engine`: the real-time route: WASAPI stream threads, channel mixing with live changes, resampling, blocks, the effect chain, clock drift correction, format conversion, the monitor output, meters, and waveforms.
+    - `engine`: the real-time route: WASAPI stream threads, channel mixing with live changes, resampling, blocks, the effect chain, clock drift correction, format conversion, the monitor output, meters, waveforms, the processing load of the audio threads, and the processor usage of the app.
     - `settings`: persistence of the app settings.
     - `profiles`: persistence of the sound, the channel mix, the effects, and their parameters, with one file for each profile.
     - `storage`: versioned JSON files with migrations, backups, and atomic writes, for `settings` and `profiles`.
