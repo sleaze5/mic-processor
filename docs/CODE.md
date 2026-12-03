@@ -7,16 +7,33 @@ These rules apply to all Rust code, including tests and `xtask`. [ARCHITECTURE.m
 The code is the reference for its own details. The documents in `docs/` give rules and point to the code.
 
 - Make the code explain itself with exact names, small functions that each do one thing, and an obvious structure.
-- Add a doc comment to a public item only when its name and signature do not say how to use it, such as a required call order or a side effect.
+- Add a doc comment to an item only when its name and signature do not say how to use it, such as a required call order or a side effect. Do not write module headers that summarize the file.
 - Write a detail that a reader needs in the code that it belongs to, not in `docs/`.
 
 ## Comments
 
-- Before you write a comment, try to rewrite the code so that it needs none.
-- Write a comment only for a fact that the code cannot show, such as a Windows or device behavior, a format layout, or the reason for an order.
-- Keep a comment to the fact. Do not restate the code, and do not write a doc comment that only repeats a name and a signature.
-- Write full sentences that end with a period, with the case that [WRITING.md](./WRITING.md#capitalization) gives.
-- A discarded `Result` or an empty error branch says in a comment why the state stays valid.
+The code has no comments by default. These rules also apply to comments in TOML and YAML files.
+
+For each comment, take the first step that works:
+
+1. Remove it, when the code says the same thing.
+2. Rewrite the code so that it says the same thing, then remove the comment. Use an exact name, a named constant, a named variable, a function, or a step name in a workflow. A constant shows how it is derived, such as `PROCESSING_SAMPLE_RATE as usize / 100`, not `480`.
+3. Keep it only for a fact that the code cannot show, in one short and direct line.
+
+These facts can stay as a comment:
+
+- A Windows, device, crate, or format behavior, such as a buffer layout or an undocumented interface.
+- The reason for an order, a memory ordering, a real-time constraint, or a setting.
+- The source of a formula or a number, such as a standard, and the derivation of an expected test value.
+- A `// SAFETY:` comment, which every `unsafe` block needs.
+- Why the state stays valid after a discarded `Result`, a `let _ =`, or an empty error branch. Each of them needs this comment.
+- The other name of a glossary term, as [Naming](#naming) describes.
+
+A kept comment:
+
+- States the fact, not the code. It does not restate what the code does.
+- Uses as few words as possible, in one line when one line is enough, without filler, parentheses for a second idea, or semicolons.
+- Is a full sentence that ends with a period, with the case that [WRITING.md](./WRITING.md#capitalization) gives.
 
 ## Naming
 
@@ -90,7 +107,10 @@ Tests are welcome where they can catch a real bug. Only good tests are allowed.
 ## Code checklist
 
 - [ ] Each name follows [Naming](#naming). Each place that uses another name for a glossary term has a comment that names both.
-- [ ] The code explains itself. Each comment states, in as few words as possible, a fact that the code cannot show.
+- [ ] The code explains itself. No comment restates the code, summarizes a module, or repeats a name and a signature.
+- [ ] Each comment that remains is one the code cannot replace: a better name, a named constant, a named variable, or a function would not say the same thing.
+- [ ] Each comment that remains states one fact from the list in [Comments](#comments), in as few words as possible.
+- [ ] No magic number remains without a name, and each named constant shows how it is derived.
 - [ ] `cargo xtask format` and `cargo xtask check` pass. No `allow` attribute exists, and each `expect` attribute has a reason and sits on the smallest item.
 - [ ] Each `unsafe` block has a `// SAFETY:` comment.
 - [ ] Every error is handled. No `unwrap` exists outside tests, and each `expect` names its invariant.
