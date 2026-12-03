@@ -4,7 +4,9 @@ use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{LookaheadDelay, decay, lookahead_parameter, to_samples};
 use super::smoothing::SmoothedValue;
-use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
+use super::{
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+};
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
@@ -52,6 +54,29 @@ const LOOKAHEAD: usize = 4;
 /// The slow gain of the automatic release follows long passages of limiting.
 const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
 const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
+
+pub(super) const PRESETS: &[Preset] = &[
+	Preset {
+		name: "Safety",
+		description: "Catches only the peaks above -1 dBTP.",
+		values: &[],
+	},
+	Preset {
+		name: "Loud and clear",
+		description: "Raises the voice by 6 dB into the ceiling.",
+		values: &[("input_gain", 6.0), ("release", 60.0), ("automatic_release", 1.0)],
+	},
+	Preset {
+		name: "Streaming",
+		description: "Raises the voice by 3 dB, and keeps 2 dB below full scale for encoders.",
+		values: &[
+			("input_gain", 3.0),
+			("ceiling", -2.0),
+			("release", 150.0),
+			("automatic_release", 1.0),
+		],
+	},
+];
 const DEFAULT_LOOKAHEAD_MILLISECONDS: f32 = 5.0;
 
 const OVERSAMPLING_FACTOR: usize = 8;

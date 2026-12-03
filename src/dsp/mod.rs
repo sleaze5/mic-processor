@@ -11,6 +11,7 @@ mod noise_suppression;
 mod parameter;
 pub mod parametric_eq;
 mod preamp;
+mod preset;
 mod smoothing;
 mod true_peak_limiter;
 
@@ -19,6 +20,7 @@ pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};
 pub use noise_suppression::warm_up_audio_thread;
 pub use parameter::{Parameter, ParameterKind, ParameterValues, Scale, Unit};
+pub use preset::Preset;
 
 /// One effect of the chain. It processes mono blocks at 48 kHz in place.
 pub trait Effect: Send {

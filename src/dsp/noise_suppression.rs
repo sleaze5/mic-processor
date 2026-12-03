@@ -3,7 +3,9 @@ use std::sync::{Arc, LazyLock};
 use nnnoiseless::DenoiseState;
 
 use super::smoothing::SmoothedValue;
-use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
+use super::{
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+};
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
@@ -58,6 +60,28 @@ const GRACE_PERIOD: usize = 1;
 const RETROACTIVE_GRACE: usize = 2;
 const VOICE_THRESHOLD: usize = 3;
 const MIX: usize = 4;
+
+pub(super) const PRESETS: &[Preset] = &[
+	Preset {
+		name: "Natural",
+		description: "Lowers the noise by up to 20 dB, so that the voice keeps its character.",
+		values: &[("maximum_attenuation", 20.0)],
+	},
+	Preset {
+		name: "Strong",
+		description: "Removes as much noise as the model can.",
+		values: &[],
+	},
+	Preset {
+		name: "Voice only",
+		description: "Also silences sound that is probably no voice, such as typing. It adds 20 ms of latency.",
+		values: &[
+			("voice_threshold", 60.0),
+			("grace_period", 250.0),
+			("retroactive_grace", 20.0),
+		],
+	},
+];
 
 /// RNNoise calls the 480 samples that it processes at once a frame.
 const FRAME_SAMPLES: usize = DenoiseState::FRAME_SIZE;

@@ -5,7 +5,9 @@ use super::dynamics::{
 	decay, level_decibels, detector_parameters, follow, level_parameters,
 	lookahead_parameter, to_samples,
 };
-use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
+use super::{
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+};
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters = vec![
@@ -78,6 +80,47 @@ const DETECTOR: usize = 9;
 const WET: usize = 13;
 const DRY: usize = 14;
 const EXPANDER: usize = 1;
+
+pub(super) const PRESETS: &[Preset] = &[
+	Preset {
+		name: "Light expander",
+		description: "Lowers quiet room sound by up to 12 dB between words.",
+		values: &[
+			("mode", 1.0),
+			("threshold", -55.0),
+			("ratio", 2.0),
+			("range", 12.0),
+			("attack", 2.0),
+			("hold", 100.0),
+			("release", 250.0),
+		],
+	},
+	Preset {
+		name: "Room noise",
+		description: "Closes on steady room noise, such as a fan, and ignores rumble.",
+		values: &[
+			("threshold", -45.0),
+			("hysteresis", -6.0),
+			("range", 24.0),
+			("attack", 1.0),
+			("hold", 150.0),
+			("release", 200.0),
+			("detector_high_pass", 100.0),
+		],
+	},
+	Preset {
+		name: "Hard gate",
+		description: "Silences everything between words. Speak close to the microphone.",
+		values: &[
+			("threshold", -40.0),
+			("hysteresis", -4.0),
+			("range", 80.0),
+			("attack", 0.5),
+			("hold", 80.0),
+			("release", 80.0),
+		],
+	},
+];
 
 pub(super) struct NoiseGate {
 	values: Arc<ParameterValues>,

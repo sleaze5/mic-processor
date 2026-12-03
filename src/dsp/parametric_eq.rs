@@ -3,7 +3,7 @@ use std::sync::{Arc, LazyLock};
 
 use super::biquad::{Biquad, Coefficients, FilterShape, octaves_to_q};
 use super::smoothing::SmoothedValue;
-use super::{Effect, Parameter, ParameterValues, Unit, decibels_to_gain};
+use super::{Effect, Parameter, ParameterValues, Preset, Unit, decibels_to_gain};
 
 pub const MAX_BANDS: usize = 16;
 const BAND_TYPES: &[&str] = &[
@@ -63,6 +63,64 @@ pub const fn band_parameter(band: usize, parameter: BandParameter) -> usize {
 /// The type and frequency of the bands that a new effect starts with.
 const DEFAULT_BANDS: [(usize, f32); 4] =
 	[(1, 100.0), (PEAKING, 300.0), (PEAKING, 2500.0), (2, 8000.0)];
+
+pub(super) const PRESETS: &[Preset] = &[
+	Preset { name: "Flat", description: "Every band at 0 dB.", values: &[] },
+	Preset {
+		name: "Rumble cut",
+		description: "Removes rumble and handling noise below 80 Hz.",
+		values: &[
+			("band_1_type", 3.0),
+			("band_1_frequency", 80.0),
+			("band_1_slope", 1.0),
+		],
+	},
+	Preset {
+		name: "Voice clarity",
+		description: "Removes rumble, lowers boxy sound at 300 Hz, and adds presence.",
+		values: &[
+			("band_1_type", 3.0),
+			("band_1_frequency", 80.0),
+			("band_1_slope", 1.0),
+			("band_2_gain", -3.0),
+			("band_2_q", 1.0),
+			("band_3_frequency", 3000.0),
+			("band_3_gain", 3.0),
+			("band_3_q", 1.0),
+			("band_4_frequency", 10_000.0),
+			("band_4_gain", 2.0),
+		],
+	},
+	Preset {
+		name: "Warm",
+		description: "Adds body below 150 Hz and softens harsh highs.",
+		values: &[
+			("band_1_frequency", 150.0),
+			("band_1_gain", 3.0),
+			("band_3_frequency", 3000.0),
+			("band_3_gain", -1.5),
+			("band_3_q", 1.0),
+			("band_4_gain", -3.0),
+		],
+	},
+	Preset {
+		name: "Broadcast",
+		description: "A full and forward voice, without rumble.",
+		values: &[
+			("band_1_type", 3.0),
+			("band_1_frequency", 90.0),
+			("band_1_slope", 1.0),
+			("band_2_frequency", 200.0),
+			("band_2_gain", 2.0),
+			("band_2_q", 0.9),
+			("band_3_frequency", 4000.0),
+			("band_3_gain", 3.0),
+			("band_3_q", 1.2),
+			("band_4_frequency", 10_000.0),
+			("band_4_gain", 1.5),
+		],
+	},
+];
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters: Vec<Parameter> =

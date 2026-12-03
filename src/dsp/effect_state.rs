@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::{
-	Effect, EffectMeters, Parameter, ParameterValues, compressor, noise_gate,
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, compressor, noise_gate,
 	noise_suppression, parametric_eq, preamp, true_peak_limiter,
 };
 
@@ -38,6 +38,40 @@ impl EffectKind {
 			Self::TruePeakLimiter => "True Peak Limiter",
 			Self::NoiseSuppression => "RNNoise Suppression",
 			Self::ParametricEq => "Parametric EQ",
+		}
+	}
+
+	/// What the effect does, in one sentence for a new user.
+	pub fn description(self) -> &'static str {
+		match self {
+			Self::Preamp => "Raises or lowers the level, and can remove a DC offset.",
+			Self::Compressor => {
+				"Lowers loud sound, so that the level of the voice stays even."
+			},
+			Self::NoiseGate => {
+				"Lowers the sound between words, such as room noise and keyboard sound."
+			},
+			Self::TruePeakLimiter => {
+				"Keeps true peaks below the ceiling. Put it last in the chain."
+			},
+			Self::NoiseSuppression => {
+				"Removes background noise from the voice with a neural network."
+			},
+			Self::ParametricEq => {
+				"Raises or lowers ranges of frequencies to shape the tone of the voice."
+			},
+		}
+	}
+
+	/// The built-in starting points of the effect, or none.
+	pub fn presets(self) -> &'static [Preset] {
+		match self {
+			Self::Preamp => &[],
+			Self::Compressor => compressor::PRESETS,
+			Self::NoiseGate => noise_gate::PRESETS,
+			Self::TruePeakLimiter => true_peak_limiter::PRESETS,
+			Self::NoiseSuppression => noise_suppression::PRESETS,
+			Self::ParametricEq => parametric_eq::PRESETS,
 		}
 	}
 
@@ -81,6 +115,17 @@ impl EffectState {
 
 	pub fn meters(&self) -> &EffectMeters {
 		&self.meters
+	}
+
+	/// Sets the values of a preset of this effect. Every parameter that the preset
+	/// does not name takes its default.
+	pub fn apply_preset(&self, preset: &Preset) {
+		preset.apply(&self.values);
+	}
+
+	/// The preset whose values the parameters have, or `None` for custom values.
+	pub fn applied_preset(&self) -> Option<&'static Preset> {
+		self.kind.presets().iter().find(|preset| preset.is_applied(&self.values))
 	}
 
 	/// The output level in dBFS for a steady input level, or `None` for an effect

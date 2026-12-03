@@ -1,0 +1,39 @@
+use mic_processor::dsp::{EffectKind, EffectState};
+
+use crate::measurement::set;
+
+#[test]
+fn every_preset_sets_existing_parameters_to_valid_values() {
+	for kind in EffectKind::ALL {
+		for preset in kind.presets() {
+			let state = EffectState::new(kind);
+			set(&state, state.values().parameters()[0].key.as_str(), 0.5);
+
+			state.apply_preset(preset);
+
+			for (key, value) in preset.values {
+				let index = state
+					.values()
+					.parameters()
+					.iter()
+					.position(|parameter| parameter.key == *key)
+					.unwrap_or_else(|| {
+						panic!("{}: {key} is no parameter", preset.name)
+					});
+				assert_eq!(state.values().get(index), *value, "{}: {key}", preset.name);
+			}
+			assert_eq!(state.applied_preset(), Some(preset), "{}", preset.name);
+		}
+	}
+}
+
+#[test]
+fn a_changed_value_is_no_longer_the_preset() {
+	let state = EffectState::new(EffectKind::Compressor);
+	let voice = &EffectKind::Compressor.presets()[1];
+	state.apply_preset(voice);
+
+	set(&state, "threshold", -21.0);
+
+	assert_eq!(state.applied_preset(), None);
+}

@@ -6,7 +6,9 @@ use super::dynamics::{
 	lookahead_parameter, to_samples,
 };
 use super::smoothing::SmoothedValue;
-use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
+use super::{
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+};
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters = vec![
@@ -71,6 +73,62 @@ const MAKEUP: usize = 11;
 const AUTOMATIC_MAKEUP: usize = 12;
 const WET: usize = 13;
 const DRY: usize = 14;
+
+pub(super) const PRESETS: &[Preset] = &[
+	Preset {
+		name: "Gentle leveling",
+		description: "Evens out the level of a voice with little audible compression.",
+		values: &[
+			("threshold", -24.0),
+			("ratio", 2.0),
+			("knee", 12.0),
+			("attack", 20.0),
+			("release", 250.0),
+			("detector", 1.0),
+			("rms_window", 30.0),
+			("automatic_makeup", 1.0),
+		],
+	},
+	Preset {
+		name: "Voice",
+		description: "Controls a speaking voice and ignores rumble below 80 Hz.",
+		values: &[
+			("threshold", -20.0),
+			("ratio", 4.0),
+			("knee", 6.0),
+			("attack", 5.0),
+			("release", 120.0),
+			("automatic_release", 1.0),
+			("detector_high_pass", 80.0),
+			("makeup", 4.0),
+		],
+	},
+	Preset {
+		name: "Broadcast",
+		description: "Keeps a voice dense and forward, as on the radio.",
+		values: &[
+			("threshold", -26.0),
+			("ratio", 6.0),
+			("knee", 6.0),
+			("attack", 3.0),
+			("release", 80.0),
+			("automatic_release", 1.0),
+			("detector_high_pass", 100.0),
+			("makeup", 8.0),
+		],
+	},
+	Preset {
+		name: "Peak control",
+		description: "Lowers only short, loud peaks, such as laughs and shouts.",
+		values: &[
+			("threshold", -12.0),
+			("ratio", 10.0),
+			("knee", 2.0),
+			("attack", 0.5),
+			("release", 50.0),
+		],
+	},
+];
 
 /// The slow envelope of the automatic release follows long loud passages.
 const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
