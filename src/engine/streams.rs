@@ -1,3 +1,4 @@
+use std::arch::asm;
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -276,6 +277,7 @@ impl StreamThreads {
 			.name(role.thread_name().to_owned())
 			.spawn(move || {
 				let _pro_audio = ProAudioTask::join();
+				flush_subnormal_numbers_to_zero();
 				let stream =
 					match DeviceStream::open(&endpoint, role.direction(), capture_mode)
 					{
@@ -544,6 +546,30 @@ fn supports_raw_processing(device: &Device) -> bool {
 		})
 	};
 	value.ok().and_then(|value| bool::try_from(&value).ok()).unwrap_or(false)
+}
+
+/// Makes the processor of the current thread treat numbers below about 1e-38 as 0.
+/// Filters and envelopes decay to these subnormal numbers in silence, such as
+/// the exact zeros of a quiet microphone, and x64 processors compute them up to
+/// 100 times slower. They are about 750 dB below full scale, so no sound changes.
+fn flush_subnormal_numbers_to_zero() {
+	/// The flush-to-zero and denormals-are-zero bits of the MXCSR register.
+	const FLUSH_SUBNORMAL_NUMBERS: u32 = 0x8040;
+	let mut control = 0_u32;
+	// SAFETY: STMXCSR writes 4 bytes to a valid u32 that this function owns.
+	unsafe {
+		asm!("stmxcsr [{}]", in(reg) &raw mut control, options(nostack, preserves_flags));
+	}
+	control |= FLUSH_SUBNORMAL_NUMBERS;
+	// SAFETY: LDMXCSR reads 4 bytes from a valid u32. The two bits only round
+	// subnormal numbers to 0, and the other bits of the register stay.
+	unsafe {
+		asm!(
+			"ldmxcsr [{}]",
+			in(reg) &raw const control,
+			options(nostack, preserves_flags, readonly),
+		);
+	}
 }
 
 /// Registers the current thread with the Pro Audio task of the Multimedia Class
