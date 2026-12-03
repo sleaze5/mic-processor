@@ -3,8 +3,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::{
-	Effect, EffectMeters, Parameter, ParameterValues, Preset, compressor, leveler,
-	noise_gate, noise_suppression, parametric_eq, preamp, true_peak_limiter,
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, compressor, de_esser,
+	leveler, noise_gate, noise_suppression, parametric_eq, preamp, true_peak_limiter,
 };
 
 /// The built-in effects, in the order of the Add effect menu.
@@ -19,12 +19,14 @@ pub enum EffectKind {
 	NoiseSuppression,
 	ParametricEq,
 	Leveler,
+	DeEsser,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 7] = [
+	pub const ALL: [Self; 8] = [
 		Self::Preamp,
 		Self::ParametricEq,
+		Self::DeEsser,
 		Self::Leveler,
 		Self::Compressor,
 		Self::NoiseGate,
@@ -41,6 +43,7 @@ impl EffectKind {
 			Self::NoiseSuppression => "RNNoise Suppression",
 			Self::ParametricEq => "Parametric EQ",
 			Self::Leveler => "Leveler",
+			Self::DeEsser => "De-esser",
 		}
 	}
 
@@ -63,6 +66,9 @@ impl EffectKind {
 			Self::ParametricEq => {
 				"Raises or lowers ranges of frequencies to shape the tone of the voice."
 			},
+			Self::DeEsser => {
+				"Lowers sibilance, such as \"s\" and \"sh\", when it stands out from the voice."
+			},
 			Self::Leveler => {
 				"Slowly raises or lowers the voice toward a target loudness, and holds while you pause. Put it before the compressor."
 			},
@@ -79,6 +85,7 @@ impl EffectKind {
 			Self::NoiseSuppression => noise_suppression::PRESETS,
 			Self::ParametricEq => parametric_eq::PRESETS,
 			Self::Leveler => leveler::PRESETS,
+			Self::DeEsser => de_esser::PRESETS,
 		}
 	}
 
@@ -91,6 +98,7 @@ impl EffectKind {
 			Self::NoiseSuppression => &noise_suppression::PARAMETERS,
 			Self::ParametricEq => &parametric_eq::PARAMETERS,
 			Self::Leveler => &leveler::PARAMETERS,
+			Self::DeEsser => &de_esser::PARAMETERS,
 		}
 	}
 }
@@ -173,6 +181,7 @@ impl EffectState {
 				Box::new(parametric_eq::ParametricEq::new(values))
 			},
 			EffectKind::Leveler => Box::new(leveler::Leveler::new(values, meters)),
+			EffectKind::DeEsser => Box::new(de_esser::DeEsser::new(values, meters)),
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })
 	}

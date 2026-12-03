@@ -4,7 +4,7 @@ This file gives the rules for the signal path, the audio threads, capture, block
 
 ## Scope
 
-The app processes one input device and renders it to one output device that the user selects. The chain holds exactly seven built-in effects. Do not add drivers, VST hosting, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
+The app processes one input device and renders it to one output device that the user selects. The chain holds exactly eight built-in effects. Do not add drivers, VST hosting, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
 
 ## Signal path
 
@@ -62,7 +62,7 @@ Two independent device clocks always drift, also at the same nominal rate.
 
 ## Effects
 
-The effects are Preamp, Parametric EQ, Leveler, True Peak Limiter, Noise Gate / Expander, Compressor, and RNNoise Suppression. They run in series.
+The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noise Gate / Expander, Compressor, and RNNoise Suppression. They run in series.
 
 - Every effect takes mono in and gives mono out.
 - Keep floating-point headroom between effects. Do not clip inside the chain.
@@ -81,6 +81,12 @@ The effects are Preamp, Parametric EQ, Leveler, True Peak Limiter, Noise Gate / 
 - Follow the conventions of the Audio EQ Cookbook, with frequency warping.
 - Validate every frequency below the Nyquist frequency.
 - A change between Q and octaves must not change the response.
+
+### De-esser
+
+- Compare the sound above the frequency with the whole signal, so that the de-esser acts the same at every loudness.
+- Split band lowers only the sound above the frequency, with a smooth shelf, and keeps the body of the voice.
+- Add no latency.
 
 ### Leveler
 

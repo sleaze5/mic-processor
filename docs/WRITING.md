@@ -179,7 +179,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 
 ### Processing
 
-- effect: One of the seven built-in processors. Not: plugin, filter (for an effect), module.
+- effect: One of the eight built-in processors. Not: plugin, filter (for an effect), module.
 - chain: The ordered effects. Not: rack, graph, pipeline.
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.
 - monitoring: The app plays the processed signal on a monitor device, so that the user can listen to it. Not: listening, sidetone, loopback.

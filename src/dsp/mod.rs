@@ -3,6 +3,7 @@
 
 mod biquad;
 mod compressor;
+mod de_esser;
 mod dynamics;
 mod effect_meters;
 mod effect_state;

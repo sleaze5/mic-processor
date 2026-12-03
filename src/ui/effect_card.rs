@@ -413,7 +413,10 @@ fn has_meters(kind: EffectKind) -> bool {
 fn has_gain_reduction(kind: EffectKind) -> bool {
 	matches!(
 		kind,
-		EffectKind::Compressor | EffectKind::NoiseGate | EffectKind::TruePeakLimiter
+		EffectKind::Compressor
+			| EffectKind::NoiseGate
+			| EffectKind::TruePeakLimiter
+			| EffectKind::DeEsser
 	)
 }
 
