@@ -58,6 +58,7 @@ impl MainWindow {
 	) -> Div {
 		let used_bands = used_bands(view.state.values());
 		let selected = self
+			.effect_panels
 			.selected_bands
 			.get(&view.key)
 			.copied()
@@ -97,7 +98,8 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let key = view.key;
-		let bounds = Rc::clone(self.equalizer_bounds.entry(key).or_default());
+		let bounds =
+			Rc::clone(self.effect_panels.equalizer_bounds.entry(key).or_default());
 		let bounds_for_layout = Rc::clone(&bounds);
 		let bounds_for_click = Rc::clone(&bounds);
 		let state = view.state.clone();
@@ -344,7 +346,7 @@ impl MainWindow {
 		self.change_band(id, BandParameter::Frequency, frequency.round(), false);
 		self.change_band(id, BandParameter::Gain, round_to_tenths(gain), false);
 		self.change_band(id, BandParameter::IsUsed, 1.0, true);
-		self.selected_bands.insert(key, band);
+		self.effect_panels.selected_bands.insert(key, band);
 	}
 
 	fn reset_bands(&mut self, key: EffectKey) {
@@ -354,7 +356,7 @@ impl MainWindow {
 		for index in 0..OUTPUT_GAIN {
 			state.values().reset(index);
 		}
-		self.selected_bands.remove(&key);
+		self.effect_panels.selected_bands.remove(&key);
 		// The last change saves them all.
 		self.change_parameter((key, 0), state.values().get(0), true);
 	}
@@ -451,7 +453,7 @@ fn render_node(
 			MouseButton::Left,
 			cx.listener(move |main_window, event: &MouseDownEvent, _, cx| {
 				if event.click_count == 1 {
-					main_window.selected_bands.insert(key, band);
+					main_window.effect_panels.selected_bands.insert(key, band);
 					main_window.dragged_band = Some((key, band));
 				}
 				cx.stop_propagation();
@@ -461,7 +463,7 @@ fn render_node(
 		.on_scroll_wheel(cx.listener(
 			move |main_window, event: &ScrollWheelEvent, _, cx| {
 				let is_up = event.delta.pixel_delta(px(16.0)).y > px(0.0);
-				main_window.selected_bands.insert(key, band);
+				main_window.effect_panels.selected_bands.insert(key, band);
 				main_window.scale_bandwidth((key, band), is_up);
 				cx.stop_propagation();
 				cx.notify();
@@ -500,7 +502,7 @@ fn render_band_tabs(
 					.child((band + 1).to_string())
 			})
 			.on_click(cx.listener(move |main_window, _, _, cx| {
-				main_window.selected_bands.insert(key, band);
+				main_window.effect_panels.selected_bands.insert(key, band);
 				cx.notify();
 			})),
 		);

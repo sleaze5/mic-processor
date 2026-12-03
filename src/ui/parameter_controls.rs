@@ -336,7 +336,7 @@ impl MainWindow {
 	}
 
 	fn slider_bounds(&mut self, id: ParameterId) -> Rc<Cell<Bounds<Pixels>>> {
-		Rc::clone(self.parameter_track_bounds.entry(id).or_default())
+		Rc::clone(self.effect_panels.parameter_track_bounds.entry(id).or_default())
 	}
 
 	fn start_value_edit(&mut self, parameter: ParameterId, text: String) {

@@ -11,7 +11,7 @@ use super::controls::{
 use super::text_field::{TextField, TextFieldEvent};
 use crate::app::RouteController;
 
-use super::{MainWindow, SelectId, icons, theme};
+use super::{EffectPanels, MainWindow, SelectId, icons, theme};
 
 /// An action that the user completes in a form.
 #[derive(Clone, Copy)]
@@ -51,12 +51,14 @@ impl MainWindow {
 			.gap_2()
 			.child(button("profile-create", "Create").on_click(cx.listener(
 				|main_window, _, _, cx| {
-					main_window.add_profile(RouteController::create_profile, cx);
+					main_window
+						.create_profile_with(RouteController::create_profile, cx);
 				},
 			)))
 			.child(button("profile-duplicate", "Duplicate").on_click(cx.listener(
 				|main_window, _, _, cx| {
-					main_window.add_profile(RouteController::duplicate_profile, cx);
+					main_window
+						.create_profile_with(RouteController::duplicate_profile, cx);
 				},
 			)))
 			.child(if is_default {
@@ -145,7 +147,6 @@ impl MainWindow {
 					window,
 					cx,
 				) {
-					main_window.profile_form = None;
 					main_window.select_profile(&names[index]);
 				}
 			},
@@ -154,32 +155,29 @@ impl MainWindow {
 		)
 	}
 
-	/// Switches the sound, and forgets what the UI remembers of the old effects.
+	/// Switches the sound, and forgets what the UI remembers of the old sound.
 	pub(super) fn select_profile(&mut self, name: &str) {
-		self.value_edit = None;
 		self.controller.select_profile(name);
-		self.forget_effects();
+		self.forget_sound();
 	}
 
-	fn forget_effects(&mut self) {
-		self.is_custom_mix = false;
-		self.expanded_effects.clear();
-		self.selected_bands.clear();
-		self.parameter_track_bounds.clear();
-		self.equalizer_bounds.clear();
-	}
-
-	/// Adds a profile at once.
-	fn add_profile(
+	/// Creates a profile at once and selects it.
+	fn create_profile_with(
 		&mut self,
-		add: impl FnOnce(&mut RouteController),
+		create: impl FnOnce(&mut RouteController),
 		cx: &mut Context<Self>,
 	) {
+		create(&mut self.controller);
+		self.forget_sound();
+		cx.notify();
+	}
+
+	/// Forgets the edits and the panels of the sound that the profile replaced.
+	fn forget_sound(&mut self) {
 		self.value_edit = None;
 		self.profile_form = None;
-		add(&mut self.controller);
-		self.forget_effects();
-		cx.notify();
+		self.is_custom_mix = false;
+		self.effect_panels = EffectPanels::default();
 	}
 
 	fn open_profile_form(
@@ -222,11 +220,9 @@ impl MainWindow {
 			ProfileAction::Delete => self.controller.delete_profile(),
 		};
 		match outcome {
-			Ok(()) => {
-				self.profile_form = None;
-				if !matches!(action, ProfileAction::Rename) {
-					self.forget_effects();
-				}
+			Ok(()) => match action {
+				ProfileAction::Rename => self.profile_form = None,
+				ProfileAction::Reset | ProfileAction::Delete => self.forget_sound(),
 			},
 			Err(error) => {
 				if let Some(form) = &mut self.profile_form {

@@ -174,6 +174,25 @@ impl DisplayedLevel {
 	}
 }
 
+/// What the window remembers of the panel of each effect.
+#[derive(Default)]
+struct EffectPanels {
+	expanded: HashSet<EffectKey>,
+	selected_bands: HashMap<EffectKey, usize>,
+	parameter_track_bounds: HashMap<ParameterId, Rc<Cell<Bounds<Pixels>>>>,
+	equalizer_bounds: HashMap<EffectKey, Rc<Cell<Bounds<Pixels>>>>,
+}
+
+impl EffectPanels {
+	fn forget(&mut self, key: EffectKey) {
+		self.expanded.remove(&key);
+		self.selected_bands.remove(&key);
+		self.parameter_track_bounds
+			.retain(|(parameter_key, _), _| *parameter_key != key);
+		self.equalizer_bounds.remove(&key);
+	}
+}
+
 struct MainWindow {
 	controller: RouteController,
 	/// The mixed input and the processed output.
@@ -191,17 +210,14 @@ struct MainWindow {
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
 	/// The index of the effect before which a dragged effect lands.
 	drop_gap: Option<usize>,
-	expanded_effects: HashSet<EffectKey>,
+	effect_panels: EffectPanels,
 	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
 	/// The parameter whose slider the user drags.
 	dragged_parameter: Option<ParameterId>,
-	parameter_track_bounds: HashMap<ParameterId, Rc<Cell<Bounds<Pixels>>>>,
 	value_edit: Option<ValueEdit>,
 	profile_form: Option<ProfileForm>,
-	selected_bands: HashMap<EffectKey, usize>,
 	/// The equalizer band whose node the user drags.
 	dragged_band: Option<BandId>,
-	equalizer_bounds: HashMap<EffectKey, Rc<Cell<Bounds<Pixels>>>>,
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
 	/// With a tray icon, the window hides instead of closing.
@@ -273,15 +289,12 @@ impl MainWindow {
 			is_custom_mix: false,
 			channel_track_bounds: Vec::new(),
 			drop_gap: None,
-			expanded_effects: HashSet::new(),
+			effect_panels: EffectPanels::default(),
 			displayed_effects: HashMap::new(),
 			dragged_parameter: None,
-			parameter_track_bounds: HashMap::new(),
 			value_edit: None,
 			profile_form: None,
-			selected_bands: HashMap::new(),
 			dragged_band: None,
-			equalizer_bounds: HashMap::new(),
 			is_diagnostics_open: false,
 			icon_font: icon_font.into(),
 			tray,

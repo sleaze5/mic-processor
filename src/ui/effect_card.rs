@@ -89,7 +89,7 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Panel {
-		let is_expanded = self.expanded_effects.contains(&view.key);
+		let is_expanded = self.effect_panels.expanded.contains(&view.key);
 		let card = chain_stage(self.render_effect_header(view, is_expanded, cx));
 		if !is_expanded {
 			return card;
@@ -146,8 +146,8 @@ impl MainWindow {
 				.child(muted_text(summary(&view.state)).min_w_0().truncate())
 		})
 		.on_click(cx.listener(move |main_window, _, _, cx| {
-			if !main_window.expanded_effects.remove(&key) {
-				main_window.expanded_effects.insert(key);
+			if !main_window.effect_panels.expanded.remove(&key) {
+				main_window.effect_panels.expanded.insert(key);
 			}
 			cx.notify();
 		}));
@@ -198,7 +198,7 @@ impl MainWindow {
 				)
 				.on_click(cx.listener(move |main_window, _, _, cx| {
 					main_window.controller.remove_effect(key);
-					main_window.expanded_effects.remove(&key);
+					main_window.effect_panels.forget(key);
 					cx.notify();
 				})),
 			)
@@ -219,7 +219,7 @@ impl MainWindow {
 					)
 					.on_click(cx.listener(move |main_window, _, _, cx| {
 						main_window.controller.reset_effect(key);
-						main_window.selected_bands.remove(&key);
+						main_window.effect_panels.selected_bands.remove(&key);
 						cx.notify();
 					})),
 				)
@@ -261,7 +261,7 @@ impl MainWindow {
 				) && let Some(key) =
 					main_window.controller.add_effect(EffectKind::ALL[index])
 				{
-					main_window.expanded_effects.insert(key);
+					main_window.effect_panels.expanded.insert(key);
 				}
 			},
 			window,

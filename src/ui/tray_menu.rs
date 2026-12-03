@@ -138,7 +138,6 @@ impl TrayMenu {
 			})
 			.on_click(self.change(move |main_window| {
 				if !is_current {
-					main_window.profile_form = None;
 					main_window.select_profile(&name);
 				}
 			}))
