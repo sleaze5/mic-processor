@@ -216,13 +216,21 @@ impl ChainProcessor {
 	/// Processes one block of at most the maximum block size in place.
 	pub fn process(&mut self, block: &mut [f32]) {
 		self.apply_switches();
+		// While processing stays on and the chain adds no delay, the dry signal is
+		// unused and holds no state.
+		let needs_dry =
+			!(self.processing.is_settled_wet() && self.dry_delay.length == 0);
 		let dry = &mut self.dry[..block.len()];
-		dry.copy_from_slice(block);
-		self.dry_delay.process(dry);
+		if needs_dry {
+			dry.copy_from_slice(block);
+			self.dry_delay.process(dry);
+		}
 		for slot in &mut self.slots {
 			slot.process(block, &mut self.scratch[..block.len()]);
 		}
-		self.processing.mix(block, dry);
+		if needs_dry {
+			self.processing.mix(block, dry);
+		}
 		self.apply_fade(block);
 	}
 
@@ -355,6 +363,11 @@ impl Slot {
 	}
 
 	fn process(&mut self, block: &mut [f32], dry: &mut [f32]) {
+		// An effect that is on and adds no delay needs no dry signal.
+		if self.wet.is_settled_wet() && self.dry_delay.length == 0 {
+			self.effect.process(block);
+			return;
+		}
 		dry.copy_from_slice(block);
 		self.dry_delay.process(dry);
 		self.effect.process(block);
@@ -384,6 +397,10 @@ impl Crossfade {
 
 	fn position_for(is_wet: bool) -> usize {
 		if is_wet { CROSSFADE_SAMPLES } else { 0 }
+	}
+
+	fn is_settled_wet(&self) -> bool {
+		self.position == CROSSFADE_SAMPLES && self.target_position == CROSSFADE_SAMPLES
 	}
 
 	fn set_target(&mut self, is_wet: bool) {
@@ -434,7 +451,10 @@ impl DelayLine {
 		for sample in samples {
 			let delayed = std::mem::replace(&mut self.buffer[self.position], *sample);
 			*sample = delayed;
-			self.position = (self.position + 1) % self.length;
+			self.position += 1;
+			if self.position == self.length {
+				self.position = 0;
+			}
 		}
 	}
 }
