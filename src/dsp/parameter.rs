@@ -72,6 +72,9 @@ pub struct Parameter {
 	pub active_when: Option<(&'static str, usize)>,
 	/// A change adds or removes delay, so the effect must be prepared again.
 	pub can_change_latency: bool,
+	/// Presets set it. A setting that keeps the sound, such as a latency mode,
+	/// stays as the user chose it.
+	pub is_in_presets: bool,
 }
 
 impl Parameter {
@@ -125,6 +128,7 @@ impl Parameter {
 			default,
 			active_when: None,
 			can_change_latency: false,
+			is_in_presets: true,
 		}
 	}
 
@@ -173,6 +177,12 @@ impl Parameter {
 	#[must_use]
 	pub fn changing_latency(mut self) -> Self {
 		self.can_change_latency = true;
+		self
+	}
+
+	#[must_use]
+	pub fn outside_presets(mut self) -> Self {
+		self.is_in_presets = false;
 		self
 	}
 

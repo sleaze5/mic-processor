@@ -86,6 +86,7 @@ The effects are Preamp, Parametric EQ, True Peak Limiter, Noise Gate / Expander,
 
 - RNNoise processes 480 samples at a time, at 48 kHz.
 - Make it work with every block size.
+- Low latency removes the 480 samples that a frame waits to be collected only when every block is a multiple of 480 samples. It must give the same output as the normal mode, 480 samples earlier.
 
 ## Verification
 

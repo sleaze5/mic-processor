@@ -37,3 +37,16 @@ fn a_changed_value_is_no_longer_the_preset() {
 
 	assert_eq!(state.applied_preset(), None);
 }
+
+#[test]
+fn presets_keep_a_setting_that_keeps_the_sound() {
+	let state = EffectState::new(EffectKind::NoiseSuppression);
+	set(&state, "low_latency", 1.0);
+
+	for preset in EffectKind::NoiseSuppression.presets() {
+		state.apply_preset(preset);
+
+		assert!(state.values().is_on(1), "{}", preset.name);
+		assert_eq!(state.applied_preset(), Some(preset), "{}", preset.name);
+	}
+}

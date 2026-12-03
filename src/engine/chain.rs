@@ -28,10 +28,10 @@ pub struct ChainEntry {
 	pub is_bypassed: bool,
 }
 
-/// Creates the two halves of an effect chain for blocks of up to
-/// `max_block_size` samples. The UI thread owns the controller, and the capture
+/// Creates the two halves of an effect chain for blocks of exactly
+/// `block_size` samples. The UI thread owns the controller, and the capture
 /// thread owns the processor.
-pub fn create_chain(max_block_size: usize) -> (ChainController, ChainProcessor) {
+pub fn create_chain(block_size: usize) -> (ChainController, ChainProcessor) {
 	let (command_producer, command_consumer) = RingBuffer::new(COMMAND_CAPACITY);
 	let (retired_producer, retired_consumer) = RingBuffer::new(COMMAND_CAPACITY);
 	let controller = ChainController {
@@ -40,14 +40,14 @@ pub fn create_chain(max_block_size: usize) -> (ChainController, ChainProcessor) 
 		entries: Vec::with_capacity(MAX_EFFECTS),
 		next_id: 0,
 		is_processing: true,
-		max_block_size,
+		block_size,
 	};
 	let processor = ChainProcessor {
 		commands: command_consumer,
 		retired_slots: retired_producer,
 		slots: Vec::with_capacity(MAX_EFFECTS),
-		scratch: vec![0.0; max_block_size],
-		dry: vec![0.0; max_block_size],
+		scratch: vec![0.0; block_size],
+		dry: vec![0.0; block_size],
 		dry_delay: DelayLine::with_length(0, MAX_CHAIN_LATENCY_SAMPLES),
 		processing: Crossfade::settled(true),
 		fade: Fade::Open,
@@ -64,7 +64,7 @@ pub struct ChainController {
 	entries: Vec<ChainEntry>,
 	next_id: u64,
 	is_processing: bool,
-	max_block_size: usize,
+	block_size: usize,
 }
 
 impl ChainController {
@@ -173,7 +173,7 @@ impl ChainController {
 		other_latency_samples: usize,
 		is_bypassed: bool,
 	) -> Result<Slot, ChainError> {
-		effect.prepare(self.max_block_size);
+		effect.prepare(self.block_size);
 		let latency_samples = effect.latency_samples();
 		if other_latency_samples + latency_samples > MAX_CHAIN_LATENCY_SAMPLES {
 			return Err(ChainError::LatencyTooLong);

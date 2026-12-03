@@ -156,8 +156,19 @@ pub fn muted_text(text: impl Into<SharedString>) -> Div {
 	div().text_xs().text_color(theme::text_muted()).child(text.into())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// A short text in the color of its tone.
+pub fn toned_text(text: impl Into<SharedString>, tone: Tone) -> Div {
+	let color = match tone {
+		Tone::Neutral => theme::text_muted(),
+		Tone::Good => theme::accent(),
+		Tone::Warning => theme::warning(),
+	};
+	div().text_xs().text_color(color).child(text.into())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tone {
+	#[default]
 	Neutral,
 	Good,
 	Warning,
@@ -431,6 +442,9 @@ pub struct SelectOption {
 	pub detail: SharedString,
 	/// A sentence below the label.
 	pub description: SharedString,
+	/// The tone of the description, such as Good for an option that fits another
+	/// setting.
+	pub tone: Tone,
 }
 
 pub struct SelectSetup {
@@ -696,7 +710,7 @@ where
 					.min_w_0()
 					.child(div().truncate().child(option.label))
 					.when(!option.description.is_empty(), |texts| {
-						texts.child(muted_text(option.description))
+						texts.child(toned_text(option.description, option.tone))
 					}),
 			)
 			.child(

@@ -7,7 +7,7 @@ mod dynamics;
 mod effect_meters;
 mod effect_state;
 mod noise_gate;
-mod noise_suppression;
+pub mod noise_suppression;
 mod parameter;
 pub mod parametric_eq;
 mod preamp;
@@ -24,9 +24,10 @@ pub use preset::Preset;
 
 /// One effect of the chain. It processes mono blocks at 48 kHz in place.
 pub trait Effect: Send {
-	/// Allocates every buffer for blocks of up to `max_block_size` samples. The
-	/// chain calls it off the audio thread, before the first `process`.
-	fn prepare(&mut self, max_block_size: usize);
+	/// Allocates every buffer for blocks of `block_size` samples. The chain calls
+	/// it off the audio thread, before the first `process`. The engine passes
+	/// every block with exactly this size, and an effect may rely on it.
+	fn prepare(&mut self, block_size: usize);
 
 	/// Processes one block. It runs on the audio thread, so it must not
 	/// allocate, lock, or block.

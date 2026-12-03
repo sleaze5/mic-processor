@@ -18,6 +18,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.in_group("Level")
 		.described("The most that the noise is lowered. A lower value sounds more natural."),
+		Parameter::switch("low_latency", "Low latency", false)
+			.in_group("Timing")
+			.described("Removes 10 ms of latency when the block size is a multiple of 480 samples, such as 480 or 960. The sound stays the same.")
+			.changing_latency()
+			.outside_presets(),
 		Parameter::number(
 			"grace_period",
 			"Grace period",
@@ -56,10 +61,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	]
 });
 const MAXIMUM_ATTENUATION: usize = 0;
-const GRACE_PERIOD: usize = 1;
-const RETROACTIVE_GRACE: usize = 2;
-const VOICE_THRESHOLD: usize = 3;
-const MIX: usize = 4;
+pub const LOW_LATENCY: usize = 1;
+const GRACE_PERIOD: usize = 2;
+const RETROACTIVE_GRACE: usize = 3;
+const VOICE_THRESHOLD: usize = 4;
+const MIX: usize = 5;
 
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
@@ -90,6 +96,12 @@ const FRAME_MILLISECONDS: f32 = 10.0;
 const MODEL_SCALE: f32 = 32_768.0;
 /// Enough frames to touch every lazily created table of the model.
 const WARM_UP_FRAMES: usize = 4;
+
+/// Whether blocks of this size hold whole frames, so that Low latency can process
+/// each frame in the block that brings it.
+pub fn allows_low_latency(block_size: usize) -> bool {
+	block_size > 0 && block_size.is_multiple_of(FRAME_SAMPLES)
+}
 
 /// RNNoise runs its transforms with tables that belong to the thread. Call this on
 /// the audio thread before its stream starts, so that they exist before the first
@@ -124,6 +136,8 @@ pub(super) struct NoiseSuppression {
 	meters: Arc<EffectMeters>,
 	model: Box<DenoiseState<'static>>,
 	retroactive_frames: usize,
+	/// Each block holds whole frames, so no frame waits for the next block.
+	is_low_latency: bool,
 	/// The frame that the input fills while the output empties.
 	input: [f32; FRAME_SAMPLES],
 	previous_input: [f32; FRAME_SAMPLES],
@@ -143,6 +157,7 @@ impl NoiseSuppression {
 		Self {
 			model: DenoiseState::new(),
 			retroactive_frames: to_frames(values.get(RETROACTIVE_GRACE)),
+			is_low_latency: false,
 			input: [0.0; FRAME_SAMPLES],
 			previous_input: [0.0; FRAME_SAMPLES],
 			output: [0.0; FRAME_SAMPLES],
@@ -221,13 +236,24 @@ fn to_frames(milliseconds: f32) -> usize {
 }
 
 impl Effect for NoiseSuppression {
-	fn prepare(&mut self, _: usize) {
+	fn prepare(&mut self, block_size: usize) {
+		self.is_low_latency =
+			self.values.is_on(LOW_LATENCY) && allows_low_latency(block_size);
 		self.waiting_frames =
 			(0..=self.retroactive_frames).map(|_| WaitingFrame::SILENT).collect();
 		self.waiting_position = 0;
 	}
 
 	fn process(&mut self, block: &mut [f32]) {
+		if self.is_low_latency {
+			// Each block holds whole frames, so every frame starts and ends in it.
+			for frame in block.chunks_mut(FRAME_SAMPLES) {
+				self.input[..frame.len()].copy_from_slice(frame);
+				self.process_frame();
+				frame.copy_from_slice(&self.output[..frame.len()]);
+			}
+			return;
+		}
 		for sample in block {
 			self.input[self.position] = *sample;
 			*sample = self.output[self.position];
@@ -254,8 +280,10 @@ impl Effect for NoiseSuppression {
 		self.mix.finish();
 	}
 
-	/// One frame to collect, one frame of window overlap, and the frames that wait.
+	/// One frame to collect, unless the blocks hold whole frames, one frame of
+	/// window overlap, and the frames that wait.
 	fn latency_samples(&self) -> usize {
-		(2 + self.retroactive_frames) * FRAME_SAMPLES
+		let collection_frames = usize::from(!self.is_low_latency);
+		(collection_frames + 1 + self.retroactive_frames) * FRAME_SAMPLES
 	}
 }

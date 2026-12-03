@@ -1,6 +1,7 @@
 use std::f64::consts::TAU;
 
 use mic_processor::dsp::EffectKind;
+use mic_processor::dsp::noise_suppression::allows_low_latency;
 
 use crate::measurement::{
 	SAMPLE_RATE, assert_decibels, effect_with, process, process_in_blocks, sample_count,
@@ -164,4 +165,52 @@ fn voice_threshold_silences_noise_after_the_grace_period() {
 
 	let level = energy_decibels(&output[sample_count(1.0)..]);
 	assert!(level < -120.0, "{level} dB");
+}
+
+#[test]
+fn low_latency_gives_the_same_sound_10_ms_earlier() {
+	let signal = voice(0.2, 0.96);
+	let normal = process(&effect_with(EffectKind::NoiseSuppression, &[]), &signal);
+
+	for block_size in [480, 960] {
+		let low_latency =
+			effect_with(EffectKind::NoiseSuppression, &[("low_latency", 1.0)]);
+		let mut effect = low_latency.create_effect();
+		effect.prepare(block_size);
+
+		let output = process_in_blocks(&low_latency, &signal, block_size);
+
+		assert_eq!(effect.latency_samples(), 480, "{block_size} samples");
+		assert_eq!(output[..output.len() - 480], normal[480..], "{block_size} samples");
+	}
+}
+
+#[test]
+fn low_latency_needs_blocks_of_whole_frames() {
+	let low_latency = effect_with(
+		EffectKind::NoiseSuppression,
+		&[("low_latency", 1.0), ("retroactive_grace", 30.0)],
+	);
+
+	for (block_size, latency) in [(480, 1920), (960, 1920), (512, 2400), (240, 2400)] {
+		let mut effect = low_latency.create_effect();
+		effect.prepare(block_size);
+
+		assert_eq!(effect.latency_samples(), latency, "{block_size} samples");
+	}
+	assert!(allows_low_latency(960));
+	assert!(!allows_low_latency(1024));
+}
+
+#[test]
+fn low_latency_dry_mix_is_the_input_with_the_reported_latency() {
+	let suppression = effect_with(
+		EffectKind::NoiseSuppression,
+		&[("mix", 0.0), ("low_latency", 1.0)],
+	);
+	let signal = noise(0.5, 0.48);
+
+	let output = process(&suppression, &signal);
+
+	assert_eq!(output[480..], signal[..signal.len() - 480]);
 }

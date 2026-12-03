@@ -1,6 +1,7 @@
 //! The input card: the input device, the capture mode, and the block size.
 
 use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*};
+use mic_processor::dsp::noise_suppression::allows_low_latency;
 use mic_processor::endpoints::{Endpoint, EndpointDirection};
 use mic_processor::engine::{BlockSize, CaptureMode};
 
@@ -128,10 +129,20 @@ impl MainWindow {
 				.position(|option| *option == block_size),
 			options: BlockSize::OPTIONS
 				.iter()
-				.map(|option| SelectOption {
-					label: format!("{} samples", option.sample_count()).into(),
-					detail: format!("{:.2} ms", option.duration_milliseconds()).into(),
-					..SelectOption::default()
+				.map(|option| {
+					let fits_frames = allows_low_latency(option.sample_count());
+					SelectOption {
+						label: format!("{} samples", option.sample_count()).into(),
+						detail: format!("{:.2} ms", option.duration_milliseconds())
+							.into(),
+						description: if fits_frames {
+							"Holds whole RNNoise frames, so Low latency saves 10 ms."
+								.into()
+						} else {
+							SharedString::default()
+						},
+						tone: if fits_frames { Tone::Good } else { Tone::Neutral },
+					}
 				})
 				.collect(),
 			empty_text: "No block sizes.",

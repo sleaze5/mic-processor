@@ -8,11 +8,11 @@ use gpui::{
 	AnyElement, Bounds, Context, Div, ElementId, KeyDownEvent, Pixels, SharedString,
 	Window, div, prelude::*,
 };
-use mic_processor::dsp::{Parameter, ParameterKind, Unit};
+use mic_processor::dsp::{EffectKind, Parameter, ParameterKind, Unit, noise_suppression};
 
 use super::controls::{
-	SelectOption, SelectSetup, SliderSetup, group_panel, icon_button, segmented,
-	select, slider, switch, text_tooltip,
+	SelectOption, SelectSetup, SliderSetup, Tone, group_panel, icon_button, segmented,
+	select, slider, switch, text_tooltip, toned_text,
 };
 use super::effect_card::EffectView;
 use super::keyboard::Control;
@@ -103,6 +103,26 @@ impl MainWindow {
 			})
 			.child(label)
 			.child(control)
+			.children(self.render_parameter_status(view, index))
+	}
+
+	/// A status that a parameter depends on elsewhere, such as Low latency of
+	/// RNNoise, which needs a block size of whole frames.
+	fn render_parameter_status(&self, view: &EffectView, index: usize) -> Option<Div> {
+		let is_low_latency = view.state.kind() == EffectKind::NoiseSuppression
+			&& index == noise_suppression::LOW_LATENCY;
+		if !is_low_latency || !view.state.values().is_on(index) {
+			return None;
+		}
+		let block_size = self.controller.settings().block_size.sample_count();
+		Some(if noise_suppression::allows_low_latency(block_size) {
+			toned_text("Active: 10 ms less latency", Tone::Good)
+		} else {
+			toned_text(
+				format!("Needs a block size of 480 or 960 samples, not {block_size}"),
+				Tone::Warning,
+			)
+		})
 	}
 
 	/// The control of a parameter without its label.

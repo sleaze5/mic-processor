@@ -176,8 +176,8 @@ struct MeteredEffect {
 }
 
 impl Effect for MeteredEffect {
-	fn prepare(&mut self, max_block_size: usize) {
-		self.effect.prepare(max_block_size);
+	fn prepare(&mut self, block_size: usize) {
+		self.effect.prepare(block_size);
 	}
 
 	fn process(&mut self, block: &mut [f32]) {
