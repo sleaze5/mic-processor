@@ -16,6 +16,7 @@ use mic_processor::profiles::{DEFAULT_PROFILE_NAME, Profile, ProfileError, Profi
 use mic_processor::settings::{Settings, SettingsFile, SignalView};
 
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
+use crate::startup;
 
 pub enum RouteStatus {
 	Running,
@@ -43,6 +44,7 @@ pub struct RouteController {
 	/// save.
 	notice: Option<String>,
 	is_processing: bool,
+	starts_with_windows: bool,
 }
 
 impl RouteController {
@@ -67,7 +69,9 @@ impl RouteController {
 			monitor_problem: None,
 			notice: None,
 			is_processing: true,
+			starts_with_windows: startup::starts_with_windows(),
 		};
+		startup::follow_moved_executable();
 		controller.move_channel_mix_into_profile();
 		controller.refresh_profile_names();
 		controller.refresh_endpoints();
@@ -104,6 +108,17 @@ impl RouteController {
 
 	pub fn default_playback(&self) -> Option<&EndpointId> {
 		self.default_playback.as_ref()
+	}
+
+	pub fn starts_with_windows(&self) -> bool {
+		self.starts_with_windows
+	}
+
+	pub fn set_start_with_windows(&mut self, is_on: bool) {
+		match startup::set_start_with_windows(is_on) {
+			Ok(()) => self.starts_with_windows = is_on,
+			Err(error) => self.notice = Some(error.to_string()),
+		}
 	}
 
 	pub fn is_monitoring(&self) -> bool {

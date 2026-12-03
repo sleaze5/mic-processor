@@ -42,6 +42,7 @@ use mic_processor::settings::SignalView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
+use crate::startup;
 use crate::app::{RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
 use crate::tray::{Tray, WindowHandle};
@@ -82,8 +83,12 @@ pub fn run() {
 			.map_or(DEFAULT_WINDOW_HEIGHT, |display| display.bounds().size.height);
 		let height = DEFAULT_WINDOW_HEIGHT.min(display_height - DISPLAY_MARGIN);
 		let bounds = Bounds::centered(None, size(DEFAULT_WINDOW_WIDTH, height), cx);
+		// After the sign-in, the window waits in the tray.
+		let is_shown = !startup::is_started_minimized();
 		let options = WindowOptions {
 			window_bounds: Some(WindowBounds::Windowed(bounds)),
+			show: is_shown,
+			focus: is_shown,
 			window_min_size: Some(size(px(560.0), px(560.0))),
 			titlebar: Some(TitlebarOptions {
 				title: Some(mic_processor::metadata::DISPLAY_NAME.into()),
@@ -105,7 +110,7 @@ pub fn run() {
 			}
 		})
 		.detach();
-		cx.activate(true);
+		cx.activate(is_shown);
 	});
 }
 

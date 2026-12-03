@@ -98,7 +98,8 @@ fn monitor_volume_changes_only_the_monitor() {
 
 	// -20 dB is a tenth of the amplitude of 0.5.
 	let last_half = &monitored[24_000..];
-	let amplitude = amplitude_at(last_half, tone_frequency(last_half, 48_000.0), 48_000.0);
+	let amplitude =
+		amplitude_at(last_half, tone_frequency(last_half, 48_000.0), 48_000.0);
 	assert!((amplitude - 0.05).abs() < 0.001, "amplitude {amplitude}");
 }
 

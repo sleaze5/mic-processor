@@ -1,4 +1,5 @@
-//! The menu of the tray icon: processing, monitoring, the profile, and the window.
+//! The menu of the tray icon: processing, monitoring, the profile, Start with
+//! Windows, and the window.
 
 use gpui::{
 	App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, KeyDownEvent,
@@ -10,9 +11,10 @@ use super::controls::{icon, muted_text, switch_state};
 use super::keyboard::{Control, KeyboardNavigation};
 use super::{MainWindow, icons, native_handle, theme, windows_text_scale};
 
-/// Processing, Monitoring, the title of the profiles, Open window, and Exit.
-const FIXED_ROW_COUNT: u8 = 5;
-const SEPARATOR_COUNT: f32 = 2.0;
+/// Processing, Monitoring, the title of the profiles, Start with Windows, Open
+/// window, and Exit.
+const FIXED_ROW_COUNT: u8 = 6;
+const SEPARATOR_COUNT: f32 = 3.0;
 /// A longer list of profiles scrolls.
 const MAX_VISIBLE_PROFILES: usize = 10;
 
@@ -183,6 +185,13 @@ impl Render for TrayMenu {
 			main_window.controller.set_monitoring(!is_monitoring);
 		}));
 		let profiles = self.render_profiles(&icon_font, cx);
+		let starts_with_windows = controller.starts_with_windows();
+		let startup = row("tray-startup", "Start with Windows", |row| {
+			row.child(switch_state(starts_with_windows))
+		})
+		.on_click(self.change(move |main_window| {
+			main_window.controller.set_start_with_windows(!starts_with_windows);
+		}));
 		let open_window = row("tray-open", "Open window", |row| row).on_click(
 			cx.listener(|menu, _, window, cx| {
 				if let Some(tray) = &menu.main_window.read(cx).tray {
@@ -229,6 +238,8 @@ impl Render for TrayMenu {
 					.child(muted_text("Profile")),
 			)
 			.child(profiles)
+			.child(separator())
+			.child(startup)
 			.child(separator())
 			.child(open_window)
 			.child(exit)

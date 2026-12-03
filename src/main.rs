@@ -2,6 +2,7 @@
 
 mod app;
 mod chain_editor;
+mod startup;
 mod tray;
 mod ui;
 
