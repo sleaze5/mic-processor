@@ -2,11 +2,12 @@ use std::fmt;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use super::PROCESSING_SAMPLE_RATE;
 use crate::dsp::Effect;
 
 pub const MAX_EFFECTS: usize = 32;
 /// The bypass path of the whole chain can delay up to 1 second.
-pub const MAX_CHAIN_LATENCY_SAMPLES: usize = 48_000;
+pub const MAX_CHAIN_LATENCY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
 /// A bypass switch crossfades over 10 ms. The dry path and the effect output
 /// are aligned, so the crossfade sums two copies of one signal.
 const CROSSFADE_SAMPLES: usize = 480;

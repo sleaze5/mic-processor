@@ -38,8 +38,9 @@ pub trait Effect: Send {
 	fn latency_samples(&self) -> usize;
 }
 
-/// Effects run at the sample rate of the engine.
-const SAMPLE_RATE: f32 = 48_000.0;
+/// The sample rate of every effect. The engine processes at this rate.
+pub const SAMPLE_RATE_HERTZ: u32 = 48_000;
+const SAMPLE_RATE: f32 = SAMPLE_RATE_HERTZ as f32;
 
 fn decibels_to_gain(decibels: f32) -> f32 {
 	10_f32.powf(decibels / 20.0)

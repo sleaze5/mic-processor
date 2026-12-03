@@ -6,7 +6,7 @@ use super::smoothing::SmoothedValue;
 use super::{Effect, Parameter, ParameterValues, Unit, decibels_to_gain};
 
 pub const MAX_BANDS: usize = 16;
-pub const BAND_TYPES: &[&str] = &[
+const BAND_TYPES: &[&str] = &[
 	"Peaking",
 	"Low shelf",
 	"High shelf",

@@ -177,7 +177,7 @@ impl Parameter {
 	}
 
 	/// The closest valid value, or `None` when the value is not a number.
-	pub fn validate(&self, value: f32) -> Option<f32> {
+	fn validate(&self, value: f32) -> Option<f32> {
 		if value.is_nan() {
 			return None;
 		}

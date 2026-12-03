@@ -20,10 +20,11 @@ impl BlockSize {
 		Self(960),
 		Self(1024),
 		Self(2048),
-		Self(4096),
+		Self::LARGEST,
 	];
+	pub const LARGEST: Self = Self(4096);
 
-	pub fn sample_count(self) -> usize {
+	pub const fn sample_count(self) -> usize {
 		self.0
 	}
 

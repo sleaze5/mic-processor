@@ -17,7 +17,8 @@ use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveform
 use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
 
 /// One second of processed audio, plus room for the largest block.
-const QUEUE_CAPACITY_FRAMES: usize = 48_000 + 4096;
+const QUEUE_CAPACITY_FRAMES: usize =
+	PROCESSING_SAMPLE_RATE as usize + BlockSize::LARGEST.sample_count();
 /// `rubato` calls the samples that it resamples at once a chunk. The resamplers
 /// work in chunks of 64 frames, about 1.3 ms, to add little latency.
 const RESAMPLER_CHUNK_FRAMES: usize = 64;

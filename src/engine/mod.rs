@@ -30,4 +30,4 @@ pub use waveform::{SampleRange, WaveformSpan};
 
 /// The sample rate of all processing. Every input is resampled to it, and every
 /// output is resampled from it.
-pub const PROCESSING_SAMPLE_RATE: u32 = 48_000;
+pub const PROCESSING_SAMPLE_RATE: u32 = crate::dsp::SAMPLE_RATE_HERTZ;
