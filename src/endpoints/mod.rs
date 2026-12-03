@@ -7,6 +7,7 @@ mod enumeration;
 mod monitor_selection;
 mod policy_config;
 mod route_selection;
+mod volume;
 mod watcher;
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ pub use enumeration::{
 };
 pub use monitor_selection::{MonitorBlocker, select_monitor};
 pub use route_selection::{RouteBlocker, RouteSelection, select_route};
+pub use volume::FullVolumeKeeper;
 pub use watcher::EndpointWatcher;
 
 /// The stable ID that Windows gives an endpoint. It survives restarts and

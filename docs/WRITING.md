@@ -153,6 +153,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - endpoint: In code and documents only: a Windows Core Audio render or capture endpoint with a stable endpoint ID. In UI text, write "device". Not: device (in code for an endpoint).
 - default microphone: The recording device that Windows uses by default for a role. Not: default recording device (in UI text).
 - monitor device: The playback device for monitoring. With Default, it is the default playback device of Windows.
+- volume: The gain that Windows applies to a device, or the gain of monitoring, from 0% or -60 dB to 100% or 0 dB. Not: level (for a volume), loudness.
 
 ### Route and engine
 

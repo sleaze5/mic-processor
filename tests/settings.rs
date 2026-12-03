@@ -24,6 +24,7 @@ fn customized_settings() -> Settings {
 		profile: Some("Stream".to_owned()),
 		signal_view: SignalView::Spectrum,
 		monitor_volume: MonitorVolume::nearest(-12.5),
+		keeps_full_volume: true,
 	}
 }
 
@@ -59,7 +60,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 5,
+			"version": 6,
 			"input": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"cable": {
@@ -71,6 +72,7 @@ fn saved_file_has_the_versioned_format() {
 			"profile": "Stream",
 			"signal_view": "spectrum",
 			"monitor_volume": -12.5,
+			"keeps_full_volume": true,
 		})
 	);
 }
@@ -150,6 +152,7 @@ fn version_3_file_shows_the_waveform() {
 	assert_eq!(settings.block_size, BlockSize::try_from(960).unwrap());
 	assert_eq!(settings.profile.as_deref(), Some("Stream"));
 	assert_eq!(settings.monitor_volume.decibels(), 0.0);
+	assert!(!settings.keeps_full_volume);
 }
 
 #[test]

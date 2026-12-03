@@ -4,9 +4,10 @@
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	MonitorBlocker, RouteBlocker, RouteSelection, find_default_capture_endpoint,
-	read_default_microphone_roles, find_default_render_endpoint, find_vb_audio_cables,
-	list_endpoints, select_monitor, select_route, set_default_microphone,
+	FullVolumeKeeper, MonitorBlocker, RouteBlocker, RouteSelection,
+	find_default_capture_endpoint, read_default_microphone_roles,
+	find_default_render_endpoint, find_vb_audio_cables, list_endpoints, select_monitor,
+	select_route, set_default_microphone,
 };
 use mic_processor::engine::{
 	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
@@ -46,6 +47,8 @@ pub struct RouteController {
 	notice: Option<String>,
 	is_processing: bool,
 	starts_with_windows: bool,
+	/// Keeps the virtual microphone at 100% while the setting is on.
+	full_volume_keeper: Option<FullVolumeKeeper>,
 	log: Option<Log>,
 }
 
@@ -72,6 +75,7 @@ impl RouteController {
 			notice: None,
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
+			full_volume_keeper: None,
 			log: Log::in_app_data(),
 		};
 		controller
@@ -129,6 +133,37 @@ impl RouteController {
 				);
 				self.show_notice(error.to_string());
 			},
+		}
+	}
+
+	pub fn set_keeps_full_volume(&mut self, is_on: bool) {
+		self.settings.keeps_full_volume = is_on;
+		self.save_settings();
+		self.apply_full_volume();
+	}
+
+	/// Starts or stops the keeper of the volume of the virtual microphone, for
+	/// the cable of the settings.
+	fn apply_full_volume(&mut self) {
+		let virtual_microphone = self
+			.settings
+			.cable
+			.as_ref()
+			.and_then(|cable| cable.virtual_microphone.clone())
+			.filter(|_| self.settings.keeps_full_volume);
+		if self.full_volume_keeper.as_ref().map(FullVolumeKeeper::endpoint)
+			== virtual_microphone.as_ref()
+		{
+			return;
+		}
+		self.full_volume_keeper = None;
+		if let Some(virtual_microphone) = virtual_microphone {
+			match FullVolumeKeeper::start(&virtual_microphone) {
+				Ok(keeper) => self.full_volume_keeper = Some(keeper),
+				Err(error) => {
+					self.log("could not keep the volume", &[("error", &error)]);
+				},
+			}
 		}
 	}
 
@@ -223,6 +258,9 @@ impl RouteController {
 			self.watcher.as_ref().is_some_and(EndpointWatcher::take_change);
 		if has_endpoint_change {
 			self.follow_endpoint_change();
+		}
+		if let Some(keeper) = &self.full_volume_keeper {
+			keeper.follow_changes();
 		}
 		let format_changes = self
 			.watcher
@@ -689,6 +727,7 @@ impl RouteController {
 		}
 		self.refresh_defaults();
 		self.apply_monitoring();
+		self.apply_full_volume();
 	}
 
 	/// The monitor device that the settings select, for an output device.

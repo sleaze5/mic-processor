@@ -5,6 +5,7 @@ use mic_processor::endpoints::{Endpoint, EndpointDirection, is_vb_audio_cable};
 
 use super::controls::{
 	Panel, SelectSetup, button, card, card_header, field, muted_text, notice, select,
+	switch, text_tooltip,
 };
 use super::input_panel::endpoint_option;
 use super::{MainWindow, SelectId, formats, icons};
@@ -20,10 +21,32 @@ impl MainWindow {
 			.controller
 			.endpoint(settings.cable.as_ref().map(|cable| &cable.output));
 		let roles = self.controller.default_roles();
+		let has_virtual_microphone = settings
+			.cable
+			.as_ref()
+			.is_some_and(|cable| cable.virtual_microphone.is_some());
+		let keeps_full_volume = settings.keeps_full_volume;
 		let has_split_roles =
 			self.controller.default_microphone().is_some() && !roles.is_every_role();
 		card(card_header(&self.icon_font, icons::SPEAKERS, "Output", div()))
 			.child(self.render_output_picker(window, cx))
+			.when(has_virtual_microphone, |card| {
+				card.child(
+					div()
+						.id("full-volume")
+						.flex()
+						.tooltip(text_tooltip(
+							"Raises the recording volume of the virtual microphone in Windows to 100% each time an app or Windows lowers it, so that apps record the processed level. It never changes the mute",
+						))
+						.child(
+							switch("full-volume-switch", "Keep the virtual microphone at 100%", keeps_full_volume)
+								.on_click(cx.listener(move |main_window, _, _, cx| {
+									main_window.controller.set_keeps_full_volume(!keeps_full_volume);
+									cx.notify();
+								})),
+						),
+				)
+			})
 			.when(output.is_some_and(|output| !is_vb_audio_cable(output)), |card| {
 				card.child(notice(
 					&self.icon_font,
