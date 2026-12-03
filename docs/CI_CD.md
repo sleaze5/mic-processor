@@ -13,7 +13,7 @@ This file gives the rules for the version, the workflows, releases, and dependen
 
 ## Workflows
 
-No workflows exist yet. The plan is GitHub Actions that build Windows x64 releases.
+GitHub Actions run the checks on Windows x64. Release builds come later.
 
 - CI runs the same `cargo xtask` tasks as a local build.
 - Define each step once, and reuse it in every workflow that needs it.
@@ -22,7 +22,9 @@ No workflows exist yet. The plan is GitHub Actions that build Windows x64 releas
 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
-The list is empty. Add an entry for each workflow and action when it exists.
+- `.github/workflows/ci.yml`: runs `cargo xtask format --check`, `cargo xtask check`, and `cargo xtask test` on `windows-latest` for each push to `main` and each pull request.
+- `actions/checkout`: checks out the repository.
+- `Swatinem/rust-cache`: keeps the Cargo registry and the build between runs, because GPUI takes long to build.
 
 ## Releases
 
