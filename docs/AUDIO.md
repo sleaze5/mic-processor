@@ -34,6 +34,7 @@ These rules apply to every audio thread.
 - Pass meters and parameters through atomics.
 - Drop an old effect instance off the audio thread.
 - Use event-driven WASAPI streams, and register each audio thread with the MMCSS Pro Audio task.
+- Flush subnormal numbers to zero on each audio thread, because decaying filters reach them in silence and x64 processors compute them many times slower.
 
 ## Capture modes
 
@@ -96,6 +97,7 @@ The effects are Preamp, Parametric EQ, True Peak Limiter, Noise Gate / Expander,
 - [ ] The internal format stays 48 kHz mono Float32, and no text claims a format for the virtual microphone.
 - [ ] The input device is never the virtual microphone of the selected cable.
 - [ ] Code on audio threads allocates nothing, takes no lock, makes no blocking call, does no I/O or logging, and has bounded loops.
+- [ ] Each audio thread flushes subnormal numbers to zero.
 - [ ] Buffers are preallocated at route creation. Audio crosses threads only through bounded `rtrb` queues, and meters and parameters use atomics.
 - [ ] A capture mode fallback is visible, and Exclusive is never overridden.
 - [ ] The block size stays independent of the device buffers and the fixed sizes of effects, and no text calls it the total latency.
