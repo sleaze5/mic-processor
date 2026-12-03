@@ -67,6 +67,7 @@ pub(super) struct TruePeakLimiter {
 	/// The released gains in the lookahead window, for their average.
 	window: Vec<f32>,
 	window_sum: f64,
+	window_slot: usize,
 	position: usize,
 	input_gain: SmoothedValue,
 	ceiling: SmoothedValue,
@@ -82,6 +83,7 @@ impl TruePeakLimiter {
 			released_gain: 1.0,
 			window: Vec::new(),
 			window_sum: 0.0,
+			window_slot: 0,
 			position: 0,
 			input_gain: SmoothedValue::new(decibels_to_gain(values.get(INPUT_GAIN))),
 			ceiling: SmoothedValue::new(decibels_to_gain(values.get(CEILING))),
@@ -107,9 +109,11 @@ impl TruePeakLimiter {
 	/// The average over the window reaches a held gain exactly when its peak leaves
 	/// the delay.
 	fn average(&mut self, gain: f32) -> f32 {
-		let slot = self.position % self.lookahead_samples;
+		let slot = self.window_slot;
 		self.window_sum += f64::from(gain) - f64::from(self.window[slot]);
 		self.window[slot] = gain;
+		self.window_slot =
+			if slot + 1 == self.lookahead_samples { 0 } else { slot + 1 };
 		#[expect(clippy::cast_possible_truncation, reason = "A gain fits in f32.")]
 		let average = (self.window_sum / self.lookahead_samples as f64) as f32;
 		average
@@ -155,6 +159,7 @@ impl Effect for TruePeakLimiter {
 		self.released_gain = 1.0;
 		self.window.fill(1.0);
 		self.window_sum = self.lookahead_samples as f64;
+		self.window_slot = 0;
 		self.position = 0;
 		self.input_gain.finish();
 		self.ceiling.finish();
@@ -172,6 +177,9 @@ struct TruePeakDetector {
 	/// Every sample is written twice, so that the last ones are contiguous.
 	history: [f32; 2 * TAP_COUNT],
 	position: usize,
+	/// The largest magnitude in the history, and how many samples ago it arrived.
+	largest_magnitude: f32,
+	largest_age: usize,
 	previous_peak: f32,
 	/// The largest factor by which a point can exceed the largest sample.
 	largest_overshoot: f32,
@@ -188,6 +196,8 @@ impl TruePeakDetector {
 			taps,
 			history: [0.0; 2 * TAP_COUNT],
 			position: 0,
+			largest_magnitude: 0.0,
+			largest_age: 0,
 			previous_peak: 0.0,
 			largest_overshoot,
 		}
@@ -195,7 +205,33 @@ impl TruePeakDetector {
 
 	fn reset(&mut self) {
 		self.history.fill(0.0);
+		self.largest_magnitude = 0.0;
+		self.largest_age = 0;
 		self.previous_peak = 0.0;
+	}
+
+	/// Follows the largest magnitude of the history after `sample` arrived. It
+	/// searches the history only when the largest one leaves it.
+	fn follow_largest_magnitude(&mut self, sample: f32) {
+		if sample.abs() >= self.largest_magnitude {
+			self.largest_magnitude = sample.abs();
+			self.largest_age = 0;
+			return;
+		}
+		self.largest_age += 1;
+		if self.largest_age < TAP_COUNT {
+			return;
+		}
+		let history = &self.history[self.position..self.position + TAP_COUNT];
+		let (oldest_index, magnitude) = history
+			.iter()
+			.map(|past| past.abs())
+			.enumerate()
+			.fold((0, 0.0), |largest, (index, magnitude)| {
+				if magnitude >= largest.1 { (index, magnitude) } else { largest }
+			});
+		self.largest_magnitude = magnitude;
+		self.largest_age = TAP_COUNT - 1 - oldest_index;
 	}
 
 	/// The true peak around one delayed sample, or a smaller value when no point
@@ -203,14 +239,13 @@ impl TruePeakDetector {
 	fn next_peak(&mut self, sample: f32, ceiling: f32) -> f32 {
 		self.history[self.position] = sample;
 		self.history[self.position + TAP_COUNT] = sample;
-		self.position = (self.position + 1) % TAP_COUNT;
+		self.position =
+			if self.position + 1 == TAP_COUNT { 0 } else { self.position + 1 };
+		self.follow_largest_magnitude(sample);
 		let history = &self.history[self.position..self.position + TAP_COUNT];
-		let sample_peak =
-			history.iter().fold(0.0_f32, |peak, past| peak.max(past.abs()));
-		let peak = if sample_peak * self.largest_overshoot * DETECTOR_MARGIN <= ceiling
-		{
-			0.0
-		} else {
+		let can_reach_ceiling =
+			self.largest_magnitude * self.largest_overshoot * DETECTOR_MARGIN > ceiling;
+		let peak = if can_reach_ceiling {
 			self.taps
 				.iter()
 				.map(|phase| {
@@ -222,6 +257,8 @@ impl TruePeakDetector {
 						.abs()
 				})
 				.fold(0.0, f32::max)
+		} else {
+			0.0
 		};
 		// A sample takes part in the intervals on both of its sides.
 		let surrounding_peak = peak.max(self.previous_peak);
