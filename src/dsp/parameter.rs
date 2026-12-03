@@ -250,6 +250,19 @@ impl Parameter {
 		}
 	}
 
+	/// The value with its unit, such as "6.0 dB" or "4.0:1".
+	pub fn format_value_with_unit(&self, value: f32) -> String {
+		let number = self.format_value(value);
+		match self.kind {
+			ParameterKind::Number { unit: Unit::Ratio, .. } => {
+				format!("{number}{}", Unit::Ratio.symbol())
+			},
+			ParameterKind::Number { unit: Unit::None, .. } => number,
+			ParameterKind::Number { unit, .. } => format!("{number} {}", unit.symbol()),
+			_ => number,
+		}
+	}
+
 	/// The valid value that a typed text means. It accepts a comma as the decimal
 	/// point, a unit after the number, and "k" for a factor of 1000.
 	pub fn parse(&self, text: &str) -> Option<f32> {

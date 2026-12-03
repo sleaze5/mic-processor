@@ -5,14 +5,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-	AnyElement, Bounds, Context, Div, ElementId, KeyDownEvent, Pixels, SharedString,
-	Window, div, prelude::*,
+	AnyElement, AnyView, App, Bounds, Context, Div, ElementId, KeyDownEvent, Pixels,
+	SharedString, Window, div, prelude::*,
 };
 use mic_processor::dsp::{EffectKind, Parameter, ParameterKind, Unit, noise_suppression};
 
 use super::controls::{
 	SelectOption, SelectSetup, SliderSetup, Tone, group_panel, icon_button, segmented,
-	select, slider, switch, text_tooltip, toned_text,
+	muted_text, select, slider, switch, toned_text, tooltip_surface,
 };
 use super::effect_card::EffectView;
 use super::keyboard::Control;
@@ -24,6 +24,67 @@ const MAX_SEGMENTS: usize = 4;
 
 /// One parameter of one effect.
 pub(super) type ParameterId = (EffectKey, usize);
+
+/// What a parameter does exactly, its options, and its range, default, and key,
+/// so that a user can tune it or describe it to someone else.
+fn parameter_tooltip(
+	parameter: &'static Parameter,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+	move |_, cx| cx.new(|_| ParameterTooltip(parameter)).into()
+}
+
+struct ParameterTooltip(&'static Parameter);
+
+impl Render for ParameterTooltip {
+	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+		let parameter = self.0;
+		let options: Vec<Div> = match parameter.kind {
+			ParameterKind::Choice(options) => options
+				.iter()
+				.zip(parameter.option_descriptions)
+				.map(|(option, description)| {
+					div().child(format!("{option}: {description}"))
+				})
+				.collect(),
+			_ => Vec::new(),
+		};
+		tooltip_surface()
+			.flex()
+			.flex_col()
+			.gap_1()
+			.child(div().font_weight(gpui::FontWeight::MEDIUM).child(parameter.label))
+			.when(!parameter.description.is_empty(), |tooltip| {
+				tooltip.child(div().child(parameter.description))
+			})
+			.children(options)
+			.child(
+				muted_text(parameter_facts(parameter))
+					.font_family(theme::MONOSPACE_FONT),
+			)
+	}
+}
+
+/// The range, the default, and the key of a parameter, such as "Range: -60.0 to
+/// 40.0 dB · Default: 0.0 dB · Key: gain".
+fn parameter_facts(parameter: &Parameter) -> String {
+	let mut facts = Vec::new();
+	if let ParameterKind::Number { minimum, maximum, .. } = parameter.kind {
+		facts.push(format!(
+			"Range: {} to {}",
+			parameter.format_value(minimum),
+			parameter.format_value_with_unit(maximum)
+		));
+	}
+	facts.push(format!(
+		"Default: {}",
+		parameter.format_value_with_unit(parameter.default)
+	));
+	if !parameter.is_in_presets {
+		facts.push("Presets keep it".to_owned());
+	}
+	facts.push(format!("Key: {}", parameter.key));
+	facts.join(" · ")
+}
 
 /// The text that the user types into the value of a parameter.
 pub(super) struct ValueEdit {
@@ -88,9 +149,7 @@ impl MainWindow {
 			.flex_none()
 			.text_xs()
 			.child(parameter.label)
-			.when(!parameter.description.is_empty(), |label| {
-				label.tooltip(text_tooltip(parameter.description))
-			});
+			.tooltip(parameter_tooltip(parameter));
 		div()
 			.flex()
 			.w_full()

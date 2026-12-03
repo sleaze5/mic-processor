@@ -1,4 +1,4 @@
-use mic_processor::dsp::{EffectKind, EffectState};
+use mic_processor::dsp::{EffectKind, EffectState, ParameterKind};
 
 use crate::measurement::set;
 
@@ -48,5 +48,30 @@ fn presets_keep_a_setting_that_keeps_the_sound() {
 
 		assert!(state.values().is_on(1), "{}", preset.name);
 		assert_eq!(state.applied_preset(), Some(preset), "{}", preset.name);
+	}
+}
+
+#[test]
+fn every_parameter_and_option_is_described() {
+	for kind in EffectKind::ALL {
+		for parameter in EffectState::new(kind).values().parameters() {
+			assert!(
+				!parameter.description.is_empty(),
+				"{}: {}",
+				kind.name(),
+				parameter.key
+			);
+			if let ParameterKind::Choice(options) = parameter.kind
+				&& !parameter.option_descriptions.is_empty()
+			{
+				assert_eq!(
+					parameter.option_descriptions.len(),
+					options.len(),
+					"{}: {}",
+					kind.name(),
+					parameter.key
+				);
+			}
+		}
 	}
 }

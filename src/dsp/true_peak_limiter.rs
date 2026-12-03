@@ -18,7 +18,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			0.0,
 		)
 		.in_group("Level")
-		.described("Raises the signal into the ceiling."),
+		.described("Multiplies the signal before the limiter. A higher gain pushes more peaks into the ceiling, which makes the voice louder and denser."),
 		Parameter::number(
 			"ceiling",
 			"Ceiling",
@@ -27,7 +27,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-1.0,
 		)
 		.in_group("Level")
-		.described("No true peak leaves the limiter above this level."),
+		.described("The highest level that the output reaches, including the peaks between samples, which the limiter finds at 8 points per sample as ITU-R BS.1770 describes. A later resampler of Windows can still make new peaks slightly above it, so -1 dBTP leaves room."),
 		Parameter::number(
 			"release",
 			"Release",
@@ -37,11 +37,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.in_group("Timing")
-		.described("How fast the gain returns after a peak."),
+		.described("How fast the gain returns after a peak. After this time, 63% of the gain reduction is gone. A short release sounds louder but can distort low voices. A long release sounds smoother."),
 		Parameter::switch("automatic_release", "Automatic release", false)
 			.in_group("Timing")
 			.described(
-				"Releases slower after long passages of limiting than after short peaks.",
+				"Adds a slow gain that follows long passages of limiting: it falls in 400 ms and returns in 1500 ms. The limiter uses the lower gain, so a short peak returns with Release, and a long loud passage returns slowly without pumping.",
 			),
 		lookahead_parameter(1.0, DEFAULT_LOOKAHEAD_MILLISECONDS),
 	]

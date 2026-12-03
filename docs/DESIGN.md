@@ -87,7 +87,7 @@ The user must never see UI that looks like a default Windows dialog or control. 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
 - `src/ui/title_bar.rs`: the title bar with the status dot, the drag area, and the window controls.
-- `src/ui/controls.rs`: `Panel` with its title strip, as `card` for each part of the route and as `chain_stage` for one step of the chain, `card_header` for the strip, `group_panel` for related parameters of an effect, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `disabled_button` with a tooltip that says why, `icon_button` with a tooltip that names its action, `switch` and its `switch_state`, `segmented`, `select`, a picker through the detail line of `select`, `slider`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/controls.rs`: `Panel` with its title strip, as `card` for each part of the route and as `chain_stage` for one step of the chain, `card_header` for the strip, `group_panel` for related parameters of an effect, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `disabled_button` with a tooltip that says why, `icon_button` with a tooltip that names its action, `switch` and its `switch_state`, `segmented`, `select` with toned option descriptions, a picker through the detail line of `select`, `slider`, `scroll_indicator`, `toned_text` for a short status in the color of its tone, `text_tooltip`, and `tooltip_surface` for the box of every tooltip.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus border, and the scroll position that keeps the focus visible.
 - `src/ui/effect_card.rs`: one effect of the chain, with its header, its description and preset select, meters, and parameters.
 - `src/ui/effect_drag.rs`: the grip strip of an effect, the preview while the user drags it, and the line where it lands.
@@ -96,7 +96,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/profile_panel.rs`: the profile strip of the chain, with the selection, its actions, and the forms of the actions that need a name or a confirmation.
 - `src/ui/tray_menu.rs`: the menu of the tray icon, with processing, monitoring, the profiles, Open window, and Exit.
 - `src/ui/text_field.rs`: a field for one line of text, such as the name of a profile.
-- `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter.
+- `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter, the tooltip of its label with its exact behavior, options, range, default, and key, and the status of a parameter that depends on another setting.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.

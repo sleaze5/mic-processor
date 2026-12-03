@@ -20,18 +20,18 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-20.0,
 		)
 		.in_group("Curve")
-		.described("Compression starts at this level."),
+		.described("The detected level at which compression starts, at the middle of the knee."),
 		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 100.0), 4.0)
 			.logarithmic()
 			.in_group("Curve")
-			.described("How much of the level above the threshold remains."),
+			.described("How many dB above the threshold go in for each dB that comes out. At 4:1, a level 8 dB above the threshold comes out 2 dB above it. At 20:1 and higher, it acts like a limiter."),
 		Parameter::number("knee", "Knee", Unit::Decibels, (0.0, 24.0), 6.0)
 			.in_group("Curve")
-			.described("The width of the soft start around the threshold."),
+			.described("The width of the soft start, centered on the threshold. At 6 dB, compression starts 3 dB below the threshold and reaches the full ratio 3 dB above it. At 0 dB, it starts at once."),
 		Parameter::number("attack", "Attack", Unit::Milliseconds, (0.1, 500.0), 5.0)
 			.logarithmic()
 			.in_group("Timing")
-			.described("How fast compression increases."),
+			.described("How fast compression increases. After this time, 63% of the gain reduction applies. A longer attack lets the start of words through, which keeps them clear."),
 		Parameter::number(
 			"release",
 			"Release",
@@ -41,11 +41,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.in_group("Timing")
-		.described("How fast compression decreases."),
+		.described("How fast compression decreases. After this time, 63% of the gain reduction is gone. A short release sounds louder but can pump."),
 		Parameter::switch("automatic_release", "Automatic release", false)
 			.in_group("Timing")
 			.described(
-				"Releases slower after long loud passages than after short peaks.",
+				"Adds a slow envelope that follows long loud passages: it rises in 400 ms and falls in 1500 ms. The compressor uses the larger reduction, so a short peak releases with Release, and a long loud passage releases slowly without pumping.",
 			),
 		lookahead_parameter(0.0, 0.0),
 	];
@@ -53,10 +53,10 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	parameters.extend([
 		Parameter::number("makeup", "Makeup gain", Unit::Decibels, (-20.0, 40.0), 0.0)
 			.in_group("Output")
-			.described("Raises the compressed signal."),
+			.described("Multiplies the compressed signal, to bring back the level that compression took."),
 		Parameter::switch("automatic_makeup", "Automatic makeup", false)
 			.in_group("Output")
-			.described("Adds half of the compression of a full-scale signal."),
+			.described("Adds half of the gain reduction that a signal at 0 dBFS gets, on top of Makeup gain. It follows Threshold, Ratio, and Knee."),
 	]);
 	parameters.extend(level_parameters());
 	parameters

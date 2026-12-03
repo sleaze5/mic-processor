@@ -17,13 +17,13 @@ const BAND_TYPES: &[&str] = &[
 ];
 /// What each type does, in the order of `BAND_TYPES`.
 const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
-	"Raises or lowers a range around the frequency.",
-	"Raises or lowers everything below the frequency.",
-	"Raises or lowers everything above the frequency.",
-	"Removes everything below the frequency, such as rumble.",
-	"Removes everything above the frequency, such as hiss.",
-	"Removes a narrow range at the frequency, such as hum.",
-	"Keeps only a range around the frequency.",
+	"Raises or lowers a bell-shaped range around the frequency by Gain.",
+	"Raises or lowers everything below the frequency by Gain, and half of Gain at the frequency.",
+	"Raises or lowers everything above the frequency by Gain, and half of Gain at the frequency.",
+	"Removes everything below the frequency, such as rumble. With the default Q, it is 3 dB lower at the frequency.",
+	"Removes everything above the frequency, such as hiss. With the default Q, it is 3 dB lower at the frequency.",
+	"Removes a narrow range at the frequency, such as hum at 50 or 60 Hz.",
+	"Keeps only a range around the frequency, and removes the rest.",
 ];
 pub const PEAKING: usize = 0;
 /// The index of the octaves in the choice of the bandwidth unit.
@@ -131,7 +131,8 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		Unit::Decibels,
 		(-30.0, 30.0),
 		0.0,
-	));
+	)
+	.described("Raises or lowers the whole output of the equalizer, such as to make up for its boosts or cuts."));
 	parameters
 });
 
@@ -140,9 +141,13 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 	let (band_type, frequency) =
 		DEFAULT_BANDS.get(band).copied().unwrap_or((PEAKING, 1000.0));
 	[
-		Parameter::switch(key("is_used"), "Band", band < DEFAULT_BANDS.len()),
-		Parameter::switch(key("is_on"), "On", true),
+		Parameter::switch(key("is_used"), "Band", band < DEFAULT_BANDS.len())
+			.described("Adds the band to the equalizer. An unused band costs no processing."),
+		Parameter::switch(key("is_on"), "On", true).described(
+			"Turns the band off without losing its values. A band that is off costs no processing.",
+		),
 		Parameter::choice(key("type"), "Type", BAND_TYPES, band_type)
+			.described("The shape of the band.")
 			.describing_options(BAND_TYPE_DESCRIPTIONS),
 		Parameter::number(
 			key("frequency"),
@@ -152,20 +157,29 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			frequency,
 		)
 		.logarithmic()
-		.with_decimals(0),
-		Parameter::number(key("gain"), "Gain", Unit::Decibels, (-30.0, 30.0), 0.0),
-		Parameter::choice(key("bandwidth_unit"), "Bandwidth in", &["Q", "Octaves"], 0),
+		.with_decimals(0)
+		.described(
+			"The center of a peaking, notch, or band-pass band, the middle of a shelf, or the corner of a pass filter.",
+		),
+		Parameter::number(key("gain"), "Gain", Unit::Decibels, (-30.0, 30.0), 0.0)
+			.described(
+				"Peaking and shelves only. How much the band raises or lowers its range. A band at 0 dB costs no processing.",
+			),
+		Parameter::choice(key("bandwidth_unit"), "Bandwidth in", &["Q", "Octaves"], 0)
+			.described("Whether the width is set as Q or in octaves. A change keeps the response."),
 		Parameter::number(key("q"), "Q", Unit::None, (0.1, 40.0), BUTTERWORTH_Q)
 			.logarithmic()
 			.with_decimals(3)
 			.described(
-				"A higher value makes the band narrower. For a pass filter, it raises the resonance at the frequency.",
+				"The width as a quality factor. A higher value makes the band narrower: Q 1.414 spans about 1 octave, and Q 4.3 about 1/3 octave. For a pass filter, 0.707 is flat, and a higher value adds a resonant peak at the frequency.",
 			),
 		Parameter::number(key("octaves"), "Bandwidth", Unit::Octaves, (0.03, 8.0), 1.9)
 			.logarithmic()
 			.with_decimals(3)
-			.described("A higher value makes the band wider."),
-		Parameter::choice(key("slope"), "Slope per octave", SLOPES, 0),
+			.described("The width in octaves. 1 octave spans from 0.71 to 1.41 times the frequency. A higher value makes the band wider."),
+		Parameter::choice(key("slope"), "Slope per octave", SLOPES, 0).described(
+			"Pass filters only. How steeply the filter removes sound past the frequency, as a Butterworth filter: 12 dB is gentle, and 48 dB is steep.",
+		),
 	]
 }
 

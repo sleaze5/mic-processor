@@ -27,6 +27,7 @@ pub const MENU_MARGIN: Pixels = px(8.0);
 pub const MENU_MIN_WIDTH: Rems = Rems(17.5);
 pub const MENU_MAX_WIDTH: Rems = Rems(30.0);
 pub const MENU_MAX_HEIGHT: Rems = Rems(21.25);
+pub const TOOLTIP_MAX_WIDTH: Rems = Rems(24.0);
 pub const WAVEFORM_HEIGHT: Rems = Rems(7.0);
 pub const MONITORING_WIDTH: Rems = Rems(19.0);
 /// Below this width, monitoring moves above the waveforms.

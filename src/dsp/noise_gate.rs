@@ -13,8 +13,12 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters = vec![
 		Parameter::choice("mode", "Mode", &["Gate", "Expander"], 0)
 			.in_group("Curve")
+			.describing_options(&[
+				"Below the threshold, it lowers the sound by Range.",
+				"Below the threshold, it lowers the sound by Ratio, up to Range.",
+			])
 			.described(
-				"The gate closes fully. The expander lowers quiet sound in proportion.",
+				"What happens below the threshold. Gate lowers the sound by Range. Expander lowers it by Ratio, up to Range, which sounds more natural.",
 			),
 		Parameter::number(
 			"threshold",
@@ -24,7 +28,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-45.0,
 		)
 		.in_group("Curve")
-		.described("Sound above this level opens the gate."),
+		.described("The gate opens when the detected level reaches this level. Set it between the level of the room noise and the quietest parts of the voice."),
 		Parameter::number(
 			"hysteresis",
 			"Hysteresis",
@@ -34,23 +38,23 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.in_group("Curve")
 		.described(
-			"The gate closes at this offset from the threshold, so that it does not flutter.",
+			"An open gate closes only below the threshold plus this offset. At -4 dB and a threshold of -45 dBFS, the gate opens at -45 dBFS and closes at -49 dBFS. It keeps a level near the threshold from fluttering the gate.",
 		),
 		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
 			.logarithmic()
 			.active_when("mode", EXPANDER)
 			.in_group("Curve")
-			.described("How steeply the expander lowers sound below the threshold."),
+			.described("Expander only. Each dB below the threshold comes out this many dB below it. At 3:1, a level 10 dB below the threshold comes out 30 dB below it, so it is lowered by 20 dB."),
 		Parameter::number("range", "Range", Unit::Decibels, (0.0, 90.0), 40.0)
 			.in_group("Curve")
-			.described("The most that a closed gate lowers the sound."),
+			.described("The most that the gate lowers the sound. A gate with 40 dB lowers closed sound by 40 dB. A smaller range keeps some room sound, which sounds more natural."),
 		Parameter::number("attack", "Attack", Unit::Milliseconds, (0.1, 200.0), 2.0)
 			.logarithmic()
 			.in_group("Timing")
-			.described("How fast the gate opens."),
+			.described("How fast the gate opens. After this time, 63% of the attenuation is gone. A short attack keeps the start of words. Below 1 ms, it can click on low sounds."),
 		Parameter::number("hold", "Hold", Unit::Milliseconds, (0.0, 2000.0), 100.0)
 			.in_group("Timing")
-			.described("How long the gate stays open after the sound."),
+			.described("How long the gate stays open after the level falls below the closing level, so that it does not close between syllables."),
 		Parameter::number(
 			"release",
 			"Release",
@@ -60,7 +64,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.in_group("Timing")
-		.described("How fast the gate closes."),
+		.described("How fast the gate closes after Hold. After this time, 63% of the attenuation applies. A long release lets the ends of words fade naturally."),
 		lookahead_parameter(0.0, 0.0),
 	];
 	parameters.extend(detector_parameters());

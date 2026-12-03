@@ -421,18 +421,22 @@ struct TextTooltip(SharedString);
 
 impl Render for TextTooltip {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-		div()
-			.max_w(px(360.0))
-			.px_2()
-			.py_1()
-			.rounded(theme::RADIUS)
-			.bg(theme::overlay())
-			.border_1()
-			.border_color(theme::border_strong())
-			.text_xs()
-			.text_color(theme::text())
-			.child(self.0.clone())
+		tooltip_surface().child(self.0.clone())
 	}
+}
+
+/// The box of every tooltip.
+pub fn tooltip_surface() -> Div {
+	div()
+		.max_w(theme::TOOLTIP_MAX_WIDTH)
+		.px_2()
+		.py_1()
+		.rounded(theme::RADIUS)
+		.bg(theme::overlay())
+		.border_1()
+		.border_color(theme::border_strong())
+		.text_xs()
+		.text_color(theme::text())
 }
 
 #[derive(Default)]

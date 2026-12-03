@@ -1,9 +1,7 @@
 //! One effect of the chain: its order, its bypass, its meters, and its parameters.
 
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
-use mic_processor::dsp::{
-	EffectKind, EffectLevels, EffectState, Parameter, ParameterKind, Unit,
-};
+use mic_processor::dsp::{EffectKind, EffectLevels, EffectState, ParameterKind};
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
@@ -416,24 +414,11 @@ fn summary(state: &EffectState) -> String {
 				format!(
 					"{} {}",
 					parameter.label,
-					value_text(parameter, values.get(index))
+					parameter.format_value_with_unit(values.get(index))
 				)
 			})
 			.take(SUMMARY_VALUE_COUNT)
 			.collect()
 	};
 	preset.into_iter().chain(value_texts).collect::<Vec<_>>().join(" · ")
-}
-
-/// A value with its unit, such as "6.0 dB" or "4.0:1".
-fn value_text(parameter: &Parameter, value: f32) -> String {
-	let number = parameter.format_value(value);
-	match parameter.kind {
-		ParameterKind::Number { unit: Unit::Ratio, .. } => {
-			format!("{number}{}", Unit::Ratio.symbol())
-		},
-		ParameterKind::Number { unit: Unit::None, .. } => number,
-		ParameterKind::Number { unit, .. } => format!("{number} {}", unit.symbol()),
-		_ => number,
-	}
 }
