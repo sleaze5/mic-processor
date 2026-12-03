@@ -43,6 +43,7 @@ pub const TRAY_MENU_WIDTH: Rems = Rems(15.0);
 pub const TRAY_MENU_PADDING: Pixels = px(4.0);
 pub const MENU_ROW_HEIGHT: Rems = Rems(1.75);
 pub const PROFILE_WIDTH: Rems = Rems(14.0);
+pub const PRESET_WIDTH: Rems = Rems(11.0);
 pub const FILTER_TYPE_WIDTH: Rems = Rems(9.0);
 pub const EQUALIZER_NODE_SIZE: Pixels = px(20.0);
 pub const METER_TEXT_WIDTH: Rems = Rems(3.5);

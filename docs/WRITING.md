@@ -182,6 +182,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.
 - monitoring: The app plays the processed signal on a monitor device, so that the user can listen to it. Not: listening, sidetone, loopback.
 - profile: A saved set of sound settings. Not: preset (for a user profile), config.
+- preset: A built-in set of parameter values for one effect. Custom means that the values match no preset. Not: profile (for a preset), template.
 - settings: The app options that are not part of a profile.
 - notice: A message in the window that the user should act on or know. Not: banner, alert, toast.
 

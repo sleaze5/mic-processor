@@ -1,7 +1,7 @@
 //! The lifecycle of the route: settings, endpoints, the engine, monitoring, and
 //! the default microphone of Windows.
 
-use mic_processor::dsp::EffectKind;
+use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
 	MonitorBlocker, RouteBlocker, RouteSelection, find_default_capture_endpoint,
@@ -397,17 +397,40 @@ impl RouteController {
 
 	/// Sets every parameter of an effect back to its default.
 	pub fn reset_effect(&mut self, key: EffectKey) {
+		self.change_every_parameter(key, |state| state.values().reset_all());
+	}
+
+	/// Sets the parameters of an effect to one of its presets.
+	pub fn apply_preset(&mut self, key: EffectKey, preset_index: usize) {
+		self.change_every_parameter(key, |state| {
+			if let Some(preset) = state.kind().presets().get(preset_index) {
+				state.apply_preset(preset);
+			}
+		});
+	}
+
+	/// Changes any parameters of an effect at once. Only a changed value that sets
+	/// the latency prepares the effect again, because that restarts its sound.
+	fn change_every_parameter(
+		&mut self,
+		key: EffectKey,
+		change: impl FnOnce(&EffectState),
+	) {
 		let Some(effect) = self.chain_editor.find(key) else {
 			return;
 		};
-		effect.state.values().reset_all();
-		let can_change_latency = effect
-			.state
-			.values()
-			.parameters()
-			.iter()
-			.any(|parameter| parameter.can_change_latency);
-		self.finish_parameter_change(key, can_change_latency);
+		let latency_values = |state: &EffectState| -> Vec<u32> {
+			let values = state.values();
+			(0..values.parameters().len())
+				.filter(|index| values.parameters()[*index].can_change_latency)
+				.map(|index| values.get(index).to_bits())
+				.collect()
+		};
+		let latency_values_before = latency_values(&effect.state);
+		change(&effect.state);
+		let has_changed_latency =
+			latency_values(&effect.state) != latency_values_before;
+		self.finish_parameter_change(key, has_changed_latency);
 	}
 
 	/// Saves the parameters, and prepares the effect again after a change of its

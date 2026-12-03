@@ -134,6 +134,7 @@ enum SelectId {
 	AddEffect,
 	ChannelMix,
 	Profile,
+	Preset(EffectKey),
 	Parameter(ParameterId),
 }
 

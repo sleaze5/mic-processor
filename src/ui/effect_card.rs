@@ -1,7 +1,9 @@
 //! One effect of the chain: its order, its bypass, its meters, and its parameters.
 
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
-use mic_processor::dsp::{EffectKind, EffectLevels, EffectState, ParameterKind};
+use mic_processor::dsp::{
+	EffectKind, EffectLevels, EffectState, Parameter, ParameterKind, Unit,
+};
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
@@ -94,6 +96,7 @@ impl MainWindow {
 		if !is_expanded {
 			return card;
 		}
+		let card = card.child(self.render_effect_introduction(view, window, cx));
 		if view.state.kind() == EffectKind::ParametricEq {
 			return card.child(self.render_equalizer(view, window, cx));
 		}
@@ -227,6 +230,75 @@ impl MainWindow {
 		)
 	}
 
+	/// What the effect does, for a new user, and its presets.
+	fn render_effect_introduction(
+		&self,
+		view: &EffectView,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Div {
+		let kind = view.state.kind();
+		div()
+			.flex()
+			.items_center()
+			.gap_2()
+			.child(muted_text(kind.description()).flex_1().min_w_0())
+			.when(!kind.presets().is_empty(), |row| {
+				row.child(muted_text("Preset").flex_none()).child(
+					div()
+						.w(theme::PRESET_WIDTH)
+						.flex_none()
+						.child(self.render_preset_select(view, window, cx)),
+				)
+			})
+	}
+
+	/// The presets of the effect. It shows Custom while the values match no preset.
+	fn render_preset_select(
+		&self,
+		view: &EffectView,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let key = view.key;
+		let presets = view.state.kind().presets();
+		let applied = view.state.applied_preset();
+		let select_id = SelectId::Preset(key);
+		let setup = SelectSetup {
+			id: SharedString::from(format!("effect-{}-preset", key.number())),
+			selected_label: applied.map_or("Custom", |preset| preset.name).into(),
+			selected_detail: None,
+			selected_index: applied.and_then(|applied| {
+				presets.iter().position(|preset| preset == applied)
+			}),
+			options: presets
+				.iter()
+				.map(|preset| SelectOption {
+					label: preset.name.into(),
+					description: preset.description.into(),
+					..SelectOption::default()
+				})
+				.collect(),
+			empty_text: "No presets.",
+			open_menu: self.open_menu_of(select_id),
+			should_open_upward: false,
+			icon_font: self.icon_font.clone(),
+		};
+		select(
+			setup,
+			move |main_window: &mut Self, event, window, cx| {
+				if let Some(index) =
+					main_window.follow_select_event(select_id, event, window, cx)
+				{
+					main_window.controller.apply_preset(key, index);
+					main_window.effect_panels.selected_bands.remove(&key);
+				}
+			},
+			window,
+			cx,
+		)
+	}
+
 	/// The menu that adds an effect at the end of the chain.
 	pub(super) fn render_add_effect(
 		&self,
@@ -242,6 +314,7 @@ impl MainWindow {
 				.iter()
 				.map(|kind| SelectOption {
 					label: kind.name().into(),
+					description: kind.description().into(),
 					..SelectOption::default()
 				})
 				.collect(),
@@ -323,26 +396,44 @@ fn has_gain_reduction(kind: EffectKind) -> bool {
 	)
 }
 
-/// The first values of an effect, such as "Gain 6.0 dB".
+/// The preset and the first values of an effect, such as "Voice · Threshold
+/// -20.0 dBFS". A value without a meaning in the current mode is left out.
 fn summary(state: &EffectState) -> String {
 	let values = state.values();
-	if state.kind() == EffectKind::ParametricEq {
-		return format!("{} bands", used_bands(values).len());
+	let preset = state.applied_preset().map(|preset| preset.name.to_owned());
+	let value_texts: Vec<String> = if state.kind() == EffectKind::ParametricEq {
+		vec![format!("{} bands", used_bands(values).len())]
+	} else {
+		values
+			.parameters()
+			.iter()
+			.enumerate()
+			.filter(|(index, parameter)| {
+				matches!(parameter.kind, ParameterKind::Number { .. })
+					&& values.is_active(*index)
+			})
+			.map(|(index, parameter)| {
+				format!(
+					"{} {}",
+					parameter.label,
+					value_text(parameter, values.get(index))
+				)
+			})
+			.take(SUMMARY_VALUE_COUNT)
+			.collect()
+	};
+	preset.into_iter().chain(value_texts).collect::<Vec<_>>().join(" · ")
+}
+
+/// A value with its unit, such as "6.0 dB" or "4.0:1".
+fn value_text(parameter: &Parameter, value: f32) -> String {
+	let number = parameter.format_value(value);
+	match parameter.kind {
+		ParameterKind::Number { unit: Unit::Ratio, .. } => {
+			format!("{number}{}", Unit::Ratio.symbol())
+		},
+		ParameterKind::Number { unit: Unit::None, .. } => number,
+		ParameterKind::Number { unit, .. } => format!("{number} {}", unit.symbol()),
+		_ => number,
 	}
-	let texts: Vec<String> = values
-		.parameters()
-		.iter()
-		.enumerate()
-		.filter_map(|(index, parameter)| match parameter.kind {
-			ParameterKind::Number { unit, .. } => Some(format!(
-				"{} {} {}",
-				parameter.label,
-				parameter.format_value(values.get(index)),
-				unit.symbol()
-			)),
-			_ => None,
-		})
-		.take(SUMMARY_VALUE_COUNT)
-		.collect();
-	texts.join(" · ")
 }
