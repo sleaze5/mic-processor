@@ -36,13 +36,22 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.logarithmic()
 		.in_group("Timing")
 		.described("How fast the gain returns after a peak."),
+		Parameter::switch("automatic_release", "Automatic release", false)
+			.in_group("Timing")
+			.described(
+				"Releases slower after long passages of limiting than after short peaks.",
+			),
 		lookahead_parameter(1.0, DEFAULT_LOOKAHEAD_MILLISECONDS),
 	]
 });
 const INPUT_GAIN: usize = 0;
 const CEILING: usize = 1;
 const RELEASE: usize = 2;
-const LOOKAHEAD: usize = 3;
+const AUTOMATIC_RELEASE: usize = 3;
+const LOOKAHEAD: usize = 4;
+/// The slow gain of the automatic release follows long passages of limiting.
+const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
+const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 const DEFAULT_LOOKAHEAD_MILLISECONDS: f32 = 5.0;
 
 const OVERSAMPLING_FACTOR: usize = 8;
@@ -64,6 +73,7 @@ pub(super) struct TruePeakLimiter {
 	/// position and the gain, in increasing order of both.
 	held_gains: VecDeque<(usize, f32)>,
 	released_gain: f32,
+	slow_gain: f32,
 	/// The released gains in the lookahead window, for their average.
 	window: Vec<f32>,
 	window_sum: f64,
@@ -81,6 +91,7 @@ impl TruePeakLimiter {
 			delay: LookaheadDelay::default(),
 			held_gains: VecDeque::new(),
 			released_gain: 1.0,
+			slow_gain: 1.0,
 			window: Vec::new(),
 			window_sum: 0.0,
 			window_slot: 0,
@@ -132,6 +143,9 @@ impl Effect for TruePeakLimiter {
 		self.input_gain.set_target(decibels_to_gain(self.values.get(INPUT_GAIN)));
 		self.ceiling.set_target(decibels_to_gain(self.values.get(CEILING)));
 		let release_factor = decay(self.values.get(RELEASE));
+		let has_automatic_release = self.values.is_on(AUTOMATIC_RELEASE);
+		let slow_attack_factor = decay(SLOW_ATTACK_MILLISECONDS);
+		let slow_release_factor = decay(SLOW_RELEASE_MILLISECONDS);
 		let mut lowest_gain = 1.0_f32;
 		for sample in block {
 			let input = *sample * self.input_gain.next();
@@ -144,7 +158,20 @@ impl Effect for TruePeakLimiter {
 			} else {
 				held_gain + (self.released_gain - held_gain) * release_factor
 			};
-			let gain = self.average(self.released_gain);
+			let factor = if held_gain < self.slow_gain {
+				slow_attack_factor
+			} else {
+				slow_release_factor
+			};
+			self.slow_gain = held_gain + (self.slow_gain - held_gain) * factor;
+			// A lower gain never lets a peak through, so the slow gain keeps the
+			// ceiling.
+			let released_gain = if has_automatic_release {
+				self.released_gain.min(self.slow_gain)
+			} else {
+				self.released_gain
+			};
+			let gain = self.average(released_gain);
 			lowest_gain = lowest_gain.min(gain);
 			*sample = self.delay.next(input) * gain;
 			self.position += 1;
@@ -157,6 +184,7 @@ impl Effect for TruePeakLimiter {
 		self.delay.reset();
 		self.held_gains.clear();
 		self.released_gain = 1.0;
+		self.slow_gain = 1.0;
 		self.window.fill(1.0);
 		self.window_sum = self.lookahead_samples as f64;
 		self.window_slot = 0;

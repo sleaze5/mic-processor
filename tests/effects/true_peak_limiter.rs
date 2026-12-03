@@ -3,7 +3,8 @@ use std::f64::consts::{PI, TAU};
 use mic_processor::dsp::EffectKind;
 
 use crate::measurement::{
-	SAMPLE_RATE, amplitude_at, assert_decibels, decibels, effect_with, process, sine,
+	SAMPLE_RATE, amplitude_at, assert_decibels, decibels, effect_with, process,
+	sample_count, sine,
 };
 
 /// The detector can miss this much, as `DETECTOR_MARGIN` and these tests measure.
@@ -136,4 +137,44 @@ fn input_gain_raises_the_signal_into_the_ceiling() {
 	let level = decibels(amplitude_at(&output[24_000..], 1000.0));
 	// The ceiling, lowered by the detector margin of 20 log10(1.02) = 0.17 dB.
 	assert_decibels(level, -2.17, 0.05);
+}
+
+#[test]
+fn automatic_release_keeps_the_ceiling() {
+	let limiter = effect_with(
+		EffectKind::TruePeakLimiter,
+		&[("ceiling", -1.0), ("release", 5.0), ("automatic_release", 1.0)],
+	);
+
+	let output = process(&limiter, &dense_multitone(0.3, 0.3));
+
+	let peak = true_peak_decibels(&output);
+	assert!(peak <= -1.0 + CEILING_TOLERANCE_DECIBELS, "{peak} dBTP");
+}
+
+#[test]
+fn automatic_release_holds_longer_after_long_limiting() {
+	let reduction_after = |automatic_release: f32, loud_seconds: f64| {
+		let limiter = effect_with(
+			EffectKind::TruePeakLimiter,
+			&[
+				("ceiling", -6.0),
+				("release", 50.0),
+				("automatic_release", automatic_release),
+			],
+		);
+		let mut signal = sine(1000.0, 1.0, loud_seconds);
+		signal.extend(sine(1000.0, 0.1, 0.5));
+		let output = process(&limiter, &signal);
+		// The quiet tone 0.25 s to 0.35 s after the change, at -20 dBFS.
+		let start = sample_count(loud_seconds + 0.25);
+		let quiet = &output[start..start + sample_count(0.1)];
+		-20.0 - decibels(amplitude_at(quiet, 1000.0))
+	};
+
+	assert!(reduction_after(0.0, 3.0) < 0.05, "{}", reduction_after(0.0, 3.0));
+	// The slow gain recovers 6.2 dB with a time constant of 1.5 s: about 4.6 dB
+	// remain after 0.3 s.
+	assert!(reduction_after(1.0, 3.0) > 3.5, "{}", reduction_after(1.0, 3.0));
+	assert!(reduction_after(1.0, 0.02) < 1.0, "{}", reduction_after(1.0, 0.02));
 }
