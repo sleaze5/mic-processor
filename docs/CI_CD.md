@@ -22,7 +22,7 @@ GitHub Actions run the checks on Windows x64. Release builds come later.
 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
-- `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. The repository variable `WINDOWS_RUNNER` selects a larger Windows runner. The default is `windows-latest`.
+- `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. Format runs on the free `ubuntu-latest` runner, and Clippy and the tests on the free `windows-latest` runner.
 - `.github/workflows/xtask.yml`: a reusable workflow that runs one `cargo xtask` task on one runner. Each job of CI calls it.
 - `.github/actions/setup-rust`: a composite action that every task uses. It creates a dev drive on Windows, turns off real-time scanning, installs the toolchain of `rust-toolchain.toml`, and restores the caches.
 - `actions/checkout`: checks out the repository.

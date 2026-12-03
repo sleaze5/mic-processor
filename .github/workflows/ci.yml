@@ -31,21 +31,20 @@ jobs:
       needs-compilation: false
       timeout-minutes: 10
 
-  # The repository variable WINDOWS_RUNNER selects a larger runner, such as one
-  # with 8 or 16 cores, where the account offers one.
+  # The standard runners are free. Larger runners need a paid plan.
   clippy:
     name: Clippy
     uses: ./.github/workflows/xtask.yml
     with:
       task: check
-      runner: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+      runner: windows-latest
 
   test:
     name: Tests
     uses: ./.github/workflows/xtask.yml
     with:
       task: test
-      runner: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+      runner: windows-latest
 
   # One result for branch protection, which passes only when every check did.
   result:
