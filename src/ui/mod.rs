@@ -342,8 +342,12 @@ impl MainWindow {
 				cx.background_executor().timer(POLL_INTERVAL).await;
 				let is_menu_requested = this.update(cx, |main_window, cx| {
 					if main_window.tray.as_ref().is_some_and(Tray::is_exit_requested) {
+						main_window.controller.shut_down();
 						cx.quit();
 						return false;
+					}
+					if main_window.tray.as_ref().is_some_and(Tray::take_resume) {
+						main_window.controller.follow_resume();
 					}
 					main_window.usage.follow(main_window.controller.engine());
 					let is_shown =

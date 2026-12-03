@@ -200,6 +200,21 @@ impl RouteController {
 		self.save_settings();
 	}
 
+	/// Stops the streams before the app exits, so that the devices are released
+	/// at once.
+	pub fn shut_down(&mut self) {
+		self.engine = None;
+		self.log("app exited", &[]);
+	}
+
+	/// Opens the streams again after sleep, because Windows ends them.
+	pub fn follow_resume(&mut self) {
+		self.log("windows resumed", &[]);
+		if self.load_endpoints() {
+			self.restart_route();
+		}
+	}
+
 	/// Runs on every UI refresh: follows endpoint changes, shows stream failures,
 	/// and releases removed effects. Returns whether the window must render again.
 	pub fn poll(&mut self) -> bool {

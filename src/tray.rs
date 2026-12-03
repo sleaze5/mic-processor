@@ -1,5 +1,5 @@
-//! The tray icon, which keeps the app running after its window closes, and the
-//! single instance of the app.
+//! The tray icon, which keeps the app running after its window closes, the
+//! single instance of the app, and the resume of Windows after sleep.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -26,11 +26,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 	AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW,
 	FindWindowW, GWL_STYLE, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
 	HICON, HWND_TOPMOST, IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW,
-	MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
-	SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED,
-	SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowLongPtrW,
-	SetWindowPos, ShowWindowAsync, USER_DEFAULT_SCREEN_DPI, WINDOW_EX_STYLE, WM_APP,
-	WM_CONTEXTMENU, WM_USER, WNDCLASSW, WS_OVERLAPPED, WS_POPUP,
+	MSG, PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, RegisterClassW,
+	RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW,
+	SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow,
+	SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, USER_DEFAULT_SCREEN_DPI,
+	WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_POWERBROADCAST, WM_USER, WNDCLASSW,
+	WS_OVERLAPPED, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -93,6 +94,8 @@ impl WindowHandle {
 struct Requests {
 	is_menu_requested: AtomicBool,
 	is_exit_requested: AtomicBool,
+	/// Windows resumed from sleep or hibernation.
+	has_resumed: AtomicBool,
 }
 
 pub struct Tray {
@@ -119,6 +122,11 @@ impl Tray {
 	/// Whether the user selected Exit.
 	pub fn is_exit_requested(&self) -> bool {
 		self.requests.is_exit_requested.load(Relaxed)
+	}
+
+	/// Whether Windows resumed from sleep since the last call.
+	pub fn take_resume(&self) -> bool {
+		self.requests.has_resumed.swap(false, Relaxed)
 	}
 
 	/// Whether the user asked for the menu since the last call.
@@ -294,6 +302,18 @@ extern "system" fn follow_message(
 		(EXIT_MESSAGE, _) => {
 			exit(tray_window);
 			LRESULT(0)
+		},
+		// Windows sends it to every top-level window, also a hidden one.
+		(WM_POWERBROADCAST, _) => {
+			if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize {
+				STATE.with_borrow(|state| {
+					if let Some(state) = state {
+						state.requests.has_resumed.store(true, Relaxed);
+					}
+				});
+			}
+			// SAFETY: The arguments are those that Windows passed.
+			unsafe { DefWindowProcW(tray_window, message, wparam, lparam) }
 		},
 		(SHOW_MENU_MESSAGE, _) => {
 			let anchor = STATE.with_borrow(|state| {
