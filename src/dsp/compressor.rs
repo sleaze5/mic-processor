@@ -1,8 +1,9 @@
 use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
-	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, decay,
-	detector_parameters, follow, level_parameters, lookahead_parameter, to_samples,
+	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, ReductionGain,
+	decay, level_decibels, detector_parameters, follow, level_parameters,
+	lookahead_parameter, to_samples,
 };
 use super::smoothing::SmoothedValue;
 use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
@@ -83,6 +84,7 @@ pub(super) struct Compressor {
 	lookahead_samples: usize,
 	reduction_decibels: f32,
 	slow_reduction_decibels: f32,
+	reduction_gain: ReductionGain,
 	makeup: SmoothedValue,
 	levels: OutputLevels,
 }
@@ -95,6 +97,7 @@ impl Compressor {
 			lookahead_samples: to_samples(values.get(LOOKAHEAD)),
 			reduction_decibels: 0.0,
 			slow_reduction_decibels: 0.0,
+			reduction_gain: ReductionGain::default(),
 			makeup: SmoothedValue::new(makeup_gain(&values)),
 			levels: OutputLevels::new(values.get(WET), values.get(DRY)),
 			values,
@@ -151,6 +154,8 @@ impl Effect for Compressor {
 		let settings = DetectorSettings::read(values, DETECTOR);
 		let (threshold, ratio, knee) =
 			(values.get(THRESHOLD), values.get(RATIO), values.get(KNEE));
+		// Below the knee, the reduction is 0.
+		let knee_start_level = decibels_to_gain(threshold - knee / 2.0);
 		let attack_factor = decay(values.get(ATTACK));
 		let release_factor = decay(values.get(RELEASE));
 		let slow_attack_factor = decay(SLOW_ATTACK_MILLISECONDS);
@@ -160,8 +165,12 @@ impl Effect for Compressor {
 		self.levels.set_targets(values.get(WET), values.get(DRY));
 		let mut largest_reduction_decibels = 0.0_f32;
 		for sample in block {
-			let level = self.detector.next_decibels(*sample, &settings);
-			let target = static_reduction(level, threshold, ratio, knee);
+			let level = self.detector.next_level(*sample, &settings);
+			let target = if level <= knee_start_level {
+				0.0
+			} else {
+				static_reduction(level_decibels(level), threshold, ratio, knee)
+			};
 			self.reduction_decibels =
 				follow(self.reduction_decibels, target, attack_factor, release_factor);
 			self.slow_reduction_decibels = follow(
@@ -178,8 +187,9 @@ impl Effect for Compressor {
 			largest_reduction_decibels =
 				largest_reduction_decibels.max(reduction_decibels);
 			let delayed = self.lookahead.next(*sample);
-			let compressed =
-				delayed * decibels_to_gain(-reduction_decibels) * self.makeup.next();
+			let compressed = delayed
+				* self.reduction_gain.of(reduction_decibels)
+				* self.makeup.next();
 			*sample = self.levels.mix(compressed, delayed);
 		}
 		self.meters.record_gain_reduction(largest_reduction_decibels);

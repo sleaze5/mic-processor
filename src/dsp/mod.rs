@@ -42,6 +42,7 @@ pub trait Effect: Send {
 pub const SAMPLE_RATE_HERTZ: u32 = 48_000;
 const SAMPLE_RATE: f32 = SAMPLE_RATE_HERTZ as f32;
 
+/// `exp` is faster than `powf`, and gives the same value within rounding.
 fn decibels_to_gain(decibels: f32) -> f32 {
-	10_f32.powf(decibels / 20.0)
+	(decibels * (std::f32::consts::LN_10 / 20.0)).exp()
 }

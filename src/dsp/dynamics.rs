@@ -96,7 +96,7 @@ pub(super) fn level_parameters() -> [Parameter; 2] {
 	]
 }
 
-/// Measures the level of a signal in dBFS.
+/// Measures the level of a signal.
 #[derive(Default)]
 pub(super) struct LevelDetector {
 	high_pass: Biquad,
@@ -106,12 +106,14 @@ pub(super) struct LevelDetector {
 }
 
 impl LevelDetector {
-	pub fn next_decibels(&mut self, sample: f32, settings: &DetectorSettings) -> f32 {
+	/// The linear level after `sample`, where 1 is full scale. The effects compare
+	/// it with linear thresholds, so that only levels near a curve need a
+	/// logarithm.
+	pub fn next_level(&mut self, sample: f32, settings: &DetectorSettings) -> f32 {
 		let sample = self.filter(sample, settings);
 		self.peak = sample.abs().max(self.peak * settings.peak_fall);
 		self.mean_square += (sample * sample - self.mean_square) * settings.rms_share;
-		let level = if settings.is_rms { self.mean_square.sqrt() } else { self.peak };
-		20.0 * level.max(FLOOR_LEVEL).log10()
+		if settings.is_rms { self.mean_square.sqrt() } else { self.peak }
 	}
 
 	fn filter(&mut self, sample: f32, settings: &DetectorSettings) -> f32 {
@@ -130,6 +132,11 @@ impl LevelDetector {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
+}
+
+/// The level in dBFS of a linear level from the detector.
+pub(super) fn level_decibels(level: f32) -> f32 {
+	20.0 * level.max(FLOOR_LEVEL).log10()
 }
 
 /// The settings of the detector for one block.
@@ -160,6 +167,10 @@ impl DetectorSettings {
 	}
 }
 
+/// A gain change this close to its target is at its target. The difference is
+/// inaudible, and a settled envelope lets the effects skip the gain calculation.
+const SETTLED_DECIBELS: f32 = 1e-4;
+
 /// Moves a gain change in dB toward its target, with one factor per sample while
 /// it rises and another while it falls.
 pub(super) fn follow(
@@ -169,7 +180,36 @@ pub(super) fn follow(
 	falling_factor: f32,
 ) -> f32 {
 	let factor = if target > current { rising_factor } else { falling_factor };
-	target + (current - target) * factor
+	let next = target + (current - target) * factor;
+	if (next - target).abs() < SETTLED_DECIBELS { target } else { next }
+}
+
+/// The linear gain of a gain change in dB. It calculates the gain again only when
+/// the change differs from the previous sample, which is rare while an envelope
+/// is settled.
+pub(super) struct ReductionGain {
+	reduction_decibels: f32,
+	gain: f32,
+}
+
+impl Default for ReductionGain {
+	fn default() -> Self {
+		Self { reduction_decibels: 0.0, gain: 1.0 }
+	}
+}
+
+impl ReductionGain {
+	#[expect(
+		clippy::float_cmp,
+		reason = "Only a bitwise equal reduction can reuse its gain."
+	)]
+	pub fn of(&mut self, reduction_decibels: f32) -> f32 {
+		if reduction_decibels != self.reduction_decibels {
+			self.reduction_decibels = reduction_decibels;
+			self.gain = decibels_to_gain(-reduction_decibels);
+		}
+		self.gain
+	}
 }
 
 /// The factor per sample of a value that falls to 37% in this time.
@@ -195,7 +235,10 @@ impl LookaheadDelay {
 			return sample;
 		}
 		let delayed = std::mem::replace(&mut self.buffer[self.position], sample);
-		self.position = (self.position + 1) % self.buffer.len();
+		self.position += 1;
+		if self.position == self.buffer.len() {
+			self.position = 0;
+		}
 		delayed
 	}
 

@@ -1,8 +1,9 @@
 use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
-	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, decay,
-	detector_parameters, follow, level_parameters, lookahead_parameter, to_samples,
+	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, ReductionGain,
+	decay, level_decibels, detector_parameters, follow, level_parameters,
+	lookahead_parameter, to_samples,
 };
 use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_gain};
 
@@ -88,6 +89,7 @@ pub(super) struct NoiseGate {
 	open_samples_left: usize,
 	is_open: bool,
 	attenuation_decibels: f32,
+	attenuation_gain: ReductionGain,
 	levels: OutputLevels,
 }
 
@@ -100,21 +102,24 @@ impl NoiseGate {
 			open_samples_left: 0,
 			is_open: false,
 			attenuation_decibels: 0.0,
+			attenuation_gain: ReductionGain::default(),
 			levels: OutputLevels::new(values.get(WET), values.get(DRY)),
 			values,
 			meters,
 		}
 	}
 
+	/// The levels are linear: `opening_level` is the threshold, and `closing_level`
+	/// is the threshold with the hysteresis.
 	fn follow_level(
 		&mut self,
 		level: f32,
-		threshold: f32,
-		hysteresis: f32,
+		opening_level: f32,
+		closing_level: f32,
 		hold_samples: usize,
 	) {
 		let is_loud =
-			level >= threshold || (self.is_open && level >= threshold + hysteresis);
+			level >= opening_level || (self.is_open && level >= closing_level);
 		if is_loud {
 			self.is_open = true;
 			self.open_samples_left = hold_samples;
@@ -172,7 +177,9 @@ impl Effect for NoiseGate {
 	fn process(&mut self, block: &mut [f32]) {
 		let values = Arc::clone(&self.values);
 		let settings = DetectorSettings::read(&values, DETECTOR);
-		let (threshold, hysteresis) = (values.get(THRESHOLD), values.get(HYSTERESIS));
+		let threshold = values.get(THRESHOLD);
+		let opening_level = decibels_to_gain(threshold);
+		let closing_level = decibels_to_gain(threshold + values.get(HYSTERESIS));
 		let curve = Curve::read(&values);
 		let hold_samples = to_samples(values.get(HOLD));
 		let attack_factor = decay(values.get(ATTACK));
@@ -180,10 +187,15 @@ impl Effect for NoiseGate {
 		self.levels.set_targets(values.get(WET), values.get(DRY));
 		let mut largest_attenuation_decibels = 0.0_f32;
 		for sample in block {
-			let level = self.detector.next_decibels(*sample, &settings);
-			self.follow_level(level, threshold, hysteresis, hold_samples);
-			let target =
-				if self.is_open { 0.0 } else { closed_attenuation(level, &curve) };
+			let level = self.detector.next_level(*sample, &settings);
+			self.follow_level(level, opening_level, closing_level, hold_samples);
+			let target = if self.is_open {
+				0.0
+			} else if curve.is_expander {
+				closed_attenuation(level_decibels(level), &curve)
+			} else {
+				curve.range
+			};
 			// More attenuation closes the gate, so it follows the release.
 			self.attenuation_decibels = follow(
 				self.attenuation_decibels,
@@ -194,7 +206,7 @@ impl Effect for NoiseGate {
 			largest_attenuation_decibels =
 				largest_attenuation_decibels.max(self.attenuation_decibels);
 			let delayed = self.lookahead.next(*sample);
-			let gated = delayed * decibels_to_gain(-self.attenuation_decibels);
+			let gated = delayed * self.attenuation_gain.of(self.attenuation_decibels);
 			*sample = self.levels.mix(gated, delayed);
 		}
 		self.meters.record_gain_reduction(largest_attenuation_decibels);
