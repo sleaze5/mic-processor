@@ -1,36 +1,12 @@
+mod common;
+
 use std::fs;
-use std::path::{Path, PathBuf};
 
 use mic_processor::endpoints::{Cable, EndpointId};
 use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix};
 use mic_processor::settings::{Settings, SettingsFile};
 
-/// A directory for one test that is deleted when the test ends.
-struct TestDirectory(PathBuf);
-
-impl TestDirectory {
-	fn new(test_name: &str) -> Self {
-		let path = std::env::temp_dir()
-			.join(format!("mic-processor-test-{}-{test_name}", std::process::id()));
-		let _ = fs::remove_dir_all(&path);
-		fs::create_dir_all(&path).expect("the temporary directory is writable");
-		Self(path)
-	}
-
-	fn file(&self, name: &str) -> PathBuf {
-		self.0.join(name)
-	}
-
-	fn path(&self) -> &Path {
-		&self.0
-	}
-}
-
-impl Drop for TestDirectory {
-	fn drop(&mut self) {
-		let _ = fs::remove_dir_all(&self.0);
-	}
-}
+use common::TestDirectory;
 
 fn customized_settings() -> Settings {
 	Settings {

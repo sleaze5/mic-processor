@@ -165,16 +165,45 @@ fn channel_mix_change_ramps_without_a_step() {
 }
 
 #[test]
-fn equal_mix_of_opposite_channels_is_silent() {
+fn equal_mix_averages_the_channels() {
 	let input = SimulatedDevice::new(48_000, 2, SampleEncoding::Float32);
 	let output = SimulatedDevice::new(48_000, 1, SampleEncoding::Float32);
 
-	let run = run_route(&RouteScenario::new(input, output, 2.0), |channel, time| {
-		let polarity = if channel == 0 { 1.0 } else { -1.0 };
-		sine(TONE_HZ, TONE_AMPLITUDE * polarity, time)
+	let run = run_route(&RouteScenario::new(input, output, 5.0), |channel, time| {
+		let channel_amplitude =
+			if channel == 0 { TONE_AMPLITUDE } else { -TONE_AMPLITUDE / 2.0 };
+		sine(TONE_HZ, channel_amplitude, time)
 	});
 
-	assert!(run.first_channel.iter().all(|sample| *sample == 0.0));
+	let analyzed = last_second(&run.first_channel, PROCESSING_SAMPLE_RATE);
+	let level = amplitude_at(analyzed, tone_frequency(analyzed, 48_000.0), 48_000.0);
+	// The average of A and -A/2 is A/4. The resampler and the drift correction
+	// keep the level of a tone within 0.1 dB.
+	let level_error = decibels(level / (TONE_AMPLITUDE / 4.0));
+	assert!(level_error.abs() < 0.1, "level changed by {level_error} dB");
+}
+
+#[test]
+fn queue_recovers_after_the_input_stops_delivering() {
+	let input = SimulatedDevice::new(48_000, 1, SampleEncoding::Float32);
+	let output = SimulatedDevice::new(48_000, 2, SampleEncoding::Float32);
+	let scenario = RouteScenario {
+		capture_gap: Some(2.0..2.2),
+		..RouteScenario::new(input, output, 5.0)
+	};
+
+	let run = run_route(&scenario, tone);
+
+	assert_eq!(run.underrun_count, 1);
+	let analyzed = last_second(&run.first_channel, PROCESSING_SAMPLE_RATE);
+	let measured_hz = tone_frequency(analyzed, 48_000.0);
+	assert!(
+		(measured_hz - TONE_HZ).abs() < TONE_HZ * 0.002,
+		"tone at {measured_hz} Hz"
+	);
+	let level_error =
+		decibels(amplitude_at(analyzed, measured_hz, 48_000.0) / TONE_AMPLITUDE);
+	assert!(level_error.abs() < 0.1, "level changed by {level_error} dB");
 }
 
 #[test]

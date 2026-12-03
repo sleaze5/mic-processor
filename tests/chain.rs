@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mic_processor::dsp::Effect;
-use mic_processor::engine::{ChainError, ChainProcessor, MAX_EFFECTS, create_chain};
+use mic_processor::engine::{
+	ChainError, ChainProcessor, MAX_CHAIN_LATENCY_SAMPLES, MAX_EFFECTS, create_chain,
+};
 
 const BLOCK_SIZE: usize = 480;
 /// Bypass switches crossfade over 480 samples.
@@ -260,4 +262,23 @@ fn full_chain_rejects_another_effect() {
 	}
 
 	assert_eq!(controller.add(0, Box::new(Gain(1.0))).err(), Some(ChainError::Full));
+}
+
+#[test]
+fn effect_beyond_the_latency_limit_leaves_the_chain_unchanged() {
+	let (mut controller, _processor) = create_chain(BLOCK_SIZE);
+	let delay = controller.add(0, Box::new(ScaledDelay::new(10, 1.0))).unwrap();
+	controller.add(1, Box::new(ScaledDelay::new(20, 1.0))).unwrap();
+	let entries = controller.entries().to_vec();
+	// With the other effects, each delay makes the chain one sample too long.
+	let added = ScaledDelay::new(MAX_CHAIN_LATENCY_SAMPLES - 29, 1.0);
+	let replacement = ScaledDelay::new(MAX_CHAIN_LATENCY_SAMPLES - 19, 1.0);
+
+	let add_error = controller.add(0, Box::new(added)).err();
+	let replace_error = controller.replace(delay, Box::new(replacement)).err();
+
+	assert_eq!(add_error, Some(ChainError::LatencyTooLong));
+	assert_eq!(replace_error, Some(ChainError::LatencyTooLong));
+	assert_eq!(controller.entries(), entries);
+	assert_eq!(controller.latency_samples(), 30);
 }

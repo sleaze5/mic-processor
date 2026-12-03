@@ -1,6 +1,7 @@
 //! Runs the route on simulated device clocks, and measures its output.
 
 use std::f64::consts::TAU;
+use std::ops::Range;
 use std::time::Duration;
 
 use mic_processor::engine::{
@@ -50,6 +51,8 @@ pub struct RouteScenario {
 	pub max_jitter_seconds: f64,
 	/// A channel mix that replaces the first one at the given second.
 	pub channel_mix_change: Option<(f64, ChannelMix)>,
+	/// The seconds in which the input device delivers no packets.
+	pub capture_gap: Option<Range<f64>>,
 }
 
 impl RouteScenario {
@@ -64,6 +67,7 @@ impl RouteScenario {
 			seconds,
 			max_jitter_seconds: 0.002,
 			channel_mix_change: None,
+			capture_gap: None,
 		}
 	}
 }
@@ -117,9 +121,15 @@ pub fn run_route(
 			pending_mix_change = None;
 		}
 		if next_capture <= next_render {
-			let first_frame = capture_events as usize * input.period_frames;
-			fill_packet(&mut packet, input.format, first_frame, &signal);
-			route.capture.process(&packet);
+			if !scenario
+				.capture_gap
+				.as_ref()
+				.is_some_and(|gap| gap.contains(&next_capture))
+			{
+				let first_frame = capture_events as usize * input.period_frames;
+				fill_packet(&mut packet, input.format, first_frame, &signal);
+				route.capture.process(&packet);
+			}
 			capture_events += 1;
 			next_capture = f64::from(capture_events) * input.event_interval_seconds()
 				+ jitter.next_delay(scenario.max_jitter_seconds);

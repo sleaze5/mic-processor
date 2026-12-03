@@ -22,6 +22,33 @@ fn int24_encodes_little_endian() {
 }
 
 #[test]
+fn int16_decodes_sign_and_half_scale() {
+	for (bytes, expected) in [([0x00, 0x80], -1.0), ([0x00, 0x40], 0.5)] {
+		assert_eq!(SampleEncoding::Int16.decode(&bytes), expected, "{bytes:02X?}");
+	}
+}
+
+#[test]
+fn int32_decodes_sign_and_half_scale() {
+	for (bytes, expected) in [
+		(i32::MIN.to_le_bytes(), -1.0),
+		(0x4000_0000_i32.to_le_bytes(), 0.5),
+		((-0x4000_0000_i32).to_le_bytes(), -0.5),
+	] {
+		assert_eq!(SampleEncoding::Int32.decode(&bytes), expected, "{bytes:02X?}");
+	}
+}
+
+#[test]
+fn int32_encodes_little_endian() {
+	let mut bytes = [0; 4];
+
+	SampleEncoding::Int32.encode(0.5, &mut bytes);
+
+	assert_eq!(bytes, [0x00, 0x00, 0x00, 0x40]);
+}
+
+#[test]
 fn every_int16_value_survives_decode_and_encode() {
 	let mut encoded = [0; 2];
 	for value in i16::MIN..=i16::MAX {

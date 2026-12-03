@@ -1,5 +1,6 @@
+mod common;
+
 use std::fs;
-use std::path::PathBuf;
 
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::ChannelMix;
@@ -7,29 +8,12 @@ use mic_processor::profiles::{
 	DEFAULT_PROFILE_NAME, Profile, ProfileEffect, ProfileError, ProfileLibrary,
 };
 
-/// A directory for one test that is deleted when the test ends.
-struct TestDirectory(PathBuf);
-
-impl TestDirectory {
-	fn new(test_name: &str) -> Self {
-		let path = std::env::temp_dir()
-			.join(format!("mic-processor-profile-{}-{test_name}", std::process::id()));
-		let _ = fs::remove_dir_all(&path);
-		fs::create_dir_all(&path).expect("the temporary directory is writable");
-		Self(path)
-	}
-}
-
-impl Drop for TestDirectory {
-	fn drop(&mut self) {
-		let _ = fs::remove_dir_all(&self.0);
-	}
-}
+use common::TestDirectory;
 
 #[test]
 fn saved_effects_keep_their_order_parameters_and_bypass() {
 	let directory = TestDirectory::new("round-trip");
-	let library = ProfileLibrary::in_directory(&directory.0);
+	let library = ProfileLibrary::in_directory(directory.path());
 	let (loud, quiet) =
 		(EffectState::new(EffectKind::Preamp), EffectState::new(EffectKind::Preamp));
 	loud.values().set(0, 12.5);
@@ -55,7 +39,7 @@ fn saved_effects_keep_their_order_parameters_and_bypass() {
 fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 	let directory = TestDirectory::new("invalid");
 	fs::write(
-		directory.0.join("Default.json"),
+		directory.file("Default.json"),
 		r#"{ "version": 1, "effects": [
 			{ "kind": "reverb", "parameters": {} },
 			{ "kind": "preamp", "parameters": { "gain": "loud", "invert_polarity": 1 } },
@@ -64,7 +48,8 @@ fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 	)
 	.unwrap();
 
-	let profile = ProfileLibrary::in_directory(&directory.0).load(DEFAULT_PROFILE_NAME);
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
 	let states: Vec<EffectState> =
 		profile.effects.iter().map(ProfileEffect::to_state).collect();
@@ -80,14 +65,15 @@ fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 fn version_1_gate_keeps_its_closing_level() {
 	let directory = TestDirectory::new("version-1");
 	fs::write(
-		directory.0.join("Default.json"),
+		directory.file("Default.json"),
 		r#"{ "version": 1, "effects": [
 			{ "kind": "noise_gate", "parameters": { "threshold": -32, "hysteresis": 4 } }
 		] }"#,
 	)
 	.unwrap();
 
-	let profile = ProfileLibrary::in_directory(&directory.0).load(DEFAULT_PROFILE_NAME);
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
 	// Version 1 closed the gate 4 dB below the threshold.
 	assert_eq!(
@@ -110,7 +96,7 @@ fn profile_with(kind: EffectKind) -> Profile {
 #[test]
 fn profiles_are_created_renamed_and_deleted_by_name() {
 	let directory = TestDirectory::new("library");
-	let library = ProfileLibrary::in_directory(&directory.0);
+	let library = ProfileLibrary::in_directory(directory.path());
 	assert_eq!(library.names(), ["Default"]);
 
 	library.create("  Voice chat ", &profile_with(EffectKind::Preamp)).unwrap();
@@ -129,7 +115,7 @@ fn profiles_are_created_renamed_and_deleted_by_name() {
 #[test]
 fn default_profile_stays() {
 	let directory = TestDirectory::new("default");
-	let library = ProfileLibrary::in_directory(&directory.0);
+	let library = ProfileLibrary::in_directory(directory.path());
 	library.save("Default", &profile_with(EffectKind::Preamp)).unwrap();
 
 	assert!(matches!(library.delete("Default"), Err(ProfileError::DefaultProfile)));
@@ -142,7 +128,7 @@ fn default_profile_stays() {
 #[test]
 fn unused_names_are_valid_and_free() {
 	let directory = TestDirectory::new("unused");
-	let library = ProfileLibrary::in_directory(&directory.0);
+	let library = ProfileLibrary::in_directory(directory.path());
 	for base in ["Profile", &"x".repeat(45)] {
 		for _ in 0..12 {
 			let name = library.find_unused_name(base);
@@ -155,7 +141,7 @@ fn unused_names_are_valid_and_free() {
 #[test]
 fn names_never_overwrite_a_profile_or_leave_the_directory() {
 	let directory = TestDirectory::new("names");
-	let library = ProfileLibrary::in_directory(&directory.0);
+	let library = ProfileLibrary::in_directory(directory.path());
 	library.create("Stream", &profile_with(EffectKind::Preamp)).unwrap();
 	library.create("Voice", &profile_with(EffectKind::Compressor)).unwrap();
 
@@ -184,8 +170,8 @@ fn names_never_overwrite_a_profile_or_leave_the_directory() {
 #[test]
 fn saved_or_loaded_names_never_touch_files_outside_the_directory() {
 	let directory = TestDirectory::new("outside");
-	let library = ProfileLibrary::in_directory(directory.0.join("profiles"));
-	let settings_path = directory.0.join("settings.json");
+	let library = ProfileLibrary::in_directory(directory.file("profiles"));
+	let settings_path = directory.file("settings.json");
 	fs::write(&settings_path, r#"{ "version": 3 }"#).unwrap();
 
 	let saved = library.save(r"..\settings", &profile_with(EffectKind::Preamp));
