@@ -173,6 +173,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - channel mix: The percentage weights that mix the input channels into mono. Not: downmix, pan, balance.
 - signal tap: One of the 2 points that the UI shows: the mixed input and the processed output. Not: probe, scope.
 - waveform: The picture of a signal tap over time. Not: graph, oscilloscope.
+- spectrum: The picture of a signal tap over frequency: the level of each frequency. Not: analyzer, FFT, EQ (for the picture).
 - peak, dBFS, dBTP, and gain reduction: As in audio engineering.
 
 ### Processing

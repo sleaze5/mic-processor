@@ -9,6 +9,7 @@ mod drift;
 mod format;
 mod load;
 mod route;
+mod spectrum;
 mod streams;
 mod waveform;
 
@@ -27,6 +28,9 @@ pub use route::{
 };
 pub use streams::{
 	Engine, EngineError, EngineRoute, LatencyParts, RouteDetails, StreamRole,
+};
+pub use spectrum::{
+	SPECTRUM_BINS, SPECTRUM_FLOOR_DECIBELS, Spectrum, Spectra, bin_frequency,
 };
 pub use waveform::{SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan};
 

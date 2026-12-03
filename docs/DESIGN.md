@@ -101,8 +101,9 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.
 - `src/ui/theme.rs`: the colors, the sizes, which follow the text size of Windows, and the monospace font.
-- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the waveforms and the level meters of the signal taps, monitoring, the formats of the route, the processor usage of the app and the processing load of the audio threads, the latency, and dropouts.
+- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the switch between the waveforms and the spectra, the level meters of the signal taps, monitoring, the formats of the route, the processor usage of the app and the processing load of the audio threads, the latency, and dropouts.
 - `src/ui/waveform.rs`: the waveforms of both signal taps over each other for the last 5 seconds, one column per device pixel, on a decibel scale with labeled grid lines. They scroll smoothly at the refresh rate of the monitor.
+- `src/ui/spectrum.rs`: the spectra of both signal taps over each other from 20 Hz to 20 kHz, with the held peaks of the processed output, on a logarithmic frequency scale with labeled grid lines.
 - `src/ui/meter.rs`: the level bar with its green, yellow, and red zones, the RMS and held peak marks, and the decibel scale.
 - `src/ui/monitoring_panel.rs`: the monitoring section of the dock.
 - `src/ui/diagnostics_panel.rs`: the collapsed card with exact formats, periods, the latency parts, the drift correction, dropouts, and endpoint IDs.
@@ -125,7 +126,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - Keep motion short and functional. If the user waits for an animation, it is too slow.
 - Do not use bounce, spring overshoot, slow fades, or decorative loops.
-- The only continuous motion is real meters and waveforms.
+- The only continuous motion is real meters, waveforms, and spectra.
 - Suspend visualization work while the window is hidden.
 
 ## Design checklist
@@ -139,5 +140,5 @@ Review the full window, then each component in each state, at the real window si
 - [ ] Advanced diagnostics are compact and separate from normal operation.
 - [ ] Contrast meets [Accessibility](#accessibility), and no meaning depends on color alone.
 - [ ] Every action works from the keyboard with visible focus, and each drag reorder has Move up and Move down.
-- [ ] Motion is short and functional. Only real meters and waveforms move continuously, and they stop while the window is hidden.
+- [ ] Motion is short and functional. Only real meters, waveforms, and spectra move continuously, and they stop while the window is hidden.
 - [ ] Each element has a function. No decoration or repeated values.

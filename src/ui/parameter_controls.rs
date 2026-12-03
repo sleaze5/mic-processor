@@ -166,7 +166,7 @@ impl MainWindow {
 	}
 
 	/// A status that a parameter depends on elsewhere, such as Low latency of
-	/// RNNoise, which needs a block size of whole frames.
+	/// RNNoise, which needs a block size of a multiple of 480 samples.
 	fn render_parameter_status(&self, view: &EffectView, index: usize) -> Option<Div> {
 		let is_low_latency = view.state.kind() == EffectKind::NoiseSuppression
 			&& index == noise_suppression::LOW_LATENCY;

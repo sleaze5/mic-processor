@@ -19,6 +19,7 @@ mod parameter_controls;
 mod profile_panel;
 mod route_notice;
 mod signal_dock;
+mod spectrum;
 mod text_field;
 mod theme;
 mod title_bar;
@@ -36,7 +37,8 @@ use gpui::{
 	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
 	point, prelude::*, px, relative, size,
 };
-use mic_processor::engine::SignalLevel;
+use mic_processor::engine::{SignalLevel, Spectra};
+use mic_processor::settings::SignalView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
@@ -50,6 +52,7 @@ use keyboard::KeyboardNavigation;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
 use signal_dock::UsageReadout;
+use spectrum::DisplayedSpectrum;
 use title_bar::{TitleBarStatus, title_bar};
 use waveform::WaveformHistory;
 
@@ -207,6 +210,7 @@ struct MainWindow {
 	/// The mixed input and the processed output.
 	displayed_levels: [DisplayedLevel; 2],
 	waveform: WaveformHistory,
+	spectrum: DisplayedSpectrum,
 	usage: UsageReadout,
 	/// When the window drew its last frame, for the motion of the meters.
 	last_frame: Option<Instant>,
@@ -294,6 +298,7 @@ impl MainWindow {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 2],
 			waveform: WaveformHistory::new(),
+			spectrum: DisplayedSpectrum::new(),
 			usage: UsageReadout::new(),
 			last_frame: None,
 			native_handle: main_window_handle,
@@ -332,6 +337,9 @@ impl MainWindow {
 						return false;
 					}
 					main_window.usage.follow(main_window.controller.engine());
+					let is_shown =
+						main_window_handle.is_none_or(WindowHandle::is_shown);
+					main_window.follow_signal_view(is_shown);
 					if main_window.controller.poll() {
 						main_window.take_waveform_spans();
 						// A hidden window draws nothing, and a window that draws frames
@@ -380,6 +388,16 @@ impl MainWindow {
 		}
 	}
 
+	/// Analyzes the spectra only while they are on the screen, so that they cost
+	/// nothing otherwise.
+	fn follow_signal_view(&mut self, is_shown: bool) {
+		let is_spectrum_shown =
+			is_shown && self.controller.settings().signal_view == SignalView::Spectrum;
+		if let Some(spectra) = self.controller.spectra_mut() {
+			spectra.set_enabled(is_spectrum_shown);
+		}
+	}
+
 	fn take_waveform_spans(&mut self) {
 		while let Some(span) = self.controller.take_waveform_span() {
 			self.waveform.push(span);
@@ -411,6 +429,11 @@ impl MainWindow {
 			})
 			.collect();
 		self.take_waveform_spans();
+		if self.controller.settings().signal_view == SignalView::Spectrum {
+			let measured =
+				self.controller.spectra_mut().and_then(Spectra::take_spectrum);
+			self.spectrum.follow(measured.as_ref(), seconds);
+		}
 		let block_size = self.controller.settings().block_size.sample_count();
 		self.waveform.advance(f64::from(seconds), block_size);
 	}

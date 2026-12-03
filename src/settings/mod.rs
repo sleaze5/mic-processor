@@ -1,5 +1,5 @@
 //! App settings that are not part of a profile: the devices, the capture mode,
-//! and the block size.
+//! the block size, and the view of the signal dock.
 
 use std::io;
 use std::path::PathBuf;
@@ -13,11 +13,11 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 3;
+const SETTINGS_VERSION: u32 = 4;
 /// The array length makes the compiler check that each older version has a
 /// migration.
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] =
-	[add_monitor, add_profile];
+	[add_monitor, add_profile, add_signal_view];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -39,6 +39,17 @@ pub struct Settings {
 	/// The name of the profile in use, or `None` for the default one.
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub profile: Option<String>,
+	#[serde(deserialize_with = "deserialize_or_default")]
+	pub signal_view: SignalView,
+}
+
+/// What the signal dock shows over time or frequency.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignalView {
+	#[default]
+	Waveform,
+	Spectrum,
 }
 
 /// The settings file in one directory.
@@ -77,5 +88,11 @@ fn add_monitor(mut document: Map<String, Value>) -> Map<String, Value> {
 /// Version 2 had one profile.
 fn add_profile(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("profile".to_owned(), Value::Null);
+	document
+}
+
+/// Version 3 always showed the waveform.
+fn add_signal_view(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("signal_view".to_owned(), Value::from("waveform"));
 	document
 }

@@ -7,12 +7,17 @@ use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
 use mic_processor::engine::{
 	Engine, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails, StreamFormat,
 };
+use mic_processor::settings::SignalView;
 
-use super::controls::{muted_text, text_tooltip};
+use super::controls::{muted_text, segmented, text_tooltip};
 use super::formats::rate_and_channels;
 use super::meter::{decibel_text, level_bar, level_scale};
+use super::spectrum::spectrum_view;
 use super::waveform::waveform;
 use super::{DisplayedLevel, MainWindow, formats, theme};
+
+const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
+const SIGNAL_VIEW_LABELS: [&str; 2] = ["Waveform", "Spectrum"];
 
 /// The readouts change twice per second, so that they stay readable.
 const USAGE_INTERVAL: Duration = Duration::from_millis(500);
@@ -63,7 +68,7 @@ impl MainWindow {
 	) -> Div {
 		let is_narrow = window.viewport_size().width
 			< theme::DOCK_ROW_MIN_WIDTH.to_pixels(window.rem_size());
-		let signals = self.render_signals().flex_1().min_w_0();
+		let signals = self.render_signals(cx).flex_1().min_w_0();
 		let monitoring = self.render_monitoring(window, cx);
 		let main_row = if is_narrow {
 			div()
@@ -107,8 +112,19 @@ impl MainWindow {
 			)
 	}
 
-	fn render_signals(&self) -> Div {
+	fn render_signals(&self, cx: &Context<Self>) -> Div {
 		let [mixed_input, processed_output] = self.displayed_levels;
+		let signal_view = self.controller.settings().signal_view;
+		let (graph, graph_tooltip) = match signal_view {
+			SignalView::Waveform => (
+				waveform(&self.waveform),
+				"The last 5 seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed",
+			),
+			SignalView::Spectrum => (
+				spectrum_view(&self.spectrum),
+				"The level of each frequency, from 20 Hz to 20 kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+			),
+		};
 		div()
 			.flex()
 			.flex_col()
@@ -128,6 +144,16 @@ impl MainWindow {
 						"Processed output",
 						theme::waveform_output(),
 						processed_output,
+					))
+					.child(segmented(
+						"signal-view",
+						&SIGNAL_VIEW_LABELS,
+						SIGNAL_VIEWS.iter().position(|view| *view == signal_view),
+						|main_window: &mut Self, index, cx| {
+							main_window.controller.select_signal_view(SIGNAL_VIEWS[index]);
+							cx.notify();
+						},
+						cx,
 					)),
 			)
 			.child(
@@ -139,10 +165,8 @@ impl MainWindow {
 					.bg(theme::inset())
 					.border_1()
 					.border_color(theme::border())
-					.tooltip(text_tooltip(
-						"The last 5 seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed",
-					))
-					.child(waveform(&self.waveform)),
+					.tooltip(text_tooltip(graph_tooltip))
+					.child(graph),
 			)
 			.child(
 				div()

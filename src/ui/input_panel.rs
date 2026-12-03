@@ -136,7 +136,7 @@ impl MainWindow {
 						detail: format!("{:.2} ms", option.duration_milliseconds())
 							.into(),
 						description: if fits_frames {
-							"Holds whole RNNoise frames, so Low latency saves 10 ms."
+							"A multiple of the 480 samples of RNNoise, so Low latency saves 10 ms."
 								.into()
 						} else {
 							SharedString::default()

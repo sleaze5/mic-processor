@@ -3196,6 +3196,7 @@ dependencies = [
  "gpui",
  "nnnoiseless",
  "raw-window-handle",
+ "realfft",
  "rtrb",
  "rubato",
  "serde",

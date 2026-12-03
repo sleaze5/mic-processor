@@ -14,6 +14,7 @@ use super::chain::{ChainController, ChainProcessor, create_chain};
 use super::channel_mix::{ChannelMixer, SharedChannelMix};
 use super::drift::DriftController;
 use super::load::ProcessingLoad;
+use super::spectrum::{Spectra, SpectrumFeed, create_spectra};
 use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
 use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
 
@@ -65,6 +66,7 @@ pub struct RouteControls {
 	channel_mix: Arc<SharedChannelMix>,
 	chain: ChainController,
 	waveforms: Waveforms,
+	spectra: Spectra,
 	buffered_frames: usize,
 	monitor_queues: Producer<Producer<f32>>,
 	retired_monitor_queues: Consumer<Producer<f32>>,
@@ -83,6 +85,12 @@ impl RouteControls {
 	/// Takes the next span of the waveforms, or `None` when no new span exists.
 	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
 		self.waveforms.take_span()
+	}
+
+	/// The spectra of both signal taps. They cost the capture thread nothing
+	/// while they are off.
+	pub fn spectra_mut(&mut self) -> &mut Spectra {
+		&mut self.spectra
 	}
 
 	/// Adds an output that renders the processed signal to a monitor device until
@@ -137,6 +145,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 	let (retired_queues, retired_monitor_queues) =
 		RingBuffer::new(MONITOR_HANDOVER_CAPACITY);
 	let (mixed_waveform, processed_waveform, waveforms) = create_waveforms();
+	let (spectrum_feed, spectra) = create_spectra();
 	let channel_mix = Arc::new(SharedChannelMix::new(&parameters.channel_mix));
 	let (chain_controller, chain_processor) =
 		create_chain(parameters.block_size.sample_count());
@@ -163,6 +172,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 			},
 			mixed_waveform,
 			processed_waveform,
+			spectrum_feed,
 			meters: Arc::clone(&meters),
 		},
 	};
@@ -181,6 +191,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		channel_mix,
 		chain: chain_controller,
 		waveforms,
+		spectra,
 		buffered_frames,
 		monitor_queues,
 		retired_monitor_queues,
@@ -276,6 +287,7 @@ struct BlockQueue {
 	monitor: MonitorFeed,
 	mixed_waveform: WaveformProducer,
 	processed_waveform: WaveformProducer,
+	spectrum_feed: SpectrumFeed,
 	meters: Arc<RouteMeters>,
 }
 
@@ -294,9 +306,11 @@ impl BlockQueue {
 	fn finish_block(&mut self) {
 		self.meters.mixed_input.record(Measurement::of(&self.block));
 		self.mixed_waveform.record(&self.block);
+		self.spectrum_feed.record_mixed_input(&self.block);
 		self.chain.process(&mut self.block);
 		self.meters.processed_output.record(Measurement::of(&self.block));
 		self.processed_waveform.record(&self.block);
+		self.spectrum_feed.record_processed_output(&self.block);
 		self.monitor.push(&self.block);
 		match self.queue.write_chunk_uninit(self.block.len()) {
 			Ok(chunk) => {

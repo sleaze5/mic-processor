@@ -1,8 +1,8 @@
-//! Monitoring and the waveforms of a route.
+//! Monitoring, the waveforms, and the spectra of a route.
 
 use mic_processor::engine::{
 	BlockSize, ChannelMix, Route, RouteParameters, SampleEncoding, SampleRange,
-	StreamFormat, create_route,
+	StreamFormat, bin_frequency, create_route,
 };
 
 use crate::simulation::{amplitude_at, sine, tone_frequency};
@@ -138,4 +138,50 @@ fn waveform_span_holds_the_extremes_of_2_ms() {
 		assert_eq!(silent_span.mixed_input, SampleRange::default());
 	}
 	assert!(route.controls.take_waveform_span().is_none());
+}
+
+/// A sine at the middle of a bin of 11.72 Hz.
+fn bin_tone_packet(period: usize) -> Vec<u8> {
+	(0..PERIOD_FRAMES)
+		.flat_map(|frame| {
+			let time = (period * PERIOD_FRAMES + frame) as f64 / 48_000.0;
+			sine(SPECTRUM_TONE_HZ, 0.5, time).to_le_bytes()
+		})
+		.collect()
+}
+
+const SPECTRUM_TONE_HZ: f64 = 86.0 * 48_000.0 / 4096.0;
+
+#[test]
+fn spectrum_reads_a_tone_at_its_level_and_frequency() {
+	let mut route = mono_route();
+	route.controls.spectra_mut().set_enabled(true);
+	for period in 0..10 {
+		route.capture.process(&bin_tone_packet(period));
+	}
+
+	let spectrum = route.controls.spectra_mut().take_spectrum().expect("85 ms passed");
+
+	// A sine of amplitude 0.5 is 6.02 dB below full scale.
+	assert!(
+		(spectrum.mixed_input[86] + 6.02).abs() < 0.05,
+		"{}",
+		spectrum.mixed_input[86]
+	);
+	assert!(spectrum.mixed_input[300] < -80.0, "{}", spectrum.mixed_input[300]);
+	assert!((f64::from(bin_frequency(86.0)) - SPECTRUM_TONE_HZ).abs() < 1e-3);
+	// The chain has no effects, so the output is the input.
+	assert_eq!(spectrum.processed_output, spectrum.mixed_input);
+}
+
+#[test]
+fn spectrum_copies_nothing_while_it_is_off() {
+	let mut route = mono_route();
+	for period in 0..10 {
+		route.capture.process(&bin_tone_packet(period));
+	}
+
+	route.controls.spectra_mut().set_enabled(true);
+
+	assert!(route.controls.spectra_mut().take_spectrum().is_none());
 }

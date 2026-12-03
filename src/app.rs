@@ -10,10 +10,10 @@ use mic_processor::endpoints::{
 };
 use mic_processor::engine::{
 	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
-	EngineRoute, WaveformSpan,
+	EngineRoute, Spectra, WaveformSpan,
 };
 use mic_processor::profiles::{DEFAULT_PROFILE_NAME, Profile, ProfileError, ProfileLibrary};
-use mic_processor::settings::{Settings, SettingsFile};
+use mic_processor::settings::{Settings, SettingsFile, SignalView};
 
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
 
@@ -149,6 +149,17 @@ impl RouteController {
 
 	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
 		self.engine.as_mut()?.controls_mut().take_waveform_span()
+	}
+
+	/// The spectra of the running route.
+	pub fn spectra_mut(&mut self) -> Option<&mut Spectra> {
+		Some(self.engine.as_mut()?.controls_mut().spectra_mut())
+	}
+
+	/// Shows the waveforms or the spectra in the dock. It never touches the route.
+	pub fn select_signal_view(&mut self, signal_view: SignalView) {
+		self.settings.signal_view = signal_view;
+		self.save_settings();
 	}
 
 	/// Runs on every UI refresh: follows endpoint changes, shows stream failures,
