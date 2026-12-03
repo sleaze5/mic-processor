@@ -78,22 +78,27 @@ impl ChainEditor {
 	}
 
 	/// Replaces the sound with that of another profile, also in the running chain.
+	/// A removal that the chain refuses keeps the current profile, so that no
+	/// effect stays in the chain without a place in the list.
 	pub fn switch(
 		&mut self,
 		profile_name: String,
-		chain: Option<&mut ChainController>,
+		mut chain: Option<&mut ChainController>,
 	) -> Result<(), ChainError> {
-		let old_ids: Vec<EffectId> =
-			self.effects.iter().filter_map(|effect| effect.id).collect();
+		if let Some(chain) = chain.as_deref_mut() {
+			for effect in &mut self.effects {
+				if let Some(id) = effect.id {
+					chain.remove(id)?;
+					effect.id = None;
+				}
+			}
+		}
 		self.profile_name = profile_name;
 		self.load_profile();
-		let Some(chain) = chain else {
-			return Ok(());
-		};
-		for id in old_ids {
-			chain.remove(id)?;
+		match chain {
+			Some(chain) => self.rebuild(chain),
+			None => Ok(()),
 		}
-		self.rebuild(chain)
 	}
 
 	fn load_profile(&mut self) {
