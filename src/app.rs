@@ -4,7 +4,8 @@
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	FullVolumeKeeper, MonitorBlocker, RouteBlocker, RouteSelection,
+	DefaultMicrophones, FullVolumeKeeper, read_default_microphones,
+	restore_default_microphones, MonitorBlocker, RouteBlocker, RouteSelection,
 	find_default_capture_endpoint, read_default_microphone_roles,
 	find_default_render_endpoint, find_vb_audio_cables, list_endpoints, select_monitor,
 	select_route, set_default_microphone,
@@ -49,7 +50,20 @@ pub struct RouteController {
 	starts_with_windows: bool,
 	/// Keeps the virtual microphone at 100% while the setting is on.
 	full_volume_keeper: Option<FullVolumeKeeper>,
+	default_assignment: DefaultAssignment,
 	log: Option<Log>,
+}
+
+/// The app makes the virtual microphone the default once in each run, so that a
+/// later manual change stays.
+enum DefaultAssignment {
+	Pending,
+	/// The defaults before the change, which the exit restores.
+	Assigned {
+		previous: DefaultMicrophones,
+		virtual_microphone: EndpointId,
+	},
+	Finished,
 }
 
 impl RouteController {
@@ -76,6 +90,7 @@ impl RouteController {
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
 			full_volume_keeper: None,
+			default_assignment: DefaultAssignment::Pending,
 			log: Log::in_app_data(),
 		};
 		controller
@@ -134,6 +149,81 @@ impl RouteController {
 				self.show_notice(error.to_string());
 			},
 		}
+	}
+
+	pub fn set_default_while_running(&mut self, is_on: bool) {
+		self.settings.is_default_while_running = is_on;
+		self.save_settings();
+		if is_on {
+			self.default_assignment = DefaultAssignment::Pending;
+			self.assign_default_microphone();
+		} else {
+			self.restore_default_microphones();
+		}
+	}
+
+	/// Makes the virtual microphone the default for every role once per run,
+	/// after the route runs, and remembers the previous defaults.
+	fn assign_default_microphone(&mut self) {
+		if !self.settings.is_default_while_running
+			|| !matches!(self.default_assignment, DefaultAssignment::Pending)
+			|| self.engine().is_none()
+		{
+			return;
+		}
+		let Some(virtual_microphone) = self
+			.settings
+			.cable
+			.as_ref()
+			.and_then(|cable| cable.virtual_microphone.clone())
+		else {
+			return;
+		};
+		self.default_assignment = DefaultAssignment::Finished;
+		let previous = match read_default_microphones() {
+			Ok(previous) => previous,
+			Err(error) => {
+				self.log("could not read the default microphone", &[("error", &error)]);
+				return;
+			},
+		};
+		match set_default_microphone(&virtual_microphone) {
+			Ok(roles) => {
+				self.log(
+					"default microphone set",
+					&[("is_every_role", &roles.is_every_role())],
+				);
+				self.default_assignment =
+					DefaultAssignment::Assigned { previous, virtual_microphone };
+			},
+			Err(error) => {
+				self.log("could not set the default microphone", &[("error", &error)]);
+			},
+		}
+		self.refresh_defaults();
+	}
+
+	/// Points each role that still uses the virtual microphone back to the
+	/// microphone that it had before the app changed it.
+	fn restore_default_microphones(&mut self) {
+		let DefaultAssignment::Assigned { previous, virtual_microphone } =
+			std::mem::replace(
+				&mut self.default_assignment,
+				DefaultAssignment::Finished,
+			)
+		else {
+			return;
+		};
+		match restore_default_microphones(&previous, &virtual_microphone) {
+			Ok(()) => self.log("default microphone restored", &[]),
+			Err(error) => {
+				self.log(
+					"could not restore the default microphone",
+					&[("error", &error)],
+				);
+			},
+		}
+		self.refresh_defaults();
 	}
 
 	pub fn set_keeps_full_volume(&mut self, is_on: bool) {
@@ -239,6 +329,7 @@ impl RouteController {
 	/// at once.
 	pub fn shut_down(&mut self) {
 		self.engine = None;
+		self.restore_default_microphones();
 		self.log("app exited", &[]);
 	}
 
@@ -728,6 +819,7 @@ impl RouteController {
 		self.refresh_defaults();
 		self.apply_monitoring();
 		self.apply_full_volume();
+		self.assign_default_microphone();
 	}
 
 	/// The monitor device that the settings select, for an output device.

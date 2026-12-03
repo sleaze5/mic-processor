@@ -26,6 +26,7 @@ impl MainWindow {
 			.as_ref()
 			.is_some_and(|cable| cable.virtual_microphone.is_some());
 		let keeps_full_volume = settings.keeps_full_volume;
+		let is_default_while_running = settings.is_default_while_running;
 		let has_split_roles =
 			self.controller.default_microphone().is_some() && !roles.is_every_role();
 		card(card_header(&self.icon_font, icons::SPEAKERS, "Output", div()))
@@ -60,6 +61,29 @@ impl MainWindow {
 			.child(muted_text(
 				"Other apps record this device unless you select another one in them.",
 			))
+			.when(has_virtual_microphone, |card| {
+				card.child(
+					div()
+						.id("default-while-running")
+						.flex()
+						.tooltip(text_tooltip(
+							"At each start, after the route runs, Windows uses the virtual microphone as its default for every role. At exit, each role that still uses it gets its previous microphone back. A change that you make in the meantime stays",
+						))
+						.child(
+							switch(
+								"default-while-running-switch",
+								"Make it the default while the app runs",
+								is_default_while_running,
+							)
+							.on_click(cx.listener(move |main_window, _, _, cx| {
+								main_window
+									.controller
+									.set_default_while_running(!is_default_while_running);
+								cx.notify();
+							})),
+						),
+				)
+			})
 			.child(div().flex().child(
 				button("open-sound-settings", "Open Sound settings").on_click(
 					cx.listener(|main_window, _, _, cx| {

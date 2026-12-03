@@ -1,6 +1,6 @@
 //! App settings that are not part of a profile: the devices, the capture mode,
 //! the block size, the view of the signal dock, the monitoring volume, and the
-//! volume of the virtual microphone.
+//! management of the virtual microphone in Windows.
 
 use std::io;
 use std::path::PathBuf;
@@ -14,11 +14,17 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 6;
+const SETTINGS_VERSION: u32 = 7;
 /// The array length makes the compiler check that each older version has a
 /// migration.
-const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] =
-	[add_monitor, add_profile, add_signal_view, add_monitor_volume, add_full_volume];
+const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
+	add_monitor,
+	add_profile,
+	add_signal_view,
+	add_monitor_volume,
+	add_full_volume,
+	add_default_while_running,
+];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,6 +54,10 @@ pub struct Settings {
 	/// each time it falls.
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub keeps_full_volume: bool,
+	/// The app makes the virtual microphone the default microphone of Windows
+	/// once at each start, and restores the previous default at its exit.
+	#[serde(deserialize_with = "deserialize_or_default")]
+	pub is_default_while_running: bool,
 }
 
 /// What the signal dock shows over time or frequency.
@@ -101,6 +111,12 @@ fn add_profile(mut document: Map<String, Value>) -> Map<String, Value> {
 /// Version 3 always showed the waveform.
 fn add_signal_view(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("signal_view".to_owned(), Value::from("waveform"));
+	document
+}
+
+/// Version 6 never changed the default microphone on its own.
+fn add_default_while_running(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("is_default_while_running".to_owned(), Value::from(false));
 	document
 }
 
