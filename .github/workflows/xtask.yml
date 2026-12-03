@@ -1,0 +1,53 @@
+# Runs one cargo xtask task. Each check of CI calls it with its own task.
+name: Task
+
+on:
+  workflow_call:
+    inputs:
+      task:
+        description: The arguments of cargo xtask, such as "check".
+        type: string
+        required: true
+      runner:
+        description: The runner label.
+        type: string
+        required: true
+      needs-compilation:
+        description: Whether the task compiles the app.
+        type: boolean
+        default: true
+      timeout-minutes:
+        type: number
+        default: 45
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # sccache cannot cache incremental builds, and CI builds each commit once.
+  CARGO_INCREMENTAL: "0"
+  # Debug information makes the build slower and the caches larger, and CI
+  # never runs a debugger.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
+  RUST_BACKTRACE: short
+
+jobs:
+  run:
+    name: cargo xtask ${{ inputs.task }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-rust
+        with:
+          needs-compilation: ${{ inputs.needs-compilation }}
+      - name: Run cargo xtask ${{ inputs.task }}
+        shell: bash
+        run: cargo xtask ${{ inputs.task }}
+      - name: Show the sccache statistics
+        if: always() && inputs.needs-compilation
+        shell: bash
+        run: sccache --show-stats || true

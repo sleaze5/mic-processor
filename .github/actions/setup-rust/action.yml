@@ -1,0 +1,76 @@
+# Prepares a runner for a cargo xtask task: a fast drive on Windows, the
+# pinned toolchain, and two cache layers.
+#
+# 1. The Cargo registry, Git sources, and installed tools, saved by rust-cache.
+# 2. Each compiled crate, saved by sccache in the GitHub Actions cache, which
+#    every job and every branch shares. A whole target directory of GPUI holds
+#    several GB, so two of them would push each other out of the 10 GB limit.
+name: Set up Rust
+description: Prepares the drive, the toolchain, and the caches for one task.
+
+inputs:
+  needs-compilation:
+    description: Whether the task compiles the app. The format check does not.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    # A ReFS dev drive skips most file system filters, which makes Cargo much
+    # faster on Windows. Cargo, rustup, and the build all live on it.
+    - name: Create a dev drive
+      if: runner.os == 'Windows'
+      uses: samypr100/setup-dev-drive@v4
+      with:
+        drive-size: 40GB
+        trusted-dev-drive: true
+        env-mapping: |
+          CARGO_HOME,{{ DEV_DRIVE }}/.cargo
+          RUSTUP_HOME,{{ DEV_DRIVE }}/.rustup
+          CARGO_TARGET_DIR,{{ DEV_DRIVE }}/target
+
+    # Real-time scanning checks each file that the compiler writes.
+    - name: Turn off real-time scanning
+      if: runner.os == 'Windows'
+      shell: pwsh
+      # A runner that refuses it builds slower, but correctly.
+      run: |
+        try { Set-MpPreference -DisableRealtimeMonitoring $true }
+        catch { Write-Output "Real-time scanning stays on: $_" }
+
+    - name: Put Cargo on the path
+      if: runner.os == 'Windows'
+      shell: bash
+      run: echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+
+    # Without arguments, rustup installs the toolchain of rust-toolchain.toml.
+    - name: Install the toolchain
+      shell: bash
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --default-toolchain none --profile minimal --no-modify-path
+        fi
+        rustup toolchain install
+
+    - name: Start sccache
+      if: inputs.needs-compilation == 'true'
+      uses: mozilla-actions/sccache-action@v0.0.11
+
+    - name: Use sccache
+      if: inputs.needs-compilation == 'true'
+      shell: bash
+      run: |
+        echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+        echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+
+    - name: Restore the Cargo caches
+      uses: Swatinem/rust-cache@v2
+      with:
+        # Every task needs the same sources, so they share one cache.
+        shared-key: cargo
+        cache-targets: false
+        cache-on-failure: true
+        # Pull requests read the caches of main and save nothing, so that the
+        # 10 GB limit holds the caches that later runs use.
+        save-if: ${{ github.ref == 'refs/heads/main' }}

@@ -1,11 +1,14 @@
 # Runs the same tasks as a local build on every push to main and every pull
-# request: the format check, Clippy, and the tests without hardware.
+# request. The checks run in parallel, each with its own runner and caches.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", "LICENSE", ".gitignore", ".editorconfig"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE", ".gitignore", ".editorconfig"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,18 +20,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Check on Windows x64
-    runs-on: windows-latest
+  # The format check compiles nothing but the task runner, so the quickest
+  # runner does it.
+  format:
+    name: Format
+    uses: ./.github/workflows/xtask.yml
+    with:
+      task: format --check
+      runner: ubuntu-latest
+      needs-compilation: false
+      timeout-minutes: 10
+
+  # The repository variable WINDOWS_RUNNER selects a larger runner, such as one
+  # with 8 or 16 cores, where the account offers one.
+  clippy:
+    name: Clippy
+    uses: ./.github/workflows/xtask.yml
+    with:
+      task: check
+      runner: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+
+  test:
+    name: Tests
+    uses: ./.github/workflows/xtask.yml
+    with:
+      task: test
+      runner: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+
+  # One result for branch protection, which passes only when every check did.
+  result:
+    name: CI result
+    if: always()
+    needs: [format, clippy, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      # Without arguments, rustup installs the toolchain of rust-toolchain.toml.
-      - name: Install the toolchain
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - name: Check the format
-        run: cargo xtask format --check
-      - name: Run Clippy
-        run: cargo xtask check
-      - name: Run the tests
-        run: cargo xtask test
+      - name: Check every job
+        run: |
+          [ "${{ needs.format.result }}" = success ] \
+            && [ "${{ needs.clippy.result }}" = success ] \
+            && [ "${{ needs.test.result }}" = success ]
