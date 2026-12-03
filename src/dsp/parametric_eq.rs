@@ -100,7 +100,9 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 		Parameter::number(key("q"), "Q", Unit::None, (0.1, 40.0), BUTTERWORTH_Q)
 			.logarithmic()
 			.with_decimals(3)
-			.described("A higher value makes the band narrower."),
+			.described(
+				"A higher value makes the band narrower. For a pass filter, it raises the resonance at the frequency.",
+			),
 		Parameter::number(key("octaves"), "Bandwidth", Unit::Octaves, (0.03, 8.0), 1.9)
 			.logarithmic()
 			.with_decimals(3)

@@ -8,15 +8,14 @@ use super::{Effect, EffectMeters, Parameter, ParameterValues, Unit, decibels_to_
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
 		Parameter::number(
-			"voice_threshold",
-			"Voice threshold",
-			Unit::Percent,
-			(0.0, 99.0),
-			0.0,
+			"maximum_attenuation",
+			"Maximum attenuation",
+			Unit::Decibels,
+			(0.0, 100.0),
+			100.0,
 		)
-		.with_decimals(0)
-		.in_group("Detection")
-		.described("Silences sound that is less probably a voice than this. At 0, nothing is silenced."),
+		.in_group("Level")
+		.described("The most that the noise is lowered. A lower value sounds more natural."),
 		Parameter::number(
 			"grace_period",
 			"Grace period",
@@ -39,24 +38,25 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.described("How long sound passes before the voice starts. It adds the same latency, in steps of 10 ms.")
 		.changing_latency(),
 		Parameter::number(
-			"maximum_attenuation",
-			"Maximum attenuation",
-			Unit::Decibels,
-			(0.0, 100.0),
-			100.0,
+			"voice_threshold",
+			"Voice threshold",
+			Unit::Percent,
+			(0.0, 99.0),
+			0.0,
 		)
-		.in_group("Output")
-		.described("The most that the noise is lowered. A lower value sounds more natural."),
+		.with_decimals(0)
+		.in_group("Detection")
+		.described("Silences sound that is less probably a voice than this. At 0, nothing is silenced."),
 		Parameter::number("mix", "Mix", Unit::Percent, (0.0, 100.0), 100.0)
 			.with_decimals(0)
 			.in_group("Output")
 			.described("The share of the suppressed signal. The rest is the unprocessed signal."),
 	]
 });
-const VOICE_THRESHOLD: usize = 0;
+const MAXIMUM_ATTENUATION: usize = 0;
 const GRACE_PERIOD: usize = 1;
 const RETROACTIVE_GRACE: usize = 2;
-const MAXIMUM_ATTENUATION: usize = 3;
+const VOICE_THRESHOLD: usize = 3;
 const MIX: usize = 4;
 
 /// RNNoise calls the 480 samples that it processes at once a frame.
