@@ -1,6 +1,6 @@
 # Sleaze's Mic Processor
 
-A native Windows app that captures a physical microphone, processes it with a chain of six built-in effects, and renders it to a virtual audio cable that other apps record. It replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and microphone startup scripts. It does one thing and does it right: it is not a DAW, a plugin host, a general audio router, or a driver project.
+A native Windows app that captures a physical microphone, processes it with a chain of seven built-in effects, and renders it to a virtual audio cable that other apps record. It replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and microphone startup scripts. It does one thing and does it right: it is not a DAW, a plugin host, a general audio router, or a driver project.
 
 ## Project metadata
 

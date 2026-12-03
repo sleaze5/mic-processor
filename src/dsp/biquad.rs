@@ -29,6 +29,11 @@ pub(super) struct Coefficients {
 impl Coefficients {
 	pub const IDENTITY: Self = Self { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 };
 
+	/// Coefficients that a standard gives, as `[b0, b1, b2]` and `[a1, a2]`.
+	pub const fn from_values([b0, b1, b2]: [f64; 3], [a1, a2]: [f64; 2]) -> Self {
+		Self { b0, b1, b2, a1, a2 }
+	}
+
 	pub fn new(shape: FilterShape, frequency: f32, gain_decibels: f32, q: f32) -> Self {
 		let angle = angle_of(frequency);
 		let (sine, cosine) = angle.sin_cos();

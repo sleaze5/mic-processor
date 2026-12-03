@@ -1,6 +1,7 @@
 //! Measurements of the built-in effects through their public parameters.
 
 mod compressor;
+mod leveler;
 mod measurement;
 mod noise_gate;
 mod noise_suppression;

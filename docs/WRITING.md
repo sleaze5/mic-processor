@@ -68,7 +68,7 @@ Words:
 
 - Capitalize a glossary term only at the start of a label or sentence, as in "Profiles" and "Delete profile". Keep the capitals of a term that the glossary writes with one, such as On and Off.
 - Keep the capitals of proper nouns, such as product, service, and brand names: Sleaze's Mic Processor, Windows, WASAPI, VB-CABLE, CABLE Input, CABLE Output, and Zed. A proper noun keeps its capitals in a sentence-case label, as in "Open Windows Sound settings".
-- Write acronyms and initialisms in capitals, such as ID and EQ. Write units in their standard case, such as Hz, kHz, ms, dB, dBFS, and dBTP. [CODE.md](./CODE.md#naming) gives the case of acronyms in code names.
+- Write acronyms and initialisms in capitals, such as ID and EQ. Write units in their standard case, such as Hz, kHz, ms, s, dB, dBFS, dBTP, and LUFS. [CODE.md](./CODE.md#naming) gives the case of acronyms in code names.
 - Write user-provided text and device names exactly as the user or Windows stores them.
 - Write code names, file names, and technical values in their exact case, such as `endpoint_id`, `settings.json`, and `AGENTS.md`.
 
@@ -175,10 +175,11 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - waveform: The picture of a signal tap over time. Not: graph, oscilloscope.
 - spectrum: The picture of a signal tap over frequency: the level of each frequency. Not: analyzer, FFT, EQ (for the picture).
 - peak, dBFS, dBTP, and gain reduction: As in audio engineering.
+- loudness: The level as the ear hears it, in LUFS, as ITU-R BS.1770 measures it. Not: volume (for loudness).
 
 ### Processing
 
-- effect: One of the six built-in processors. Not: plugin, filter (for an effect), module.
+- effect: One of the seven built-in processors. Not: plugin, filter (for an effect), module.
 - chain: The ordered effects. Not: rack, graph, pipeline.
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.
 - monitoring: The app plays the processed signal on a monitor device, so that the user can listen to it. Not: listening, sidetone, loopback.

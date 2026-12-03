@@ -6,8 +6,12 @@ pub enum Unit {
 	Decibels,
 	DecibelsFullScale,
 	DecibelsTruePeak,
+	/// Loudness in loudness units relative to full scale, as ITU-R BS.1770
+	/// measures it.
+	LoudnessUnitsFullScale,
 	Hertz,
 	Milliseconds,
+	Seconds,
 	Octaves,
 	Percent,
 	/// A compression ratio, such as "4.0:1".
@@ -23,6 +27,8 @@ impl Unit {
 			Self::DecibelsTruePeak => "dBTP",
 			Self::Hertz => "Hz",
 			Self::Milliseconds => "ms",
+			Self::Seconds => "s",
+			Self::LoudnessUnitsFullScale => "LUFS",
 			Self::Octaves => "oct",
 			Self::Percent => "%",
 			Self::Ratio => ":1",

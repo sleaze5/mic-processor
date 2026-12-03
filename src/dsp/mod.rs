@@ -6,6 +6,7 @@ mod compressor;
 mod dynamics;
 mod effect_meters;
 mod effect_state;
+mod leveler;
 mod noise_gate;
 pub mod noise_suppression;
 mod parameter;

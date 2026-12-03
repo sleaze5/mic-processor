@@ -3,8 +3,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::{
-	Effect, EffectMeters, Parameter, ParameterValues, Preset, compressor, noise_gate,
-	noise_suppression, parametric_eq, preamp, true_peak_limiter,
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, compressor, leveler,
+	noise_gate, noise_suppression, parametric_eq, preamp, true_peak_limiter,
 };
 
 /// The built-in effects, in the order of the Add effect menu.
@@ -18,12 +18,14 @@ pub enum EffectKind {
 	TruePeakLimiter,
 	NoiseSuppression,
 	ParametricEq,
+	Leveler,
 }
 
 impl EffectKind {
-	pub const ALL: [Self; 6] = [
+	pub const ALL: [Self; 7] = [
 		Self::Preamp,
 		Self::ParametricEq,
+		Self::Leveler,
 		Self::Compressor,
 		Self::NoiseGate,
 		Self::NoiseSuppression,
@@ -38,6 +40,7 @@ impl EffectKind {
 			Self::TruePeakLimiter => "True Peak Limiter",
 			Self::NoiseSuppression => "RNNoise Suppression",
 			Self::ParametricEq => "Parametric EQ",
+			Self::Leveler => "Leveler",
 		}
 	}
 
@@ -60,6 +63,9 @@ impl EffectKind {
 			Self::ParametricEq => {
 				"Raises or lowers ranges of frequencies to shape the tone of the voice."
 			},
+			Self::Leveler => {
+				"Slowly raises or lowers the voice toward a target loudness, and holds while you pause. Put it before the compressor."
+			},
 		}
 	}
 
@@ -72,6 +78,7 @@ impl EffectKind {
 			Self::TruePeakLimiter => true_peak_limiter::PRESETS,
 			Self::NoiseSuppression => noise_suppression::PRESETS,
 			Self::ParametricEq => parametric_eq::PRESETS,
+			Self::Leveler => leveler::PRESETS,
 		}
 	}
 
@@ -83,6 +90,7 @@ impl EffectKind {
 			Self::TruePeakLimiter => &true_peak_limiter::PARAMETERS,
 			Self::NoiseSuppression => &noise_suppression::PARAMETERS,
 			Self::ParametricEq => &parametric_eq::PARAMETERS,
+			Self::Leveler => &leveler::PARAMETERS,
 		}
 	}
 }
@@ -164,6 +172,7 @@ impl EffectState {
 			EffectKind::ParametricEq => {
 				Box::new(parametric_eq::ParametricEq::new(values))
 			},
+			EffectKind::Leveler => Box::new(leveler::Leveler::new(values, meters)),
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })
 	}

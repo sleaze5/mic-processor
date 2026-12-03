@@ -11,7 +11,7 @@ use super::controls::{
 use super::effect_drag::drag_strip;
 use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
-use super::meter::{level_bar, level_scale, reduction_bar, voice_bar};
+use super::meter::{level_bar, level_gain_bar, level_scale, reduction_bar, voice_bar};
 use super::transfer_curve::transfer_curve;
 use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
@@ -31,6 +31,9 @@ pub(super) struct DisplayedEffect {
 	pub output: DisplayedLevel,
 	pub gain_reduction_decibels: f32,
 	pub voice_probability: f32,
+	/// The newest values of the leveler. They are slow, so they need no motion.
+	pub loudness: Option<f32>,
+	pub level_gain_decibels: f32,
 }
 
 impl DisplayedEffect {
@@ -47,6 +50,10 @@ impl DisplayedEffect {
 			voice_probability: measured
 				.voice_probability
 				.max(self.voice_probability - VOICE_FALL_PER_SECOND * seconds),
+			loudness: measured.loudness.or(self.loudness),
+			level_gain_decibels: measured
+				.level_gain_decibels
+				.unwrap_or(self.level_gain_decibels),
 		}
 	}
 }
@@ -364,6 +371,21 @@ fn render_effect_meters(levels: DisplayedEffect, kind: EffectKind) -> Div {
 				row("GR", reduction_bar(levels.gain_reduction_decibels))
 					.child(meter_text(text)),
 			)
+		})
+		.when(kind == EffectKind::Leveler, |meters| {
+			let loudness = levels
+				.loudness
+				.map_or_else(|| "-inf".to_owned(), |loudness| format!("{loudness:.1}"));
+			meters
+				.child(row("Gain", level_gain_bar(levels.level_gain_decibels)).child(
+					meter_text(format!("{:+.1} dB", levels.level_gain_decibels)),
+				))
+				.child(
+					div()
+						.flex()
+						.justify_end()
+						.child(meter_text(format!("{loudness} LUFS")).w_auto()),
+				)
 		})
 		.when(kind == EffectKind::NoiseSuppression, |meters| {
 			let text = format!("{:.0} %", levels.voice_probability * 100.0);

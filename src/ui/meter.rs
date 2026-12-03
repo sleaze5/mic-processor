@@ -54,6 +54,31 @@ pub fn reduction_bar(decibels: f32) -> Div {
 	)
 }
 
+/// A bar that grows from the middle with the gain of the leveler: to the right
+/// while it raises the voice and to the left while it lowers it, up to 24 dB.
+pub fn level_gain_bar(decibels: f32) -> Div {
+	let share = (decibels.abs() / MAX_REDUCTION_DECIBELS).clamp(0.0, 1.0) / 2.0;
+	let fill = div().absolute().h_full().w(relative(share)).bg(theme::meter_safe());
+	let fill = if decibels >= 0.0 {
+		fill.left(relative(0.5))
+	} else {
+		fill.right(relative(0.5))
+	};
+	div()
+		.relative()
+		.h(theme::METER_HEIGHT)
+		.bg(theme::meter_safe_dim())
+		.child(fill)
+		.child(
+			div()
+				.absolute()
+				.left(relative(0.5))
+				.h_full()
+				.w(px(1.0))
+				.bg(theme::text_faint()),
+		)
+}
+
 /// A bar of the probability of a voice, from 0 to 1.
 pub fn voice_bar(probability: f32) -> Div {
 	div().relative().h(theme::METER_HEIGHT).bg(theme::meter_safe_dim()).child(
