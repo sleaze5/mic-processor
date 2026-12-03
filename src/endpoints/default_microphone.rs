@@ -10,19 +10,21 @@ use super::{EndpointId, EndpointListError};
 /// communications.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DefaultRoles {
-	pub console: bool,
-	pub multimedia: bool,
-	pub communications: bool,
+	pub is_console_default: bool,
+	pub is_multimedia_default: bool,
+	pub is_communications_default: bool,
 }
 
 impl DefaultRoles {
 	pub fn is_every_role(self) -> bool {
-		self.console && self.multimedia && self.communications
+		self.is_console_default
+			&& self.is_multimedia_default
+			&& self.is_communications_default
 	}
 }
 
 /// Reads which default microphone roles of Windows point to `endpoint`.
-pub fn default_microphone_roles(
+pub fn read_default_microphone_roles(
 	endpoint: &EndpointId,
 ) -> Result<DefaultRoles, EndpointListError> {
 	let enumerator = create_enumerator()?;
@@ -33,9 +35,9 @@ pub fn default_microphone_roles(
 			.is_ok_and(|id| id == endpoint.as_str())
 	};
 	Ok(DefaultRoles {
-		console: is_default_for(Role::Console),
-		multimedia: is_default_for(Role::Multimedia),
-		communications: is_default_for(Role::Communications),
+		is_console_default: is_default_for(Role::Console),
+		is_multimedia_default: is_default_for(Role::Multimedia),
+		is_communications_default: is_default_for(Role::Communications),
 	})
 }
 
@@ -50,5 +52,5 @@ pub fn set_default_microphone(
 		// A refused role shows in the roles that the next read returns.
 		let _ = set_default_endpoint(endpoint.as_str(), role);
 	}
-	default_microphone_roles(endpoint)
+	read_default_microphone_roles(endpoint)
 }

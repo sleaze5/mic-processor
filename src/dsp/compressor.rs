@@ -81,8 +81,8 @@ pub(super) struct Compressor {
 	detector: LevelDetector,
 	lookahead: LookaheadDelay,
 	lookahead_samples: usize,
-	reduction: f32,
-	slow_reduction: f32,
+	reduction_decibels: f32,
+	slow_reduction_decibels: f32,
 	makeup: SmoothedValue,
 	levels: OutputLevels,
 }
@@ -93,8 +93,8 @@ impl Compressor {
 			detector: LevelDetector::default(),
 			lookahead: LookaheadDelay::default(),
 			lookahead_samples: to_samples(values.get(LOOKAHEAD)),
-			reduction: 0.0,
-			slow_reduction: 0.0,
+			reduction_decibels: 0.0,
+			slow_reduction_decibels: 0.0,
 			makeup: SmoothedValue::new(makeup_gain(&values)),
 			levels: OutputLevels::new(values.get(WET), values.get(DRY)),
 			values,
@@ -151,39 +151,45 @@ impl Effect for Compressor {
 		let settings = DetectorSettings::read(values, DETECTOR);
 		let (threshold, ratio, knee) =
 			(values.get(THRESHOLD), values.get(RATIO), values.get(KNEE));
-		let attack = decay(values.get(ATTACK));
-		let release = decay(values.get(RELEASE));
-		let slow_attack = decay(SLOW_ATTACK_MILLISECONDS);
-		let slow_release = decay(SLOW_RELEASE_MILLISECONDS);
+		let attack_factor = decay(values.get(ATTACK));
+		let release_factor = decay(values.get(RELEASE));
+		let slow_attack_factor = decay(SLOW_ATTACK_MILLISECONDS);
+		let slow_release_factor = decay(SLOW_RELEASE_MILLISECONDS);
 		let has_automatic_release = values.is_on(AUTOMATIC_RELEASE);
 		self.makeup.set_target(makeup_gain(values));
 		self.levels.set_targets(values.get(WET), values.get(DRY));
-		let mut largest_reduction = 0.0_f32;
+		let mut largest_reduction_decibels = 0.0_f32;
 		for sample in block {
 			let level = self.detector.next_decibels(*sample, &settings);
 			let target = static_reduction(level, threshold, ratio, knee);
-			self.reduction = follow(self.reduction, target, attack, release);
-			self.slow_reduction =
-				follow(self.slow_reduction, target, slow_attack, slow_release);
-			let reduction = if has_automatic_release {
-				self.reduction.max(self.slow_reduction)
+			self.reduction_decibels =
+				follow(self.reduction_decibels, target, attack_factor, release_factor);
+			self.slow_reduction_decibels = follow(
+				self.slow_reduction_decibels,
+				target,
+				slow_attack_factor,
+				slow_release_factor,
+			);
+			let reduction_decibels = if has_automatic_release {
+				self.reduction_decibels.max(self.slow_reduction_decibels)
 			} else {
-				self.reduction
+				self.reduction_decibels
 			};
-			largest_reduction = largest_reduction.max(reduction);
+			largest_reduction_decibels =
+				largest_reduction_decibels.max(reduction_decibels);
 			let delayed = self.lookahead.next(*sample);
 			let compressed =
-				delayed * decibels_to_gain(-reduction) * self.makeup.next();
+				delayed * decibels_to_gain(-reduction_decibels) * self.makeup.next();
 			*sample = self.levels.mix(compressed, delayed);
 		}
-		self.meters.record_gain_reduction(largest_reduction);
+		self.meters.record_gain_reduction(largest_reduction_decibels);
 	}
 
 	fn reset(&mut self) {
 		self.detector.reset();
 		self.lookahead.reset();
-		self.reduction = 0.0;
-		self.slow_reduction = 0.0;
+		self.reduction_decibels = 0.0;
+		self.slow_reduction_decibels = 0.0;
 		self.makeup.finish();
 		self.levels.finish();
 	}

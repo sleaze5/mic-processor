@@ -215,7 +215,7 @@ impl MainWindow {
 		let is_editing = edit.is_some();
 		let text = match edit {
 			Some(edit) => format!("{}|", edit.text),
-			None => parameter.text(value),
+			None => parameter.format_value(value),
 		};
 		Control::new(element_id(id, "value"), |field| {
 			field
@@ -251,7 +251,7 @@ impl MainWindow {
 			move |main_window, event: &gpui::ClickEvent, _, cx| {
 				// Enter already started or ended the edit when it was pressed.
 				if !event.is_keyboard() && !is_editing {
-					main_window.start_value_edit(id, parameter.text(value));
+					main_window.start_value_edit(id, parameter.format_value(value));
 					cx.notify();
 				}
 			},
@@ -305,7 +305,7 @@ impl MainWindow {
 				.collect(),
 			empty_text: "No options.",
 			open_menu: self.open_menu_of(select_id),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		div()
@@ -373,7 +373,7 @@ impl MainWindow {
 			self.value_edit.as_ref().is_some_and(|edit| edit.parameter == id);
 		match keystroke.key.as_str() {
 			"enter" if is_editing => self.commit_value_edit(),
-			"enter" => self.start_value_edit(id, parameter.text(value)),
+			"enter" => self.start_value_edit(id, parameter.format_value(value)),
 			"escape" if is_editing => self.value_edit = None,
 			"backspace" | "delete" if is_editing => {
 				if let Some(edit) = &mut self.value_edit {

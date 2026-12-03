@@ -4,8 +4,8 @@
 use mic_processor::dsp::EffectKind;
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	MonitorBlocker, RouteBlocker, RouteSelection, default_capture_endpoint,
-	default_microphone_roles, default_render_endpoint, find_vb_audio_cables,
+	MonitorBlocker, RouteBlocker, RouteSelection, find_default_capture_endpoint,
+	read_default_microphone_roles, find_default_render_endpoint, find_vb_audio_cables,
 	list_endpoints, select_monitor, select_route, set_default_microphone,
 };
 use mic_processor::engine::{
@@ -281,7 +281,7 @@ impl RouteController {
 		};
 		// The first profile has a file only after its first change.
 		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
-		let name = library.create(&library.unused_name(base_name), profile)?;
+		let name = library.create(&library.find_unused_name(base_name), profile)?;
 		self.select_profile(&name);
 		Ok(())
 	}
@@ -388,10 +388,10 @@ impl RouteController {
 			return;
 		};
 		effect.state.values().set(parameter_index, value);
-		let changes_latency =
-			effect.state.values().parameters()[parameter_index].changes_latency;
+		let can_change_latency =
+			effect.state.values().parameters()[parameter_index].can_change_latency;
 		if is_final {
-			self.finish_parameter_change(key, changes_latency);
+			self.finish_parameter_change(key, can_change_latency);
 		}
 	}
 
@@ -401,19 +401,19 @@ impl RouteController {
 			return;
 		};
 		effect.state.values().reset_all();
-		let changes_latency = effect
+		let can_change_latency = effect
 			.state
 			.values()
 			.parameters()
 			.iter()
-			.any(|parameter| parameter.changes_latency);
-		self.finish_parameter_change(key, changes_latency);
+			.any(|parameter| parameter.can_change_latency);
+		self.finish_parameter_change(key, can_change_latency);
 	}
 
 	/// Saves the parameters, and prepares the effect again after a change of its
 	/// latency.
-	fn finish_parameter_change(&mut self, key: EffectKey, changes_latency: bool) {
-		let outcome = if changes_latency {
+	fn finish_parameter_change(&mut self, key: EffectKey, can_change_latency: bool) {
+		let outcome = if can_change_latency {
 			self.edit_chain(|editor, chain| editor.replace(key, chain))
 		} else {
 			Ok(())
@@ -521,12 +521,12 @@ impl RouteController {
 	}
 
 	fn refresh_defaults(&mut self) {
-		self.default_playback = default_render_endpoint().ok().flatten();
-		self.default_microphone = default_capture_endpoint().ok().flatten();
+		self.default_playback = find_default_render_endpoint().ok().flatten();
+		self.default_microphone = find_default_capture_endpoint().ok().flatten();
 		self.default_roles = self
 			.default_microphone
 			.as_ref()
-			.and_then(|microphone| default_microphone_roles(microphone).ok())
+			.and_then(|microphone| read_default_microphone_roles(microphone).ok())
 			.unwrap_or_default();
 	}
 
@@ -538,7 +538,7 @@ impl RouteController {
 	fn restart_route(&mut self) {
 		// The old streams release their devices before the new streams open them.
 		self.engine = None;
-		let default_capture = default_capture_endpoint().ok().flatten();
+		let default_capture = find_default_capture_endpoint().ok().flatten();
 		let selection = select_route(
 			self.settings.input.as_ref(),
 			self.settings.cable.as_ref(),

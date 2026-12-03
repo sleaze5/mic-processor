@@ -90,7 +90,7 @@ impl MainWindow {
 	/// The presets of a device with more than 2 channels.
 	fn render_mix_select(
 		&self,
-		selected: usize,
+		selected_index: usize,
 		channel_count: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -107,13 +107,13 @@ impl MainWindow {
 			.collect();
 		let setup = SelectSetup {
 			id: "mix-select".into(),
-			selected_label: options[selected].label.clone(),
+			selected_label: options[selected_index].label.clone(),
 			selected_detail: None,
-			selected_index: Some(selected),
+			selected_index: Some(selected_index),
 			options,
 			empty_text: "No channels.",
 			open_menu: self.open_menu_of(SelectId::ChannelMix),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		div()

@@ -45,7 +45,7 @@ pub enum ParameterKind {
 		maximum: f32,
 		unit: Unit,
 		scale: Scale,
-		decimals: usize,
+		decimal_count: usize,
 	},
 	/// The value is the index of an option.
 	Choice(&'static [&'static str]),
@@ -71,7 +71,7 @@ pub struct Parameter {
 	/// meaning. Otherwise it always has one.
 	pub active_when: Option<(&'static str, usize)>,
 	/// A change adds or removes delay, so the effect must be prepared again.
-	pub changes_latency: bool,
+	pub can_change_latency: bool,
 }
 
 impl Parameter {
@@ -87,7 +87,7 @@ impl Parameter {
 			maximum,
 			unit,
 			scale: Scale::Linear,
-			decimals: 1,
+			decimal_count: 1,
 		};
 		Self::new(key, label, kind, default)
 	}
@@ -124,7 +124,7 @@ impl Parameter {
 			kind,
 			default,
 			active_when: None,
-			changes_latency: false,
+			can_change_latency: false,
 		}
 	}
 
@@ -138,8 +138,10 @@ impl Parameter {
 
 	#[must_use]
 	pub fn with_decimals(mut self, decimal_count: usize) -> Self {
-		if let ParameterKind::Number { decimals, .. } = &mut self.kind {
-			*decimals = decimal_count;
+		if let ParameterKind::Number { decimal_count: current_decimal_count, .. } =
+			&mut self.kind
+		{
+			*current_decimal_count = decimal_count;
 		}
 		self
 	}
@@ -170,7 +172,7 @@ impl Parameter {
 
 	#[must_use]
 	pub fn changing_latency(mut self) -> Self {
-		self.changes_latency = true;
+		self.can_change_latency = true;
 		self
 	}
 
@@ -208,12 +210,14 @@ impl Parameter {
 	pub fn value_at(&self, fraction: f32) -> f32 {
 		let fraction = fraction.clamp(0.0, 1.0);
 		match self.kind {
-			ParameterKind::Number { minimum, maximum, scale, decimals, .. } => {
+			ParameterKind::Number {
+				minimum, maximum, scale, decimal_count, ..
+			} => {
 				let value = match scale {
 					Scale::Linear => minimum + fraction * (maximum - minimum),
 					Scale::Logarithmic => minimum * (maximum / minimum).powf(fraction),
 				};
-				let step_count = 10_f32.powi(i32::try_from(decimals).unwrap_or(0));
+				let step_count = 10_f32.powi(i32::try_from(decimal_count).unwrap_or(0));
 				((value * step_count).round() / step_count).clamp(minimum, maximum)
 			},
 			ParameterKind::Choice(options) => {
@@ -224,9 +228,11 @@ impl Parameter {
 	}
 
 	/// The value without its unit, such as "-12.0" or an option.
-	pub fn text(&self, value: f32) -> String {
+	pub fn format_value(&self, value: f32) -> String {
 		match self.kind {
-			ParameterKind::Number { decimals, .. } => format!("{value:.decimals$}"),
+			ParameterKind::Number { decimal_count, .. } => {
+				format!("{value:.decimal_count$}")
+			},
 			ParameterKind::Choice(options) => {
 				options.get(to_index(value)).copied().unwrap_or_default().to_owned()
 			},

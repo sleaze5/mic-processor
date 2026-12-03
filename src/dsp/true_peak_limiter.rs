@@ -45,14 +45,14 @@ const RELEASE: usize = 2;
 const LOOKAHEAD: usize = 3;
 const DEFAULT_LOOKAHEAD_MILLISECONDS: f32 = 5.0;
 
-const OVERSAMPLING: usize = 8;
-const TAPS: usize = 24;
+const OVERSAMPLING_FACTOR: usize = 8;
+const TAP_COUNT: usize = 24;
 /// The newest interval that the detector measures ends this many samples late.
-const DETECTOR_DELAY: usize = TAPS / 2 - 1;
+const DETECTOR_DELAY_SAMPLES: usize = TAP_COUNT / 2 - 1;
 /// Covers what the detector can miss between its 8 points per sample.
 const DETECTOR_MARGIN: f32 = 1.02;
 
-type DetectorTaps = [[f32; TAPS]; OVERSAMPLING];
+type DetectorTaps = [[f32; TAP_COUNT]; OVERSAMPLING_FACTOR];
 
 pub(super) struct TruePeakLimiter {
 	values: Arc<ParameterValues>,
@@ -127,7 +127,7 @@ impl Effect for TruePeakLimiter {
 	fn process(&mut self, block: &mut [f32]) {
 		self.input_gain.set_target(decibels_to_gain(self.values.get(INPUT_GAIN)));
 		self.ceiling.set_target(decibels_to_gain(self.values.get(CEILING)));
-		let release = decay(self.values.get(RELEASE));
+		let release_factor = decay(self.values.get(RELEASE));
 		let mut lowest_gain = 1.0_f32;
 		for sample in block {
 			let input = *sample * self.input_gain.next();
@@ -138,7 +138,7 @@ impl Effect for TruePeakLimiter {
 			self.released_gain = if held_gain < self.released_gain {
 				held_gain
 			} else {
-				held_gain + (self.released_gain - held_gain) * release
+				held_gain + (self.released_gain - held_gain) * release_factor
 			};
 			let gain = self.average(self.released_gain);
 			lowest_gain = lowest_gain.min(gain);
@@ -161,7 +161,7 @@ impl Effect for TruePeakLimiter {
 	}
 
 	fn latency_samples(&self) -> usize {
-		self.lookahead_samples - 1 + DETECTOR_DELAY
+		self.lookahead_samples - 1 + DETECTOR_DELAY_SAMPLES
 	}
 }
 
@@ -170,7 +170,7 @@ impl Effect for TruePeakLimiter {
 struct TruePeakDetector {
 	taps: Box<DetectorTaps>,
 	/// Every sample is written twice, so that the last ones are contiguous.
-	history: [f32; 2 * TAPS],
+	history: [f32; 2 * TAP_COUNT],
 	position: usize,
 	previous_peak: f32,
 	/// The largest factor by which a point can exceed the largest sample.
@@ -186,7 +186,7 @@ impl TruePeakDetector {
 			.fold(1.0, f32::max);
 		Self {
 			taps,
-			history: [0.0; 2 * TAPS],
+			history: [0.0; 2 * TAP_COUNT],
 			position: 0,
 			previous_peak: 0.0,
 			largest_overshoot,
@@ -202,9 +202,9 @@ impl TruePeakDetector {
 	/// can reach the ceiling. The second case skips the interpolation.
 	fn next_peak(&mut self, sample: f32, ceiling: f32) -> f32 {
 		self.history[self.position] = sample;
-		self.history[self.position + TAPS] = sample;
-		self.position = (self.position + 1) % TAPS;
-		let history = &self.history[self.position..self.position + TAPS];
+		self.history[self.position + TAP_COUNT] = sample;
+		self.position = (self.position + 1) % TAP_COUNT;
+		let history = &self.history[self.position..self.position + TAP_COUNT];
 		let sample_peak =
 			history.iter().fold(0.0_f32, |peak, past| peak.max(past.abs()));
 		let peak = if sample_peak * self.largest_overshoot * DETECTOR_MARGIN <= ceiling
@@ -232,13 +232,14 @@ impl TruePeakDetector {
 
 /// Hann-windowed sinc taps for each point between two samples.
 fn interpolation_taps() -> DetectorTaps {
-	let half_width = (TAPS / 2 + 1) as f64;
-	let mut taps = [[0.0; TAPS]; OVERSAMPLING];
+	let half_width = (TAP_COUNT / 2 + 1) as f64;
+	let mut taps = [[0.0; TAP_COUNT]; OVERSAMPLING_FACTOR];
 	for (phase, phase_taps) in taps.iter_mut().enumerate() {
-		let mut exact = [0.0_f64; TAPS];
+		let mut exact = [0.0_f64; TAP_COUNT];
 		for (index, tap) in exact.iter_mut().enumerate() {
-			let distance = (TAPS - 1 - DETECTOR_DELAY) as f64 - index as f64
-				+ phase as f64 / OVERSAMPLING as f64;
+			let distance = (TAP_COUNT - 1 - DETECTOR_DELAY_SAMPLES) as f64
+				- index as f64
+				+ phase as f64 / OVERSAMPLING_FACTOR as f64;
 			let angle = PI * distance;
 			let sinc = if distance == 0.0 { 1.0 } else { angle.sin() / angle };
 			*tap = sinc * 0.5 * (1.0 + (angle / half_width).cos());

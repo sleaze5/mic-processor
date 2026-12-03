@@ -377,13 +377,13 @@ impl MainWindow {
 	) -> Option<usize> {
 		cx.notify();
 		match event {
-			SelectEvent::Open(highlighted) => {
+			SelectEvent::Open(highlighted_index) => {
 				let menu = OpenMenu {
-					highlighted,
+					highlighted_index,
 					focus: cx.focus_handle(),
 					scroll: ScrollHandle::new(),
 				};
-				menu.scroll.scroll_to_item(highlighted);
+				menu.scroll.scroll_to_item(highlighted_index);
 				self.focus_before_menu = window.focused(cx);
 				window.focus(&menu.focus);
 				self.open_menu = Some((select, menu));
@@ -391,7 +391,7 @@ impl MainWindow {
 			},
 			SelectEvent::Highlight(index) => {
 				if let Some((_, menu)) = &mut self.open_menu {
-					menu.highlighted = index;
+					menu.highlighted_index = index;
 					menu.scroll.scroll_to_item(index);
 				}
 				None

@@ -162,8 +162,13 @@ impl DetectorSettings {
 
 /// Moves a gain change in dB toward its target, with one factor per sample while
 /// it rises and another while it falls.
-pub(super) fn follow(current: f32, target: f32, rising: f32, falling: f32) -> f32 {
-	let factor = if target > current { rising } else { falling };
+pub(super) fn follow(
+	current: f32,
+	target: f32,
+	rising_factor: f32,
+	falling_factor: f32,
+) -> f32 {
+	let factor = if target > current { rising_factor } else { falling_factor };
 	target + (current - target) * factor
 }
 
@@ -180,8 +185,8 @@ pub(super) struct LookaheadDelay {
 }
 
 impl LookaheadDelay {
-	pub fn prepare(&mut self, length: usize) {
-		self.buffer = vec![0.0; length];
+	pub fn prepare(&mut self, delay_samples: usize) {
+		self.buffer = vec![0.0; delay_samples];
 		self.position = 0;
 	}
 

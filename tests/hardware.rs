@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use mic_processor::endpoints::{
-	Endpoint, EndpointDirection, EndpointId, default_capture_endpoint,
+	Endpoint, EndpointDirection, EndpointId, find_default_capture_endpoint,
 	find_vb_audio_cables, list_endpoints,
 };
 use mic_processor::engine::{BlockSize, CaptureMode, Engine, EngineRoute};
@@ -21,7 +21,7 @@ const START_DELAY: Duration = Duration::from_secs(1);
 const SPEECH_RECORDING_MILLISECONDS: usize = 10_000;
 const SILENCE_RECORDING_MILLISECONDS: usize = 2000;
 
-fn test_input(endpoints: &[Endpoint]) -> EndpointId {
+fn find_test_input(endpoints: &[Endpoint]) -> EndpointId {
 	let is_capture =
 		|endpoint: &&Endpoint| endpoint.direction == EndpointDirection::Capture;
 	if let Ok(name_part) = std::env::var("MIC_PROCESSOR_TEST_INPUT") {
@@ -32,7 +32,7 @@ fn test_input(endpoints: &[Endpoint]) -> EndpointId {
 			.map(|endpoint| endpoint.id.clone())
 			.expect("an active capture device matches MIC_PROCESSOR_TEST_INPUT");
 	}
-	default_capture_endpoint()
+	find_default_capture_endpoint()
 		.expect("Windows lists the default microphone")
 		.expect("Windows has a default microphone")
 }
@@ -86,7 +86,7 @@ fn microphone_reaches_the_virtual_microphone_only_while_the_route_runs() {
 		.into_iter()
 		.next()
 		.expect("VB-CABLE is installed");
-	let input = test_input(&endpoints);
+	let input = find_test_input(&endpoints);
 	let virtual_microphone =
 		cable.virtual_microphone.clone().expect("VB-CABLE has a virtual microphone");
 	assert_ne!(input, virtual_microphone, "select a physical microphone");

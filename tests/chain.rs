@@ -141,8 +141,8 @@ fn assert_close(actual: f32, expected: f32) {
 #[test]
 fn effects_run_in_chain_order() {
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
-	let gain = controller.insert(0, Box::new(Gain(2.0))).unwrap();
-	controller.insert(1, Box::new(HardClip(0.5))).unwrap();
+	let gain = controller.add(0, Box::new(Gain(2.0))).unwrap();
+	controller.add(1, Box::new(HardClip(0.5))).unwrap();
 
 	let gain_then_clip = process_constant(&mut processor, 0.4, SETTLE_BLOCKS);
 	controller.move_to(gain, 1).unwrap();
@@ -156,7 +156,7 @@ fn effects_run_in_chain_order() {
 fn processing_off_passes_the_dry_signal_with_the_chain_latency() {
 	let delay_samples = 10;
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
-	controller.insert(0, Box::new(ScaledDelay::new(delay_samples, 0.5))).unwrap();
+	controller.add(0, Box::new(ScaledDelay::new(delay_samples, 0.5))).unwrap();
 	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
 
 	controller.set_processing(false).unwrap();
@@ -173,7 +173,7 @@ fn bypassed_effect_keeps_the_timing_of_the_chain() {
 	let delay_samples = 10;
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
 	let delay =
-		controller.insert(0, Box::new(ScaledDelay::new(delay_samples, 0.5))).unwrap();
+		controller.add(0, Box::new(ScaledDelay::new(delay_samples, 0.5))).unwrap();
 	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
 
 	controller.set_bypassed(delay, true).unwrap();
@@ -189,7 +189,7 @@ fn bypassed_effect_keeps_the_timing_of_the_chain() {
 #[test]
 fn bypass_switch_ramps_without_a_step() {
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
-	let gain = controller.insert(0, Box::new(Gain(2.0))).unwrap();
+	let gain = controller.add(0, Box::new(Gain(2.0))).unwrap();
 	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
 
 	controller.set_bypassed(gain, true).unwrap();
@@ -205,7 +205,7 @@ fn changing_the_effects_fades_out_and_back_in() {
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
 	process_constant(&mut processor, 0.5, 1);
 
-	controller.insert(0, Box::new(Gain(2.0))).unwrap();
+	controller.add(0, Box::new(Gain(2.0))).unwrap();
 	let output = process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
 
 	assert!(output.contains(&0.0), "the chain never faded out");
@@ -216,8 +216,8 @@ fn changing_the_effects_fades_out_and_back_in() {
 #[test]
 fn replaced_effect_takes_its_place_with_its_new_latency() {
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
-	let delay = controller.insert(0, Box::new(ScaledDelay::new(10, 0.5))).unwrap();
-	controller.insert(1, Box::new(Gain(2.0))).unwrap();
+	let delay = controller.add(0, Box::new(ScaledDelay::new(10, 0.5))).unwrap();
+	controller.add(1, Box::new(Gain(2.0))).unwrap();
 	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
 
 	controller.replace(delay, Box::new(ScaledDelay::new(25, 0.5))).unwrap();
@@ -240,7 +240,7 @@ fn removed_effect_is_released_on_the_ui_thread() {
 	let is_dropped = Arc::new(AtomicBool::new(false));
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
 	let tracker =
-		controller.insert(0, Box::new(DropTracker(Arc::clone(&is_dropped)))).unwrap();
+		controller.add(0, Box::new(DropTracker(Arc::clone(&is_dropped)))).unwrap();
 	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
 
 	controller.remove(tracker).unwrap();
@@ -256,8 +256,8 @@ fn removed_effect_is_released_on_the_ui_thread() {
 fn full_chain_rejects_another_effect() {
 	let (mut controller, _processor) = create_chain(BLOCK_SIZE);
 	for index in 0..MAX_EFFECTS {
-		controller.insert(index, Box::new(Gain(1.0))).unwrap();
+		controller.add(index, Box::new(Gain(1.0))).unwrap();
 	}
 
-	assert_eq!(controller.insert(0, Box::new(Gain(1.0))).err(), Some(ChainError::Full));
+	assert_eq!(controller.add(0, Box::new(Gain(1.0))).err(), Some(ChainError::Full));
 }

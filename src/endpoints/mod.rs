@@ -13,10 +13,10 @@ use serde::{Deserialize, Serialize};
 
 pub use cable::{Cable, find_vb_audio_cables, is_vb_audio_cable};
 pub use default_microphone::{
-	DefaultRoles, default_microphone_roles, set_default_microphone,
+	DefaultRoles, read_default_microphone_roles, set_default_microphone,
 };
 pub use enumeration::{
-	EndpointListError, default_capture_endpoint, default_render_endpoint,
+	EndpointListError, find_default_capture_endpoint, find_default_render_endpoint,
 	list_endpoints,
 };
 pub use monitor_selection::{MonitorBlocker, select_monitor};

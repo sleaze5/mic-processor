@@ -2,7 +2,7 @@ use mic_processor::endpoints::{
 	Endpoint, EndpointDirection, EndpointId, MonitorBlocker, select_monitor,
 };
 
-fn playback_device(id: &str) -> Endpoint {
+fn playback_endpoint(id: &str) -> Endpoint {
 	Endpoint {
 		id: EndpointId::new(id),
 		name: id.to_owned(),
@@ -16,9 +16,9 @@ fn playback_device(id: &str) -> Endpoint {
 #[test]
 fn monitoring_follows_the_saved_device_or_the_default_and_never_the_output() {
 	let endpoints = [
-		playback_device("cable-input"),
-		playback_device("speakers"),
-		playback_device("headphones"),
+		playback_endpoint("cable-input"),
+		playback_endpoint("speakers"),
+		playback_endpoint("headphones"),
 	];
 	for (saved, default, expected) in [
 		(None, Some("speakers"), Ok("speakers")),

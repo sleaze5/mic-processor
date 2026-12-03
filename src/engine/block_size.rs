@@ -23,7 +23,7 @@ impl BlockSize {
 		Self(4096),
 	];
 
-	pub fn samples(self) -> usize {
+	pub fn sample_count(self) -> usize {
 		self.0
 	}
 

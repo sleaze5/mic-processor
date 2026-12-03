@@ -206,7 +206,10 @@ impl Engine {
 			frames_to_duration(RESAMPLER_DELAY_FRAMES, input_rate)
 		};
 		LatencyParts {
-			block: frames_to_duration(block_size.samples(), PROCESSING_SAMPLE_RATE),
+			block: frames_to_duration(
+				block_size.sample_count(),
+				PROCESSING_SAMPLE_RATE,
+			),
 			effects: frames_to_duration(
 				self.controls.chain().latency_samples(),
 				PROCESSING_SAMPLE_RATE,

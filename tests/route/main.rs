@@ -65,13 +65,13 @@ fn every_block_size_runs_without_underruns() {
 			run.underrun_count,
 			0,
 			"underruns with {} samples",
-			block_size.samples()
+			block_size.sample_count()
 		);
 		assert_eq!(
 			run.overrun_count,
 			0,
 			"overruns with {} samples",
-			block_size.samples()
+			block_size.sample_count()
 		);
 	}
 }

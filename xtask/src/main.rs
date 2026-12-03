@@ -19,7 +19,7 @@ type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> ExitCode {
 	let arguments: Vec<String> = env::args().skip(1).collect();
 	let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-	let result = match arguments.as_slice() {
+	let outcome = match arguments.as_slice() {
 		["check"] => check(),
 		["check", "--fix"] => apply_lint_fixes().and_then(|()| check()),
 		["fix"] => fix(),
@@ -29,7 +29,7 @@ fn main() -> ExitCode {
 		["test", "--hardware"] => test(true),
 		_ => Err(USAGE.into()),
 	};
-	match result {
+	match outcome {
 		Ok(()) => ExitCode::SUCCESS,
 		Err(error) => {
 			eprintln!("{error}");
@@ -46,7 +46,7 @@ fn fix() -> Result {
 }
 
 fn apply_lint_fixes() -> Result {
-	cargo(&[
+	run_cargo(&[
 		"clippy",
 		"--workspace",
 		"--all-targets",
@@ -57,7 +57,7 @@ fn apply_lint_fixes() -> Result {
 }
 
 fn check() -> Result {
-	cargo(&[
+	run_cargo(&[
 		"clippy",
 		"--workspace",
 		"--all-targets",
@@ -73,14 +73,14 @@ fn format(is_check_only: bool) -> Result {
 	if is_check_only {
 		arguments.push("--check");
 	}
-	cargo(&arguments)
+	run_cargo(&arguments)
 }
 
 /// Hardware tests run one at a time, because they share the audio devices.
-fn test(includes_hardware: bool) -> Result {
-	cargo(&["test", "--workspace", "--locked"])?;
-	if includes_hardware {
-		cargo(&[
+fn test(should_include_hardware: bool) -> Result {
+	run_cargo(&["test", "--workspace", "--locked"])?;
+	if should_include_hardware {
+		run_cargo(&[
 			"test",
 			"--workspace",
 			"--locked",
@@ -92,7 +92,7 @@ fn test(includes_hardware: bool) -> Result {
 	Ok(())
 }
 
-fn cargo(arguments: &[&str]) -> Result {
+fn run_cargo(arguments: &[&str]) -> Result {
 	let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
 	let status =
 		Command::new(cargo).args(arguments).current_dir(workspace_root()).status()?;

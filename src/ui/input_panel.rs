@@ -95,7 +95,7 @@ impl MainWindow {
 			options: inputs.iter().map(endpoint_option).collect(),
 			empty_text: "No input devices. Connect a microphone.",
 			open_menu: self.open_menu_of(SelectId::Input),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(
@@ -129,14 +129,14 @@ impl MainWindow {
 			options: BlockSize::OPTIONS
 				.iter()
 				.map(|option| SelectOption {
-					label: format!("{} samples", option.samples()).into(),
+					label: format!("{} samples", option.sample_count()).into(),
 					detail: format!("{:.2} ms", option.duration_milliseconds()).into(),
 					..SelectOption::default()
 				})
 				.collect(),
 			empty_text: "No block sizes.",
 			open_menu: self.open_menu_of(SelectId::BlockSize),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(
@@ -198,7 +198,7 @@ fn capture_mode_description(capture_mode: CaptureMode) -> &'static str {
 pub(super) fn block_size_label(block_size: BlockSize) -> SharedString {
 	format!(
 		"{} samples · {:.2} ms",
-		block_size.samples(),
+		block_size.sample_count(),
 		block_size.duration_milliseconds()
 	)
 	.into()

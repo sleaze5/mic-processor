@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::dsp::{EffectKind, EffectState};
 use crate::engine::ChannelMix;
-use crate::storage::{Migration, default_on_error};
+use crate::storage::{Migration, deserialize_or_default};
 
 pub use library::{DEFAULT_PROFILE_NAME, ProfileError, ProfileLibrary, is_default};
 
@@ -21,21 +21,21 @@ const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] =
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
-	#[serde(deserialize_with = "effects_without_errors")]
+	#[serde(deserialize_with = "deserialize_valid_effects")]
 	pub effects: Vec<ProfileEffect>,
 	/// A mix for another channel count than that of the input device gives way to
 	/// an equal mix.
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub channel_mix: Option<ChannelMix>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProfileEffect {
 	pub kind: EffectKind,
-	#[serde(default, deserialize_with = "default_on_error")]
+	#[serde(default, deserialize_with = "deserialize_or_default")]
 	pub is_bypassed: bool,
 	/// The values by the stable names of the parameters.
-	#[serde(default, deserialize_with = "numbers_without_errors")]
+	#[serde(default, deserialize_with = "deserialize_valid_numbers")]
 	pub parameters: BTreeMap<String, f32>,
 }
 
@@ -64,20 +64,20 @@ impl ProfileEffect {
 	}
 }
 
-fn effects_without_errors<'de, D: Deserializer<'de>>(
+fn deserialize_valid_effects<'de, D: Deserializer<'de>>(
 	deserializer: D,
 ) -> Result<Vec<ProfileEffect>, D::Error> {
-	let effects: Vec<Value> = default_on_error(deserializer)?;
+	let effects: Vec<Value> = deserialize_or_default(deserializer)?;
 	Ok(effects
 		.into_iter()
 		.filter_map(|effect| ProfileEffect::deserialize(effect).ok())
 		.collect())
 }
 
-fn numbers_without_errors<'de, D: Deserializer<'de>>(
+fn deserialize_valid_numbers<'de, D: Deserializer<'de>>(
 	deserializer: D,
 ) -> Result<BTreeMap<String, f32>, D::Error> {
-	let values: BTreeMap<String, Value> = default_on_error(deserializer)?;
+	let values: BTreeMap<String, Value> = deserialize_or_default(deserializer)?;
 	Ok(values
 		.into_iter()
 		.filter_map(|(key, value)| Some((key, f32::deserialize(value).ok()?)))

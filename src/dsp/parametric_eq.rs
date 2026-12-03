@@ -169,7 +169,7 @@ struct FilterKind {
 struct BandTarget {
 	kind: FilterKind,
 	frequency: f32,
-	gain: f32,
+	gain_decibels: f32,
 	q: f32,
 }
 
@@ -189,7 +189,7 @@ impl BandTarget {
 		Self {
 			kind: FilterKind { shape: shape_of(band_type), stage_count },
 			frequency,
-			gain: get(BandParameter::Gain),
+			gain_decibels: get(BandParameter::Gain),
 			q,
 		}
 	}
@@ -206,7 +206,7 @@ impl BandTarget {
 				let resonance = if index == 0 { self.q / BUTTERWORTH_Q } else { 1.0 };
 				butterworth_q(index, stage_count) * resonance
 			};
-			*stage = Coefficients::new(shape, self.frequency, self.gain, q);
+			*stage = Coefficients::new(shape, self.frequency, self.gain_decibels, q);
 		}
 		stages
 	}
@@ -228,7 +228,7 @@ impl BandTarget {
 		if (self.frequency - target.frequency).abs() < target.frequency * 1e-3 {
 			self.frequency = target.frequency;
 		}
-		self.gain = step(self.gain, target.gain);
+		self.gain_decibels = step(self.gain_decibels, target.gain_decibels);
 		self.q = step(self.q, target.q);
 		true
 	}

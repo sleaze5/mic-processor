@@ -87,7 +87,7 @@ pub(super) struct NoiseGate {
 	/// The samples until an open gate closes.
 	open_samples_left: usize,
 	is_open: bool,
-	attenuation: f32,
+	attenuation_decibels: f32,
 	levels: OutputLevels,
 }
 
@@ -99,7 +99,7 @@ impl NoiseGate {
 			lookahead_samples: to_samples(values.get(LOOKAHEAD)),
 			open_samples_left: 0,
 			is_open: false,
-			attenuation: 0.0,
+			attenuation_decibels: 0.0,
 			levels: OutputLevels::new(values.get(WET), values.get(DRY)),
 			values,
 			meters,
@@ -175,23 +175,29 @@ impl Effect for NoiseGate {
 		let (threshold, hysteresis) = (values.get(THRESHOLD), values.get(HYSTERESIS));
 		let curve = Curve::read(&values);
 		let hold_samples = to_samples(values.get(HOLD));
-		let attack = decay(values.get(ATTACK));
-		let release = decay(values.get(RELEASE));
+		let attack_factor = decay(values.get(ATTACK));
+		let release_factor = decay(values.get(RELEASE));
 		self.levels.set_targets(values.get(WET), values.get(DRY));
-		let mut largest_attenuation = 0.0_f32;
+		let mut largest_attenuation_decibels = 0.0_f32;
 		for sample in block {
 			let level = self.detector.next_decibels(*sample, &settings);
 			self.follow_level(level, threshold, hysteresis, hold_samples);
 			let target =
 				if self.is_open { 0.0 } else { closed_attenuation(level, &curve) };
 			// More attenuation closes the gate, so it follows the release.
-			self.attenuation = follow(self.attenuation, target, release, attack);
-			largest_attenuation = largest_attenuation.max(self.attenuation);
+			self.attenuation_decibels = follow(
+				self.attenuation_decibels,
+				target,
+				release_factor,
+				attack_factor,
+			);
+			largest_attenuation_decibels =
+				largest_attenuation_decibels.max(self.attenuation_decibels);
 			let delayed = self.lookahead.next(*sample);
-			let gated = delayed * decibels_to_gain(-self.attenuation);
+			let gated = delayed * decibels_to_gain(-self.attenuation_decibels);
 			*sample = self.levels.mix(gated, delayed);
 		}
-		self.meters.record_gain_reduction(largest_attenuation);
+		self.meters.record_gain_reduction(largest_attenuation_decibels);
 	}
 
 	fn reset(&mut self) {
@@ -199,7 +205,7 @@ impl Effect for NoiseGate {
 		self.lookahead.reset();
 		self.open_samples_left = 0;
 		self.is_open = false;
-		self.attenuation = 0.0;
+		self.attenuation_decibels = 0.0;
 		self.levels.finish();
 	}
 

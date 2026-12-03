@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::{fmt, fs, io};
 
 use super::{MIGRATIONS, PROFILE_VERSION, Profile};
-use crate::storage::{VersionedFile, data_directory};
+use crate::storage::{VersionedFile, find_data_directory};
 
 pub const DEFAULT_PROFILE_NAME: &str = "Default";
 const DIRECTORY_NAME: &str = "profiles";
@@ -26,7 +26,7 @@ impl ProfileLibrary {
 	}
 
 	pub fn in_app_data() -> Option<Self> {
-		Some(Self::in_directory(data_directory()?.join(DIRECTORY_NAME)))
+		Some(Self::in_directory(find_data_directory()?.join(DIRECTORY_NAME)))
 	}
 
 	/// The names in alphabetical order. The default profile always exists, also
@@ -68,7 +68,7 @@ impl ProfileLibrary {
 	}
 
 	/// The base, or the base with the first number that makes the name unused.
-	pub fn unused_name(&self, base: &str) -> String {
+	pub fn find_unused_name(&self, base: &str) -> String {
 		let mut name = shorten(base, "");
 		let mut number = 2;
 		while self.contains(&name) {

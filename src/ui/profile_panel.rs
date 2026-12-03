@@ -133,7 +133,7 @@ impl MainWindow {
 			options: names.iter().map(|name| name_option(name)).collect(),
 			empty_text: "No profiles.",
 			open_menu: self.open_menu_of(SelectId::Profile),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(

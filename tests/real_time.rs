@@ -80,7 +80,7 @@ fn chain_changes_never_allocate_on_the_audio_thread() {
 	warm_up_audio_thread();
 	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
 	for (index, kind) in EffectKind::ALL.into_iter().enumerate() {
-		controller.insert(index, EffectState::new(kind).create_effect()).unwrap();
+		controller.add(index, EffectState::new(kind).create_effect()).unwrap();
 	}
 	let first = controller.entries()[0].id;
 	controller.set_bypassed(first, true).unwrap();

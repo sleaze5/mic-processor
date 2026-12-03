@@ -85,8 +85,8 @@ impl WindowHandle {
 /// What the user asked for at the icon.
 #[derive(Default)]
 struct Requests {
-	menu: AtomicBool,
-	exit: AtomicBool,
+	is_menu_requested: AtomicBool,
+	is_exit_requested: AtomicBool,
 }
 
 pub struct Tray {
@@ -112,12 +112,12 @@ impl Tray {
 
 	/// Whether the user selected Exit.
 	pub fn is_exit_requested(&self) -> bool {
-		self.requests.exit.load(Relaxed)
+		self.requests.is_exit_requested.load(Relaxed)
 	}
 
 	/// Whether the user asked for the menu since the last call.
 	pub fn take_menu_request(&self) -> bool {
-		self.requests.menu.swap(false, Relaxed)
+		self.requests.is_menu_requested.swap(false, Relaxed)
 	}
 
 	/// Shows a hidden window as the menu at the icon. Its size is in logical pixels.
@@ -318,7 +318,7 @@ fn request_menu(position: WPARAM) {
 				x: low_word(position).cast_signed().into(),
 				y: low_word(position >> 16).cast_signed().into(),
 			};
-			state.requests.menu.store(true, Relaxed);
+			state.requests.is_menu_requested.store(true, Relaxed);
 		}
 	});
 }
@@ -329,18 +329,18 @@ fn show_menu(menu: WindowHandle, width: i32, height: i32, anchor: POINT) {
 	// each call.
 	unsafe {
 		let monitor = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
-		let mut info = MONITORINFO {
+		let mut monitor_info = MONITORINFO {
 			cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(0),
 			..MONITORINFO::default()
 		};
-		if !GetMonitorInfoW(monitor, &raw mut info).as_bool() {
+		if !GetMonitorInfoW(monitor, &raw mut monitor_info).as_bool() {
 			return;
 		}
 		let (mut dpi, mut dpi_y) = (USER_DEFAULT_SCREEN_DPI, 0);
 		// Without the scale of the monitor, the menu has its size at 100%.
 		let _ =
 			GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut dpi_y);
-		let area = info.rcWork;
+		let area = monitor_info.rcWork;
 		let scaled = |length: i32| {
 			length * dpi.cast_signed() / USER_DEFAULT_SCREEN_DPI.cast_signed()
 		};
@@ -389,7 +389,7 @@ fn exit(tray_window: HWND) {
 	}
 	STATE.with_borrow(|state| {
 		if let Some(state) = state {
-			state.requests.exit.store(true, Relaxed);
+			state.requests.is_exit_requested.store(true, Relaxed);
 		}
 	});
 }

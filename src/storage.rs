@@ -32,7 +32,7 @@ struct Document<'a, T> {
 
 /// The per-user local app data folder of the app. Endpoint IDs belong to one
 /// computer, so the data does not roam.
-pub(crate) fn data_directory() -> Option<PathBuf> {
+pub(crate) fn find_data_directory() -> Option<PathBuf> {
 	let local_app_data = std::env::var_os("LOCALAPPDATA")?;
 	Some(Path::new(&local_app_data).join(metadata::DATA_DIRECTORY))
 }
@@ -49,7 +49,8 @@ impl VersionedFile {
 			},
 			Err(_) => return self.recover_from_unreadable_file(),
 		};
-		self.parse(&text).unwrap_or_else(|| self.recover_from_unreadable_file())
+		self.parse_and_migrate(&text)
+			.unwrap_or_else(|| self.recover_from_unreadable_file())
 	}
 
 	/// Writes the file atomically: a crash leaves either the old or the new file,
@@ -78,7 +79,7 @@ impl VersionedFile {
 		T::default()
 	}
 
-	fn parse<T: DeserializeOwned>(&self, text: &str) -> Option<T> {
+	fn parse_and_migrate<T: DeserializeOwned>(&self, text: &str) -> Option<T> {
 		let Value::Object(mut document) = serde_json::from_str(text).ok()? else {
 			return None;
 		};
@@ -95,7 +96,7 @@ impl VersionedFile {
 
 /// Gives a field its default when its value has the wrong type or fails
 /// validation, so that one bad field does not reset every other one.
-pub(crate) fn default_on_error<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(crate) fn deserialize_or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
 	D: Deserializer<'de>,
 	T: DeserializeOwned + Default,

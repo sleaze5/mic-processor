@@ -35,7 +35,7 @@ pub fn create_chain(max_block_size: usize) -> (ChainController, ChainProcessor) 
 	let (retired_producer, retired_consumer) = RingBuffer::new(COMMAND_CAPACITY);
 	let controller = ChainController {
 		commands: command_producer,
-		retired: retired_consumer,
+		retired_slots: retired_consumer,
 		entries: Vec::with_capacity(MAX_EFFECTS),
 		next_id: 0,
 		is_processing: true,
@@ -43,7 +43,7 @@ pub fn create_chain(max_block_size: usize) -> (ChainController, ChainProcessor) 
 	};
 	let processor = ChainProcessor {
 		commands: command_consumer,
-		retired: retired_producer,
+		retired_slots: retired_producer,
 		slots: Vec::with_capacity(MAX_EFFECTS),
 		scratch: vec![0.0; max_block_size],
 		dry: vec![0.0; max_block_size],
@@ -59,7 +59,7 @@ pub fn create_chain(max_block_size: usize) -> (ChainController, ChainProcessor) 
 /// back here to be released, so that the audio thread never allocates or frees.
 pub struct ChainController {
 	commands: Producer<ChainCommand>,
-	retired: Consumer<Slot>,
+	retired_slots: Consumer<Slot>,
 	entries: Vec<ChainEntry>,
 	next_id: u64,
 	is_processing: bool,
@@ -81,7 +81,7 @@ impl ChainController {
 		self.entries.iter().map(|entry| entry.latency_samples).sum()
 	}
 
-	pub fn insert(
+	pub fn add(
 		&mut self,
 		index: usize,
 		effect: Box<dyn Effect>,
@@ -93,7 +93,7 @@ impl ChainController {
 		let slot = self.prepare_slot(id, effect, self.latency_samples(), false)?;
 		let latency_samples = slot.latency_samples();
 		let index = index.min(self.entries.len());
-		self.send(ChainCommand::Insert { index, slot })?;
+		self.send(ChainCommand::Add { index, slot })?;
 		self.next_id += 1;
 		self.entries
 			.insert(index, ChainEntry { id, latency_samples, is_bypassed: false });
@@ -160,7 +160,7 @@ impl ChainController {
 	/// Releases the effects that the audio thread removed. Call it regularly on
 	/// the UI thread.
 	pub fn release_removed_effects(&mut self) {
-		while self.retired.pop().is_ok() {}
+		while self.retired_slots.pop().is_ok() {}
 	}
 
 	/// Prepares an effect for a chain whose other effects delay the signal by
@@ -201,7 +201,7 @@ impl ChainController {
 /// Runs the effects on each block on the capture thread.
 pub struct ChainProcessor {
 	commands: Consumer<ChainCommand>,
-	retired: Producer<Slot>,
+	retired_slots: Producer<Slot>,
 	slots: Vec<Slot>,
 	scratch: Vec<f32>,
 	dry: Vec<f32>,
@@ -282,7 +282,7 @@ impl ChainProcessor {
 
 	fn apply(&mut self, command: ChainCommand) {
 		match command {
-			ChainCommand::Insert { index, slot } => {
+			ChainCommand::Add { index, slot } => {
 				self.slots.insert(index.min(self.slots.len()), slot);
 			},
 			ChainCommand::Replace(slot) => {
@@ -291,7 +291,7 @@ impl ChainProcessor {
 				{
 					let replaced = std::mem::replace(current, slot);
 					// The push succeeds for the same reason as below.
-					let _ = self.retired.push(replaced);
+					let _ = self.retired_slots.push(replaced);
 				}
 			},
 			ChainCommand::Remove(id) => {
@@ -299,7 +299,7 @@ impl ChainProcessor {
 					let slot = self.slots.remove(index);
 					// The controller drains the queue before each command, and the queue
 					// holds more entries than the chain, so the push always succeeds.
-					let _ = self.retired.push(slot);
+					let _ = self.retired_slots.push(slot);
 				}
 			},
 			ChainCommand::Move { id, index } => {
@@ -324,7 +324,7 @@ impl ChainProcessor {
 }
 
 enum ChainCommand {
-	Insert { index: usize, slot: Slot },
+	Add { index: usize, slot: Slot },
 	Replace(Slot),
 	Remove(EffectId),
 	Move { id: EffectId, index: usize },

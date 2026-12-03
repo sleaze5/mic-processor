@@ -18,8 +18,8 @@ use super::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, StreamFormat};
 
 /// One second of processed audio, plus room for the largest block.
 const QUEUE_CAPACITY_FRAMES: usize = 48_000 + 4096;
-/// The resamplers work in chunks of 64 frames, about 1.3 ms, to add little
-/// latency.
+/// `rubato` calls the samples that it resamples at once a chunk. The resamplers
+/// work in chunks of 64 frames, about 1.3 ms, to add little latency.
 const RESAMPLER_CHUNK_FRAMES: usize = 64;
 /// A sinc of 128 taps delays the signal by 64 input frames.
 const RESAMPLER_SINC_LENGTH: usize = 128;
@@ -135,7 +135,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 	let (mixed_waveform, processed_waveform, waveforms) = create_waveforms();
 	let channel_mix = Arc::new(SharedChannelMix::new(&parameters.channel_mix));
 	let (chain_controller, chain_processor) =
-		create_chain(parameters.block_size.samples());
+		create_chain(parameters.block_size.sample_count());
 	let input_resampler = if input_rate == PROCESSING_SAMPLE_RATE {
 		None
 	} else {
@@ -148,8 +148,8 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		mixed: Vec::with_capacity(MIX_PIECE_FRAMES),
 		input_resampler,
 		blocks: BlockQueue {
-			block: Vec::with_capacity(parameters.block_size.samples()),
-			block_size: parameters.block_size.samples(),
+			block: Vec::with_capacity(parameters.block_size.sample_count()),
+			block_size: parameters.block_size.sample_count(),
 			chain: chain_processor,
 			queue: producer,
 			monitor: MonitorFeed {
@@ -163,7 +163,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		},
 	};
 
-	let buffered_frames = parameters.block_size.samples()
+	let buffered_frames = parameters.block_size.sample_count()
 		+ to_processing_frames(parameters.capture_period_frames, input_rate) / 2;
 	let render = RenderProcessor::new(
 		parameters.output_format,

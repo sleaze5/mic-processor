@@ -20,12 +20,12 @@ pub fn find_vb_audio_cables(endpoints: &[Endpoint]) -> Vec<Cable> {
 		.filter(|endpoint| is_vb_audio_cable(endpoint))
 		.filter(|endpoint| endpoint.direction == EndpointDirection::Render)
 		.filter_map(|output| {
-			let virtual_microphone = single_endpoint(
+			let virtual_microphone = find_single_endpoint(
 				endpoints,
 				&output.interface_name,
 				EndpointDirection::Capture,
 			)?;
-			single_endpoint(
+			find_single_endpoint(
 				endpoints,
 				&output.interface_name,
 				EndpointDirection::Render,
@@ -45,7 +45,7 @@ pub fn is_vb_audio_cable(endpoint: &Endpoint) -> bool {
 		&& endpoint.interface_name.contains("Cable")
 }
 
-fn single_endpoint<'a>(
+fn find_single_endpoint<'a>(
 	endpoints: &'a [Endpoint],
 	interface_name: &str,
 	direction: EndpointDirection,

@@ -127,7 +127,7 @@ impl ChainEditor {
 		for effect in &mut self.effects {
 			effect.id = None;
 			let index = chain.entries().len();
-			match chain.insert(index, effect.state.create_effect()) {
+			match chain.add(index, effect.state.create_effect()) {
 				Ok(id) => {
 					effect.id = Some(id);
 					if effect.is_bypassed {
@@ -149,7 +149,7 @@ impl ChainEditor {
 		let mut chained = self.create_chained_effect(EffectState::new(kind), false);
 		if let Some(chain) = chain {
 			let index = chain.entries().len();
-			chained.id = Some(chain.insert(index, chained.state.create_effect())?);
+			chained.id = Some(chain.add(index, chained.state.create_effect())?);
 		}
 		let key = chained.key;
 		self.effects.push(chained);

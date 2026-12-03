@@ -9,7 +9,9 @@ use serde_json::{Map, Value};
 
 use crate::endpoints::{Cable, EndpointId};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix};
-use crate::storage::{Migration, VersionedFile, data_directory, default_on_error};
+use crate::storage::{
+	Migration, VersionedFile, find_data_directory, deserialize_or_default,
+};
 
 const SETTINGS_VERSION: u32 = 3;
 /// The array length makes the compiler check that each older version has a
@@ -20,22 +22,22 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] =
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub input: Option<EndpointId>,
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub capture_mode: CaptureMode,
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub cable: Option<Cable>,
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub block_size: BlockSize,
 	/// The mix that versions before 3 kept here. The app moves it into the profile.
-	#[serde(deserialize_with = "default_on_error", skip_serializing)]
+	#[serde(deserialize_with = "deserialize_or_default", skip_serializing)]
 	pub channel_mix: Option<ChannelMix>,
 	/// The monitor device, or `None` for the default playback device of Windows.
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub monitor: Option<EndpointId>,
 	/// The name of the profile in use, or `None` for the default one.
-	#[serde(deserialize_with = "default_on_error")]
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub profile: Option<String>,
 }
 
@@ -53,7 +55,7 @@ impl SettingsFile {
 	}
 
 	pub fn in_app_data() -> Option<Self> {
-		Some(Self::in_directory(data_directory()?))
+		Some(Self::in_directory(find_data_directory()?))
 	}
 
 	/// Reads the settings. A field with an invalid value gets its default.

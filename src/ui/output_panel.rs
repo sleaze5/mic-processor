@@ -81,7 +81,7 @@ impl MainWindow {
 			options: outputs.iter().map(endpoint_option).collect(),
 			empty_text: "No output devices. Install VB-CABLE.",
 			open_menu: self.open_menu_of(SelectId::Output),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(
@@ -119,7 +119,7 @@ impl MainWindow {
 			options: microphones.iter().map(endpoint_option).collect(),
 			empty_text: "No recording devices.",
 			open_menu: self.open_menu_of(SelectId::DefaultMicrophone),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(
@@ -144,9 +144,9 @@ impl MainWindow {
 
 fn partial_roles_text(roles: mic_processor::endpoints::DefaultRoles) -> String {
 	let role_names: Vec<&str> = [
-		(roles.console, "console"),
-		(roles.multimedia, "multimedia"),
-		(roles.communications, "communications"),
+		(roles.is_console_default, "console"),
+		(roles.is_multimedia_default, "multimedia"),
+		(roles.is_communications_default, "communications"),
 	]
 	.into_iter()
 	.filter_map(|(is_default, role)| is_default.then_some(role))

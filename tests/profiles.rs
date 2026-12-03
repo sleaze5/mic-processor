@@ -145,7 +145,7 @@ fn unused_names_are_valid_and_free() {
 	let library = ProfileLibrary::in_directory(&directory.0);
 	for base in ["Profile", &"x".repeat(45)] {
 		for _ in 0..12 {
-			let name = library.unused_name(base);
+			let name = library.find_unused_name(base);
 			library.create(&name, &Profile::default()).unwrap();
 		}
 	}

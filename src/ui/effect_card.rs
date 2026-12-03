@@ -247,7 +247,7 @@ impl MainWindow {
 				.collect(),
 			empty_text: "No effects.",
 			open_menu: self.open_menu_of(SelectId::AddEffect),
-			opens_upward: false,
+			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
 		select(
@@ -337,7 +337,7 @@ fn summary(state: &EffectState) -> String {
 			ParameterKind::Number { unit, .. } => Some(format!(
 				"{} {} {}",
 				parameter.label,
-				parameter.text(values.get(index)),
+				parameter.format_value(values.get(index)),
 				unit.symbol()
 			)),
 			_ => None,

@@ -90,7 +90,7 @@ impl MainWindow {
 				.collect(),
 			empty_text: "No playback devices.",
 			open_menu: self.open_menu_of(SelectId::Monitor),
-			opens_upward: true,
+			should_open_upward: true,
 			icon_font: self.icon_font.clone(),
 		};
 		select(

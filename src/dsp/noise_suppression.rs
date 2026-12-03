@@ -59,6 +59,7 @@ const RETROACTIVE_GRACE: usize = 2;
 const MAXIMUM_ATTENUATION: usize = 3;
 const MIX: usize = 4;
 
+/// RNNoise calls the 480 samples that it processes at once a frame.
 const FRAME_SAMPLES: usize = DenoiseState::FRAME_SIZE;
 const FRAME_MILLISECONDS: f32 = 10.0;
 /// The model expects samples in the range of 16-bit integers.
@@ -104,7 +105,7 @@ pub(super) struct NoiseSuppression {
 	previous_input: [f32; FRAME_SAMPLES],
 	output: [f32; FRAME_SAMPLES],
 	position: usize,
-	waiting: Vec<WaitingFrame>,
+	waiting_frames: Vec<WaitingFrame>,
 	waiting_position: usize,
 	/// The frames that still pass after the last voice.
 	open_frames_left: usize,
@@ -122,7 +123,7 @@ impl NoiseSuppression {
 			previous_input: [0.0; FRAME_SAMPLES],
 			output: [0.0; FRAME_SAMPLES],
 			position: 0,
-			waiting: Vec::new(),
+			waiting_frames: Vec::new(),
 			waiting_position: 0,
 			open_frames_left: 0,
 			voice_gain: 0.0,
@@ -138,7 +139,7 @@ impl NoiseSuppression {
 		for (scaled_sample, sample) in scaled.iter_mut().zip(&self.input) {
 			*scaled_sample = sample * MODEL_SCALE;
 		}
-		let frame = &mut self.waiting[self.waiting_position];
+		let frame = &mut self.waiting_frames[self.waiting_position];
 		let voice_probability =
 			self.model.process_frame(&mut frame.suppressed, &scaled);
 		for sample in &mut frame.suppressed {
@@ -149,7 +150,7 @@ impl NoiseSuppression {
 		self.previous_input = self.input;
 		self.meters.record_voice_probability(voice_probability);
 		self.follow_voice(voice_probability);
-		self.waiting_position = (self.waiting_position + 1) % self.waiting.len();
+		self.waiting_position = (self.waiting_position + 1) % self.waiting_frames.len();
 		self.render_oldest_frame();
 	}
 
@@ -167,7 +168,7 @@ impl NoiseSuppression {
 		let gain_step = (target_gain - self.voice_gain) / FRAME_SAMPLES as f32;
 		self.dry_floor.set_target(dry_floor(&self.values));
 		self.mix.set_target(self.values.get(MIX) / 100.0);
-		let frame = &self.waiting[self.waiting_position];
+		let frame = &self.waiting_frames[self.waiting_position];
 		for ((output, suppressed), dry) in
 			self.output.iter_mut().zip(&frame.suppressed).zip(&frame.dry)
 		{
@@ -197,7 +198,7 @@ fn to_frames(milliseconds: f32) -> usize {
 
 impl Effect for NoiseSuppression {
 	fn prepare(&mut self, _: usize) {
-		self.waiting =
+		self.waiting_frames =
 			(0..=self.retroactive_frames).map(|_| WaitingFrame::SILENT).collect();
 		self.waiting_position = 0;
 	}
@@ -220,7 +221,7 @@ impl Effect for NoiseSuppression {
 		self.input.fill(0.0);
 		self.previous_input.fill(0.0);
 		self.output.fill(0.0);
-		for frame in &mut self.waiting {
+		for frame in &mut self.waiting_frames {
 			*frame = WaitingFrame::SILENT;
 		}
 		self.open_frames_left = 0;

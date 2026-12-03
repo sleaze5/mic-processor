@@ -446,14 +446,14 @@ pub struct SelectSetup {
 	/// The open menu, or `None` while the menu of this select is closed.
 	pub open_menu: Option<OpenMenu>,
 	/// The menu opens above the select, such as at the bottom of the window.
-	pub opens_upward: bool,
+	pub should_open_upward: bool,
 	pub icon_font: SharedString,
 }
 
 /// The open menu of a select. It holds the keyboard focus.
 #[derive(Clone)]
 pub struct OpenMenu {
-	pub highlighted: usize,
+	pub highlighted_index: usize,
 	pub focus: FocusHandle,
 	pub scroll: ScrollHandle,
 }
@@ -525,7 +525,7 @@ pub fn select<V: 'static>(
 		}
 	}));
 	let mut container = div().flex().min_w_0().child(trigger).map(|container| {
-		if setup.opens_upward {
+		if setup.should_open_upward {
 			container.flex_col_reverse()
 		} else {
 			container.flex_col()
@@ -542,7 +542,7 @@ pub fn select<V: 'static>(
 			}),
 		);
 		let menu_anchor =
-			if setup.opens_upward { Corner::BottomLeft } else { Corner::TopLeft };
+			if setup.should_open_upward { Corner::BottomLeft } else { Corner::TopLeft };
 		let menu = MenuSetup {
 			id: setup.id,
 			options: setup.options,
@@ -611,7 +611,7 @@ fn select_menu<V: 'static, F>(
 where
 	F: Fn(&mut V, SelectEvent, &mut Window, &mut Context<V>) + 'static,
 {
-	let OpenMenu { highlighted, focus, scroll } = setup.open_menu;
+	let OpenMenu { highlighted_index, focus, scroll } = setup.open_menu;
 	let option_count = setup.options.len();
 	let selected_index = setup.selected_index;
 	let choose_event = move |index| {
@@ -642,11 +642,12 @@ where
 		.occlude()
 		.on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
 			let key = event.keystroke.key.as_str();
-			let select_event = match highlighted_after(key, highlighted, option_count) {
-				Some(index) => SelectEvent::Highlight(index),
-				None if key == "escape" => SelectEvent::Close,
-				None => return,
-			};
+			let select_event =
+				match highlighted_after(key, highlighted_index, option_count) {
+					Some(index) => SelectEvent::Highlight(index),
+					None if key == "escape" => SelectEvent::Close,
+					None => return,
+				};
 			cx.stop_propagation();
 			on_key_down(view, select_event, window, cx);
 		}))
@@ -654,10 +655,10 @@ where
 		// on the release. Otherwise the release would open the menu again.
 		.on_key_up(cx.listener(move |view, event: &KeyUpEvent, window, cx| {
 			if matches!(event.keystroke.key.as_str(), "enter" | "space")
-				&& highlighted < option_count
+				&& highlighted_index < option_count
 			{
 				cx.stop_propagation();
-				on_key_up(view, choose_event(highlighted), window, cx);
+				on_key_up(view, choose_event(highlighted_index), window, cx);
 			}
 		}));
 	if setup.options.is_empty() {
@@ -678,9 +679,9 @@ where
 			.rounded(theme::RADIUS)
 			.text_xs()
 			.cursor_pointer()
-			.when(highlighted == index, |row| row.bg(theme::selected()))
+			.when(highlighted_index == index, |row| row.bg(theme::selected()))
 			.on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, window, cx| {
-				if highlighted != index {
+				if highlighted_index != index {
 					on_hover(view, SelectEvent::Highlight(index), window, cx);
 				}
 			}))
@@ -715,13 +716,13 @@ where
 /// The highlighted option after a navigation key, or `None` for other keys.
 fn highlighted_after(
 	key: &str,
-	highlighted: usize,
+	highlighted_index: usize,
 	option_count: usize,
 ) -> Option<usize> {
 	let last = option_count.checked_sub(1)?;
 	match key {
-		"down" => Some((highlighted + 1).min(last)),
-		"up" => Some(highlighted.saturating_sub(1)),
+		"down" => Some((highlighted_index + 1).min(last)),
+		"up" => Some(highlighted_index.saturating_sub(1)),
 		"home" => Some(0),
 		"end" => Some(last),
 		_ => None,
