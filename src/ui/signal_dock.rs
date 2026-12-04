@@ -106,7 +106,7 @@ impl MainWindow {
 							.items_center()
 							.gap_3()
 							.when(self.controller.is_output_muted(), |row| {
-								row.child(badge("Muted", Tone::Warning))
+								row.child(badge("Muted", Tone::Danger))
 							})
 							.child(
 								match self.controller.engine() {

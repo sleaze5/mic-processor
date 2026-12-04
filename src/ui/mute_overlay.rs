@@ -99,7 +99,7 @@ impl MuteOverlay {
 impl Render for MuteOverlay {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
 		let (glyph, color, text) = if self.is_muted {
-			(icons::MICROPHONE_OFF, theme::warning(), "Muted")
+			(icons::MICROPHONE_OFF, theme::danger(), "Muted")
 		} else {
 			(icons::MICROPHONE, theme::text(), "Unmuted")
 		};

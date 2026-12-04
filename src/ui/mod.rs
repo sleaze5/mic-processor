@@ -10,6 +10,7 @@ mod formats;
 mod icons;
 mod keyboard;
 mod meter;
+mod microphone_panel;
 mod monitoring_panel;
 mod mute_overlay;
 mod mute_shortcut;
@@ -42,7 +43,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
 use crate::startup;
-use crate::app::{RouteController, RouteStatus};
+use crate::app::{Microphone, RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
 use crate::shortcut_hook::ShortcutHook;
 use crate::tray::{Tray, WindowHandle};
@@ -127,7 +128,6 @@ fn native_handle(window: &Window) -> Option<WindowHandle> {
 enum SelectId {
 	Input,
 	Output,
-	DefaultMicrophone,
 	BlockSize,
 	Monitor,
 	AddEffect,
@@ -213,6 +213,9 @@ struct MainWindow {
 	channel_track_bounds: Vec<Rc<Cell<Bounds<Pixels>>>>,
 	is_dragging_monitor_volume: bool,
 	monitor_volume_track_bounds: Rc<Cell<Bounds<Pixels>>>,
+	dragged_windows_volume: Option<Microphone>,
+	/// For the input device and the virtual microphone.
+	windows_volume_track_bounds: [Rc<Cell<Bounds<Pixels>>>; 2],
 	drop_gap: Option<usize>,
 	effect_panels: EffectPanels,
 	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
@@ -296,6 +299,8 @@ impl MainWindow {
 			channel_track_bounds: Vec::new(),
 			is_dragging_monitor_volume: false,
 			monitor_volume_track_bounds: Rc::default(),
+			dragged_windows_volume: None,
+			windows_volume_track_bounds: [Rc::default(), Rc::default()],
 			drop_gap: None,
 			effect_panels: EffectPanels::default(),
 			displayed_effects: HashMap::new(),

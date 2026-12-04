@@ -8,90 +8,151 @@ use windows::Win32::Media::Audio::Endpoints::{
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::core::{BOOL, GUID};
 
-use volume_changes::ExternalChangeFlag;
+use serde::{Deserialize, Serialize};
+use volume_changes::ChangeFlag;
 
 use super::enumeration::create_enumerator;
 use super::{EndpointId, EndpointListError};
 
-// Marks the app's own volume changes, so their notifications cause no new change.
+// Marks the app's own volume changes, so the mute keeper ignores them.
 const APP_CONTEXT: GUID = GUID::from_u128(0x6d1c_43b9_8a1e_4f53_b0d2_2f8e_7c51_9a04);
-const FULL_VOLUME: f32 = 1.0;
 // A missed notification still gets muted again within this time.
 const MUTE_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+// Half a step of the whole percentages that the UI shows.
+const VOLUME_TOLERANCE: f32 = 0.005;
 
-/// What a `VolumeKeeper` restores when another app changes the endpoint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct VolumeRules {
-	pub keeps_full_volume: bool,
-	pub keeps_unmuted: bool,
+/// The volume and mute of an endpoint in Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VolumeState {
+	/// From 0 to 1.
+	pub volume_scalar: f32,
+	pub is_muted: bool,
 }
 
-impl VolumeRules {
-	pub fn is_empty(self) -> bool {
-		!self.keeps_full_volume && !self.keeps_unmuted
-	}
+/// What an `EndpointVolume` restores each time another app or Windows changes the
+/// endpoint. `None` lets the value change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FrozenVolume {
+	pub volume_percent: Option<f32>,
+	pub is_muted: Option<bool>,
 }
 
-pub struct VolumeKeeper {
+/// Follows the volume and mute of an endpoint, changes them, and restores the
+/// frozen values.
+pub struct EndpointVolume {
 	endpoint: EndpointId,
-	rules: VolumeRules,
+	frozen: FrozenVolume,
 	volume: IAudioEndpointVolume,
 	callback: IAudioEndpointVolumeCallback,
 	is_changed: Arc<AtomicBool>,
+	state: VolumeState,
 }
 
-impl VolumeKeeper {
+impl EndpointVolume {
 	pub fn start(
 		endpoint: &EndpointId,
-		rules: VolumeRules,
+		frozen: FrozenVolume,
 	) -> Result<Self, EndpointListError> {
 		let volume = activate_volume(endpoint)?;
 		let is_changed = Arc::new(AtomicBool::new(true));
 		let callback: IAudioEndpointVolumeCallback =
-			ExternalChangeFlag(Arc::clone(&is_changed)).into();
+			ChangeFlag { is_changed: Arc::clone(&is_changed), ignores_app: false }
+				.into();
 		// SAFETY: The volume holds the callback until drop unregisters it.
 		unsafe { volume.RegisterControlChangeNotify(&callback) }
 			.map_err(wasapi::WasapiError::from)?;
-		let keeper =
-			Self { endpoint: endpoint.clone(), rules, volume, callback, is_changed };
-		keeper.follow_changes();
-		Ok(keeper)
+		let mut endpoint_volume = Self {
+			endpoint: endpoint.clone(),
+			frozen,
+			volume,
+			callback,
+			is_changed,
+			state: VolumeState::default(),
+		};
+		endpoint_volume.follow_changes();
+		Ok(endpoint_volume)
 	}
 
 	pub fn endpoint(&self) -> &EndpointId {
 		&self.endpoint
 	}
 
-	pub fn rules(&self) -> VolumeRules {
-		self.rules
+	pub fn state(&self) -> VolumeState {
+		self.state
 	}
 
-	pub fn follow_changes(&self) {
-		if !self.is_changed.swap(false, Relaxed) {
-			return;
-		}
+	pub fn set_frozen(&mut self, frozen: FrozenVolume) {
+		self.frozen = frozen;
+		self.restore_frozen();
+	}
+
+	pub fn set_volume_scalar(
+		&mut self,
+		volume_scalar: f32,
+	) -> Result<(), EndpointListError> {
+		let volume_scalar = volume_scalar.clamp(0.0, 1.0);
 		// SAFETY: The interface is valid while `self` lives.
-		// A failure keeps the change until the next one.
+		unsafe { self.volume.SetMasterVolumeLevelScalar(volume_scalar, &APP_CONTEXT) }
+			.map_err(wasapi::WasapiError::from)?;
+		self.state.volume_scalar = volume_scalar;
+		Ok(())
+	}
+
+	pub fn set_muted(&mut self, is_muted: bool) -> Result<(), EndpointListError> {
+		// SAFETY: The interface is valid while `self` lives.
+		unsafe { self.volume.SetMute(is_muted, &APP_CONTEXT) }
+			.map_err(wasapi::WasapiError::from)?;
+		self.state.is_muted = is_muted;
+		Ok(())
+	}
+
+	/// Returns whether the volume or the mute changed.
+	pub fn follow_changes(&mut self) -> bool {
+		if !self.is_changed.swap(false, Relaxed) {
+			return false;
+		}
+		self.restore_frozen();
+		let Some(state) = self.read_state() else {
+			// A failure keeps the change until the next one.
+			self.is_changed.store(true, Relaxed);
+			return false;
+		};
+		let has_changed = state != self.state;
+		self.state = state;
+		has_changed
+	}
+
+	fn read_state(&self) -> Option<VolumeState> {
+		// SAFETY: The interface is valid while `self` lives.
 		unsafe {
-			if self.rules.keeps_full_volume
-				&& self
-					.volume
-					.GetMasterVolumeLevelScalar()
-					.is_ok_and(|level| level < FULL_VOLUME)
-			{
-				let _ =
-					self.volume.SetMasterVolumeLevelScalar(FULL_VOLUME, &APP_CONTEXT);
+			Some(VolumeState {
+				volume_scalar: self.volume.GetMasterVolumeLevelScalar().ok()?,
+				is_muted: self.volume.GetMute().ok()?.as_bool(),
+			})
+		}
+	}
+
+	fn restore_frozen(&mut self) {
+		let Some(state) = self.read_state() else {
+			return;
+		};
+		if let Some(percent) = self.frozen.volume_percent {
+			let volume_scalar = percent / 100.0;
+			if (state.volume_scalar - volume_scalar).abs() > VOLUME_TOLERANCE {
+				// A failure keeps the change until the next one.
+				let _ = self.set_volume_scalar(volume_scalar);
 			}
-			if self.rules.keeps_unmuted
-				&& self.volume.GetMute().is_ok_and(BOOL::as_bool)
-			{
-				let _ = self.volume.SetMute(false, &APP_CONTEXT);
-			}
+		}
+		if let Some(is_muted) = self.frozen.is_muted
+			&& state.is_muted != is_muted
+		{
+			let _ = self.set_muted(is_muted);
 		}
 	}
 }
 
-impl Drop for VolumeKeeper {
+impl Drop for EndpointVolume {
 	fn drop(&mut self) {
 		// SAFETY: The callback was registered with this volume.
 		// A failure only keeps a callback whose flag nobody reads.
@@ -117,7 +178,8 @@ impl MuteKeeper {
 			.map_err(wasapi::WasapiError::from)?;
 		let is_changed = Arc::new(AtomicBool::new(false));
 		let callback: IAudioEndpointVolumeCallback =
-			ExternalChangeFlag(Arc::clone(&is_changed)).into();
+			ChangeFlag { is_changed: Arc::clone(&is_changed), ignores_app: true }
+				.into();
 		// SAFETY: The volume holds the callback until drop unregisters it.
 		unsafe { volume.RegisterControlChangeNotify(&callback) }
 			.map_err(wasapi::WasapiError::from)?;
@@ -229,21 +291,24 @@ mod volume_changes {
 
 	use super::APP_CONTEXT;
 
-	// Windows calls it on its own thread, so it only raises a flag. The keeper reads
+	// Windows calls it on its own thread, so it only raises a flag. The owner reads
 	// the state itself, so a change by the app causes no new change.
 	#[implement(IAudioEndpointVolumeCallback)]
-	pub(super) struct ExternalChangeFlag(pub Arc<AtomicBool>);
+	pub(super) struct ChangeFlag {
+		pub is_changed: Arc<AtomicBool>,
+		pub ignores_app: bool,
+	}
 
-	impl IAudioEndpointVolumeCallback_Impl for ExternalChangeFlag_Impl {
+	impl IAudioEndpointVolumeCallback_Impl for ChangeFlag_Impl {
 		fn OnNotify(
 			&self,
 			notification: *mut AUDIO_VOLUME_NOTIFICATION_DATA,
 		) -> windows::core::Result<()> {
 			// SAFETY: Windows passes valid data for the duration of the call.
 			if let Some(notification) = unsafe { notification.as_ref() }
-				&& notification.guidEventContext != APP_CONTEXT
+				&& !(self.ignores_app && notification.guidEventContext == APP_CONTEXT)
 			{
-				self.0.store(true, Relaxed);
+				self.is_changed.store(true, Relaxed);
 			}
 			Ok(())
 		}

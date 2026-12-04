@@ -117,6 +117,11 @@ pub fn chain_stage(header: impl IntoElement) -> Panel {
 	Panel::new(header, theme::inset())
 }
 
+/// One step of the route, such as the input device.
+pub fn flow_node(header: impl IntoElement) -> Panel {
+	Panel::new(header, theme::surface())
+}
+
 pub fn group_panel(title: &'static str) -> Panel {
 	let header = div()
 		.flex()
@@ -189,6 +194,7 @@ pub fn toned_text(text: impl Into<SharedString>, tone: Tone) -> Div {
 		Tone::Neutral => theme::text_muted(),
 		Tone::Good => theme::accent(),
 		Tone::Warning => theme::warning(),
+		Tone::Danger => theme::danger(),
 	};
 	div().text_xs().text_color(color).child(text.into())
 }
@@ -199,6 +205,7 @@ pub enum Tone {
 	Neutral,
 	Good,
 	Warning,
+	Danger,
 }
 
 pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
@@ -206,6 +213,7 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 		Tone::Neutral => (theme::text_muted(), theme::control()),
 		Tone::Good => (theme::accent(), theme::accent_tint()),
 		Tone::Warning => (theme::warning(), theme::warning_tint()),
+		Tone::Danger => (theme::danger(), theme::danger_tint()),
 	};
 	div()
 		.flex_none()
@@ -336,6 +344,55 @@ pub fn switch_state(is_on: bool) -> Div {
 						.bg(thumb_color),
 				),
 		)
+}
+
+/// A button that holds a state, such as Freeze.
+pub fn toggle_button(
+	id: impl Into<ElementId>,
+	label: &'static str,
+	is_on: bool,
+) -> Control {
+	Control::new(id, |button| toggle_face(button, label, is_on).cursor_pointer())
+}
+
+/// A toggle button that shows its state but takes no input, with the reason in its
+/// tooltip.
+pub fn disabled_toggle_button(
+	id: impl Into<ElementId>,
+	label: &'static str,
+	is_on: bool,
+	reason: impl Into<SharedString>,
+) -> Stateful<Div> {
+	toggle_face(div().id(id), label, is_on)
+		.opacity(theme::INACTIVE_OPACITY)
+		.tooltip(text_tooltip(reason))
+}
+
+fn toggle_face<E: Styled + ParentElement>(
+	button: E,
+	label: &'static str,
+	is_on: bool,
+) -> E {
+	let (border, background, text) = if is_on {
+		(theme::accent(), theme::accent_tint(), theme::accent())
+	} else {
+		(theme::control_border(), theme::control(), theme::text_muted())
+	};
+	button
+		.flex()
+		.flex_none()
+		.items_center()
+		.justify_center()
+		.h(theme::SEGMENT_HEIGHT)
+		.px_2()
+		.rounded(theme::RADIUS)
+		.border_1()
+		.border_color(border)
+		.bg(background)
+		.text_xs()
+		.font_weight(gpui::FontWeight::MEDIUM)
+		.text_color(text)
+		.child(label)
 }
 
 pub fn icon_button(
@@ -858,6 +915,35 @@ pub fn slider<V: 'static>(
 		));
 	}
 	container.into_any_element()
+}
+
+/// A slider that shows its value but takes no input.
+pub fn disabled_slider(fraction: f32) -> Div {
+	let fraction = fraction.clamp(0.0, 1.0);
+	div()
+		.flex_1()
+		.h(theme::SEGMENT_HEIGHT)
+		.flex()
+		.items_center()
+		.opacity(theme::INACTIVE_OPACITY)
+		.child(
+			div()
+				.relative()
+				.flex()
+				.items_center()
+				.w_full()
+				.h(theme::SLIDER_TRACK_HEIGHT)
+				.rounded(theme::RADIUS)
+				.bg(theme::control_border())
+				.child(
+					div()
+						.h_full()
+						.w(relative(fraction))
+						.rounded(theme::RADIUS)
+						.bg(theme::accent()),
+				)
+				.child(slider_thumb(fraction, false)),
+		)
 }
 
 fn slider_thumb(fraction: f32, is_focused: bool) -> Div {

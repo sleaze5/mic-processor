@@ -2,7 +2,7 @@ mod common;
 
 use std::fs;
 
-use mic_processor::endpoints::{Cable, EndpointId};
+use mic_processor::endpoints::{Cable, EndpointId, FrozenVolume};
 use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 use mic_processor::settings::{
 	Settings, SettingsFile, Shortcut, ShortcutModifiers, SignalView,
@@ -26,11 +26,11 @@ fn customized_settings() -> Settings {
 		profile: Some("Stream".to_owned()),
 		signal_view: SignalView::Spectrum,
 		monitor_volume: MonitorVolume::nearest(-12.5),
-		keeps_full_volume: true,
-		keeps_input_full_volume: true,
-		keeps_input_unmuted: true,
-		keeps_virtual_microphone_unmuted: true,
-		is_default_while_running: true,
+		input_frozen: FrozenVolume { volume_percent: Some(85.0), is_muted: None },
+		virtual_microphone_frozen: FrozenVolume {
+			volume_percent: Some(100.0),
+			is_muted: Some(false),
+		},
 		is_output_muted: true,
 		mute_shortcut: Some(
 			Shortcut::new(
@@ -80,7 +80,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 13,
+			"version": 14,
 			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"output_cable": {
@@ -93,11 +93,8 @@ fn saved_file_has_the_versioned_format() {
 			"profile_name": "Stream",
 			"signal_view": "spectrum",
 			"monitor_volume_db": -12.5,
-			"keeps_virtual_microphone_at_full_volume": true,
-			"keeps_input_microphone_at_full_volume": true,
-			"keeps_input_microphone_unmuted": true,
-			"keeps_virtual_microphone_unmuted": true,
-			"is_virtual_microphone_default_while_running": true,
+			"input_microphone_frozen": { "volume_percent": 85.0, "is_muted": null },
+			"virtual_microphone_frozen": { "volume_percent": 100.0, "is_muted": false },
 			"is_output_muted": true,
 			"mute_shortcut": "Ctrl+Shift+M",
 			"volumes_before_mute_percent": { "{0.0.1.00000000}.{microphone}": 80.0 },
@@ -173,7 +170,7 @@ fn saved_file_has_every_field_also_at_its_default() {
 		&fs::read_to_string(directory.file("settings.json")).unwrap(),
 	)
 	.unwrap();
-	assert_eq!(saved.as_object().unwrap().len(), 18, "{saved}");
+	assert_eq!(saved.as_object().unwrap().len(), 15, "{saved}");
 	assert_eq!(saved["channel_mix"], serde_json::Value::Null);
 	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
 	assert_eq!(saved["block_size_samples"], 480);
@@ -203,8 +200,10 @@ fn version_9_file_keeps_its_settings_under_the_new_keys() {
 			monitor: Some(EndpointId::new("headphones")),
 			profile: Some("Stream".to_owned()),
 			monitor_volume: MonitorVolume::nearest(-6.0),
-			keeps_full_volume: true,
-			is_default_while_running: true,
+			virtual_microphone_frozen: FrozenVolume {
+				volume_percent: Some(100.0),
+				is_muted: None,
+			},
 			..Settings::default()
 		}
 	);
@@ -246,8 +245,7 @@ fn version_3_file_shows_the_waveform() {
 	assert_eq!(settings.block_size, BlockSize::try_from(960).unwrap());
 	assert_eq!(settings.profile.as_deref(), Some("Stream"));
 	assert_eq!(settings.monitor_volume.decibels(), 0.0);
-	assert!(!settings.keeps_full_volume);
-	assert!(!settings.is_default_while_running);
+	assert_eq!(settings.virtual_microphone_frozen, FrozenVolume::default());
 	assert!(!settings.is_output_muted);
 	assert_eq!(settings.mute_shortcut, None);
 }
@@ -286,7 +284,7 @@ fn volume_before_mute_outside_its_range_gets_the_nearest_volume() {
 }
 
 #[test]
-fn version_12_file_keeps_the_microphones_unmuted_only_when_asked() {
+fn version_12_file_freezes_only_the_volume_it_kept() {
 	let directory = TestDirectory::new("version-12");
 	fs::write(
 		directory.file("settings.json"),
@@ -296,8 +294,56 @@ fn version_12_file_keeps_the_microphones_unmuted_only_when_asked() {
 
 	let settings = SettingsFile::in_directory(directory.path()).load();
 
-	assert!(settings.keeps_input_full_volume);
-	assert!(!settings.keeps_input_unmuted);
-	assert!(!settings.keeps_virtual_microphone_unmuted);
+	assert_eq!(
+		settings.input_frozen,
+		FrozenVolume { volume_percent: Some(100.0), is_muted: None }
+	);
+	assert_eq!(settings.virtual_microphone_frozen, FrozenVolume::default());
 	assert_eq!(settings.channel_mix, None);
+}
+
+#[test]
+fn version_13_file_freezes_what_it_kept() {
+	let directory = TestDirectory::new("version-13");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 13, "keeps_input_microphone_unmuted": true, "keeps_virtual_microphone_at_full_volume": true, "is_virtual_microphone_default_while_running": true }"#,
+	)
+	.unwrap();
+
+	let file = SettingsFile::in_directory(directory.path());
+	let settings = file.load();
+	file.save(&settings).unwrap();
+
+	assert_eq!(
+		settings.input_frozen,
+		FrozenVolume { volume_percent: None, is_muted: Some(false) }
+	);
+	assert_eq!(
+		settings.virtual_microphone_frozen,
+		FrozenVolume { volume_percent: Some(100.0), is_muted: None }
+	);
+	let saved = fs::read_to_string(directory.file("settings.json")).unwrap();
+	assert!(!saved.contains("default_while_running"), "{saved}");
+}
+
+#[test]
+fn frozen_volume_outside_its_range_gets_the_nearest_volume() {
+	let directory = TestDirectory::new("frozen-volume");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 14, "input_microphone_frozen": { "volume_percent": 140, "is_muted": "yes" }, "virtual_microphone_frozen": { "volume_percent": -2, "is_muted": true } }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(
+		settings.input_frozen,
+		FrozenVolume { volume_percent: Some(100.0), is_muted: None }
+	);
+	assert_eq!(
+		settings.virtual_microphone_frozen,
+		FrozenVolume { volume_percent: Some(0.0), is_muted: Some(true) }
+	);
 }

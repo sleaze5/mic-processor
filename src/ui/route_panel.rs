@@ -1,10 +1,10 @@
-use gpui::{Context, Div, Stateful, Window, div, prelude::*};
+use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*};
+use mic_processor::engine::{Engine, PROCESSING_SAMPLE_RATE};
 
 use super::controls::{
-	Panel, Tone, badge, button, card, card_header, group_panel, switch, text_tooltip,
+	Panel, Tone, badge, button, card, card_header, flow_node, muted_text, text_tooltip,
 };
-use super::{MainWindow, icons, theme};
-use crate::app::RouteController;
+use super::{MainWindow, formats, icons, theme};
 
 impl MainWindow {
 	pub(super) fn render_route(
@@ -14,36 +14,50 @@ impl MainWindow {
 	) -> Panel {
 		let trailing = div()
 			.flex()
+			.flex_wrap()
+			.justify_end()
 			.items_center()
 			.gap_2()
 			.when(self.has_fallen_back_to_shared(), |row| {
 				row.child(badge("Fell back to Shared", Tone::Warning))
 			})
+			.child(self.render_mute_shortcut(cx))
 			.child(self.render_mute(cx));
-		let devices = ("Devices", self.render_devices(window, cx));
-		let capture = ("Capture", self.render_capture(window, cx));
-		let volume = ("Mute and volume in Windows", self.render_volume(cx));
-		let column_width = theme::GROUP_MIN_WIDTH.to_pixels(window.rem_size());
-		let fits = |column_count: f32| {
-			window.viewport_size().width >= column_width * column_count
-		};
-		// Devices is the tallest group, so the other two share a column beside it.
-		let columns = if fits(3.0) {
-			vec![vec![devices], vec![capture], vec![volume]]
-		} else if fits(2.0) {
-			vec![vec![devices], vec![capture, volume]]
-		} else {
-			vec![vec![devices, capture, volume]]
-		};
-		card(card_header(&self.icon_font, icons::MICROPHONE, "Route", trailing)).child(
-			div().flex().gap_2().children(columns.into_iter().map(|groups| {
-				div().flex().flex_col().flex_1().min_w_0().gap_2().children(
-					groups
-						.into_iter()
-						.map(|(title, rows)| group_panel(title).child(rows)),
+		let is_row = window.viewport_size().width
+			>= theme::FLOW_ROW_MIN_WIDTH.to_pixels(window.rem_size());
+		let input = self.render_input_node(window, cx);
+		let process = self.render_process_node(window, cx);
+		let cable = self.render_cable_node(window, cx);
+		let is_flowing =
+			self.controller.engine().is_some() && !self.controller.is_output_muted();
+		let flow = if is_row {
+			// The nodes stretch to one height, like units in a rack.
+			div()
+				.flex()
+				.child(div().flex().flex_col().flex_1().min_w_0().child(input))
+				.child(connector(Direction::Across, is_flowing))
+				.child(
+					div()
+						.flex()
+						.flex_col()
+						.flex_none()
+						.w(theme::PROCESS_NODE_WIDTH)
+						.child(process),
 				)
-			})),
-		)
+				.child(connector(Direction::Across, is_flowing))
+				.child(div().flex().flex_col().flex_1().min_w_0().child(cable))
+		} else {
+			div()
+				.flex()
+				.flex_col()
+				.child(input)
+				.child(connector(Direction::Down, is_flowing))
+				.child(process)
+				.child(connector(Direction::Down, is_flowing))
+				.child(cable)
+		};
+		card(card_header(&self.icon_font, icons::MICROPHONE, "Route", trailing))
+			.child(flow)
 	}
 
 	fn render_mute(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -63,7 +77,7 @@ impl MainWindow {
 			.flex()
 			.items_center()
 			.gap_2()
-			.when(is_muted, |row| row.child(badge("Muted", Tone::Warning)))
+			.when(is_muted, |row| row.child(badge("Muted", Tone::Danger)))
 			.child(div().id("output-mute").tooltip(text_tooltip(tooltip)).child(
 				button("output-mute-button", label).on_click(cx.listener(
 					move |main_window, _, _, cx| {
@@ -74,69 +88,113 @@ impl MainWindow {
 			))
 	}
 
-	fn render_volume(&self, cx: &mut Context<Self>) -> Div {
-		let settings = self.controller.settings();
-		let has_virtual_microphone = settings
-			.cable
-			.as_ref()
-			.is_some_and(|cable| cable.virtual_microphone.is_some());
+	fn render_process_node(&self, window: &Window, cx: &mut Context<Self>) -> Panel {
+		let rate = format!("{} kHz · mono", PROCESSING_SAMPLE_RATE / 1000);
+		flow_node(node_header("Process", node_facts(rate)))
+			.child(self.render_block_size(window, cx))
+			.child(match self.controller.engine() {
+				Some(engine) => self.render_latency_parts(engine),
+				None => muted_text("The route is not running.").into_any_element(),
+			})
+	}
+
+	fn render_latency_parts(&self, engine: &Engine) -> AnyElement {
+		let latency = engine.latency_parts(self.controller.settings().block_size);
+		let row = |label: &'static str, value: String| {
+			div()
+				.flex()
+				.justify_between()
+				.gap_2()
+				.child(div().text_color(theme::text_muted()).child(label))
+				.child(value)
+		};
 		div()
+			.id("latency-parts")
 			.flex()
 			.flex_col()
-			.gap_3()
-			.child(self.render_mute_shortcut(cx))
-			.child(kept_switch(
-				"input-full-volume",
-				"Keep the microphone at 100%",
-				"Raises the recording volume of the microphone in Windows to 100% each time an app or Windows lowers it, so that the effects get its full level. It waits while the output is muted",
-				settings.keeps_input_full_volume,
-				RouteController::set_keeps_input_full_volume,
-				cx,
+			.gap_0p5()
+			.pt_3()
+			.border_t_1()
+			.border_color(theme::border())
+			.text_xs()
+			.font_family(theme::MONOSPACE_FONT)
+			.tooltip(text_tooltip(
+				"The delay from the input device to the output device. The cable and the recording app add their own buffers",
 			))
-			.child(kept_switch(
-				"input-unmuted",
-				"Keep the microphone unmuted",
-				"Unmutes the microphone in Windows each time an app or Windows mutes it. It waits while the output is muted",
-				settings.keeps_input_unmuted,
-				RouteController::set_keeps_input_unmuted,
-				cx,
+			.child(row("Block", formats::milliseconds(latency.block)))
+			.child(row("Effects", formats::milliseconds(latency.effects)))
+			.child(row("Queue", formats::milliseconds(latency.queue)))
+			.child(row("Resampling", formats::milliseconds(latency.resampling)))
+			.child(row("Devices", formats::milliseconds(latency.device_periods)))
+			.child(
+				row("Latency", formats::milliseconds(latency.total()))
+					.pt_1()
+					.mt_0p5()
+					.border_t_1()
+					.border_color(theme::border())
+					.font_weight(gpui::FontWeight::SEMIBOLD),
+			)
+			.child(row(
+				"Drift",
+				format!("{:+.1} ppm", engine.meters().output().drift_correction_ppm()),
 			))
-			.when(has_virtual_microphone, |group| {
-				group
-					.child(kept_switch(
-						"virtual-microphone-full-volume",
-						"Keep the virtual microphone at 100%",
-						"Raises the recording volume of the virtual microphone in Windows to 100% each time an app or Windows lowers it, so that apps record the processed level. It waits while the output is muted",
-						settings.keeps_full_volume,
-						RouteController::set_keeps_full_volume,
-						cx,
-					))
-					.child(kept_switch(
-						"virtual-microphone-unmuted",
-						"Keep the virtual microphone unmuted",
-						"Unmutes the virtual microphone in Windows each time an app or Windows mutes it. It waits while the output is muted",
-						settings.keeps_virtual_microphone_unmuted,
-						RouteController::set_keeps_virtual_microphone_unmuted,
-						cx,
-					))
-			})
+			.into_any_element()
 	}
 }
 
-fn kept_switch(
-	id: &'static str,
-	label: &'static str,
-	tooltip: &'static str,
-	is_on: bool,
-	set: fn(&mut RouteController, bool),
-	cx: &mut Context<MainWindow>,
-) -> Stateful<Div> {
-	div().id(id).flex().tooltip(text_tooltip(tooltip)).child(
-		switch((id, 1_usize), label, is_on).on_click(cx.listener(
-			move |main_window, _, _, cx| {
-				set(&mut main_window.controller, !is_on);
-				cx.notify();
-			},
-		)),
-	)
+/// The title of a node and the facts of its signal, such as its format.
+pub(super) fn node_header(title: &'static str, facts: impl IntoElement) -> Div {
+	div()
+		.flex()
+		.items_center()
+		.justify_between()
+		.gap_2()
+		.min_h(theme::GROUP_HEADER_HEIGHT)
+		.child(
+			div()
+				.flex_none()
+				.text_xs()
+				.font_weight(gpui::FontWeight::SEMIBOLD)
+				.text_color(theme::text_muted())
+				.child(title.to_uppercase()),
+		)
+		.child(facts)
+}
+
+pub(super) fn node_facts(text: impl Into<SharedString>) -> Div {
+	div()
+		.min_w_0()
+		.truncate()
+		.text_xs()
+		.font_family(theme::MONOSPACE_FONT)
+		.text_color(theme::text_faint())
+		.child(text.into())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+	Across,
+	Down,
+}
+
+fn connector(direction: Direction, is_flowing: bool) -> AnyElement {
+	let arrow = div()
+		.flex()
+		.items_center()
+		.justify_center()
+		.min_w(theme::FLOW_CONNECTOR_SIZE)
+		.min_h(theme::FLOW_CONNECTOR_SIZE)
+		.font_family(theme::MONOSPACE_FONT)
+		.text_sm()
+		.text_color(if is_flowing { theme::accent() } else { theme::text_faint() });
+	match direction {
+		// The column stretches with the nodes, and the arrow lines up with their titles.
+		Direction::Across => div()
+			.flex()
+			.flex_col()
+			.flex_none()
+			.child(arrow.h(theme::GROUP_HEADER_HEIGHT).mt_px().child("→")),
+		Direction::Down => div().flex().justify_center().child(arrow.child("↓")),
+	}
+	.into_any_element()
 }

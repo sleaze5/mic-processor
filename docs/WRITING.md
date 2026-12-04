@@ -212,6 +212,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Dismiss: Hide a notice. Not: close (for a notice).
 - Refresh: List the devices again. Not: reload, sync, update (for devices).
 - Set as default microphone: Make a device the default microphone of Windows.
+- Freeze: Hold the volume or the mute of a device in Windows, so that the app sets it back each time another app or Windows changes it. Not: lock, keep.
 - Open: Show a window or Windows Sound settings. Not: view, launch (for a window).
 - Reset: Set a parameter, or every parameter of an effect, back to its default. For a profile: remove every effect. Not: clear.
 - Exit: Stop the app from the tray menu, as Windows tray menus name it. Not: quit, close (for the app).

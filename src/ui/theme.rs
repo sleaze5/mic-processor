@@ -42,6 +42,12 @@ pub const METER_TEXT_WIDTH: Rems = Rems(3.5);
 pub const METER_NAME_WIDTH: Rems = Rems(2.5);
 pub const PARAMETER_LABEL_WIDTH: Rems = Rems(7.25);
 pub const GROUP_MIN_WIDTH: Rems = Rems(21.0);
+// Fits the input, process, and cable nodes of the route in one row.
+pub const FLOW_ROW_MIN_WIDTH: Rems = Rems(54.0);
+pub const PROCESS_NODE_WIDTH: Rems = Rems(14.0);
+pub const FLOW_CONNECTOR_SIZE: Rems = Rems(1.25);
+pub const WINDOWS_LABEL_WIDTH: Rems = Rems(3.5);
+pub const SHORTCUT_WIDTH: Rems = Rems(8.0);
 pub const GROUP_HEADER_HEIGHT: Rems = Rems(1.625);
 pub const INACTIVE_OPACITY: f32 = 0.4;
 pub const VALUE_FIELD_WIDTH: Rems = Rems(5.75);
@@ -186,6 +192,14 @@ pub fn waveform_output() -> Rgba {
 
 pub fn warning() -> Rgba {
 	rgb(0xe0_a4_5d)
+}
+
+pub fn danger() -> Rgba {
+	rgb(0xec_6a_6a)
+}
+
+pub fn danger_tint() -> Rgba {
+	rgba(0xec_6a_6a_24)
 }
 
 pub fn warning_tint() -> Rgba {

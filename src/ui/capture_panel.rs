@@ -5,62 +5,55 @@ use mic_processor::engine::{BlockSize, CaptureMode};
 use super::controls::{
 	SelectOption, SelectSetup, Tone, field, muted_text, notice, segmented, select,
 };
-use super::{MainWindow, SelectId, theme};
+use super::{MainWindow, SelectId};
 
 const CAPTURE_MODES: [CaptureMode; 3] =
 	[CaptureMode::SharedRaw, CaptureMode::Shared, CaptureMode::Exclusive];
 const CAPTURE_MODE_LABELS: [&str; 3] = ["Shared Raw", "Shared", "Exclusive"];
 
 impl MainWindow {
-	pub(super) fn render_capture(
-		&mut self,
+	pub(super) fn render_capture_mode(&self, cx: &mut Context<Self>) -> Div {
+		let requested_mode = self.controller.settings().capture_mode;
+		field(
+			"Capture mode",
+			div()
+				.flex()
+				.flex_col()
+				.gap_1()
+				.child(div().flex().child(segmented(
+					"capture-mode",
+					&CAPTURE_MODE_LABELS,
+					CAPTURE_MODES.iter().position(|mode| *mode == requested_mode),
+					|main_window: &mut Self, index, cx| {
+						main_window.controller.select_capture_mode(CAPTURE_MODES[index]);
+						cx.notify();
+					},
+					cx,
+				)))
+				.child(muted_text(capture_mode_description(requested_mode)))
+				.when(self.has_fallen_back_to_shared(), |group| {
+					group.child(notice(
+						&self.icon_font,
+						"This device does not support raw capture, so its APOs, such as Equalizer APO, still apply. Use Exclusive mode, or remove the APO from the device.",
+					))
+				}),
+		)
+	}
+
+	pub(super) fn render_block_size(
+		&self,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
-		let requested_mode = self.controller.settings().capture_mode;
-		let has_fallen_back = self.has_fallen_back_to_shared();
-		div()
-			.flex()
-			.flex_col()
-			.gap_3()
-			.child(field(
-				"Capture mode",
-				div()
-					.flex()
-					.flex_col()
-					.gap_1()
-					.child(div().flex().child(segmented(
-						"capture-mode",
-						&CAPTURE_MODE_LABELS,
-						CAPTURE_MODES.iter().position(|mode| *mode == requested_mode),
-						|main_window: &mut Self, index, cx| {
-							main_window.controller.select_capture_mode(CAPTURE_MODES[index]);
-							cx.notify();
-						},
-						cx,
-					)))
-					.child(muted_text(capture_mode_description(requested_mode))),
-			))
-			.when(has_fallen_back, |group| {
-				group.child(notice(
-					&self.icon_font,
-					"This device does not support raw capture, so its APOs, such as Equalizer APO, still apply. Use Exclusive mode, or remove the APO from the device.",
-				))
-			})
-			.child(field(
-				"Block size",
-				div()
-					.flex()
-					.flex_col()
-					.gap_1()
-					.child(
-						div()
-							.w(theme::PICKER_MIN_WIDTH)
-							.child(self.render_block_size_select(window, cx)),
-					)
-					.child(muted_text("The samples that the effects process at once.")),
-			))
-			.child(self.render_channel_mix(window, cx))
+		field(
+			"Block size",
+			div()
+				.flex()
+				.flex_col()
+				.gap_1()
+				.child(self.render_block_size_select(window, cx))
+				.child(muted_text("The samples that the effects process at once.")),
+		)
 	}
 
 	pub(super) fn has_fallen_back_to_shared(&self) -> bool {

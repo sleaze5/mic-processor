@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::endpoints::{Cable, EndpointId};
+use crate::endpoints::{Cable, EndpointId, FrozenVolume};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 pub use shortcut::{Shortcut, ShortcutError, ShortcutModifiers};
 
@@ -15,7 +15,7 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 13;
+const SETTINGS_VERSION: u32 = 14;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -29,6 +29,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_volumes_before_mute,
 	add_input_full_volume,
 	add_channel_mix_and_unmute,
+	freeze_volumes,
 ];
 
 /// The key before version 10 and the key after it.
@@ -47,10 +48,6 @@ const RENAMED_CABLE_KEYS: [(&str, &str); 2] =
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-#[expect(
-	clippy::struct_excessive_bools,
-	reason = "Each switch is an independent option that the user sets."
-)]
 pub struct Settings {
 	#[serde(deserialize_with = "deserialize_or_default", rename = "input_device_id")]
 	pub input: Option<EndpointId>,
@@ -76,31 +73,15 @@ pub struct Settings {
 	pub signal_view: SignalView,
 	#[serde(deserialize_with = "deserialize_or_default", rename = "monitor_volume_db")]
 	pub monitor_volume: MonitorVolume,
+	/// The volume and the mute in Windows that the app restores for the input
+	/// device.
 	#[serde(
-		deserialize_with = "deserialize_or_default",
-		rename = "keeps_virtual_microphone_at_full_volume"
+		deserialize_with = "deserialize_frozen",
+		rename = "input_microphone_frozen"
 	)]
-	pub keeps_full_volume: bool,
-	#[serde(
-		deserialize_with = "deserialize_or_default",
-		rename = "keeps_input_microphone_at_full_volume"
-	)]
-	pub keeps_input_full_volume: bool,
-	#[serde(
-		deserialize_with = "deserialize_or_default",
-		rename = "keeps_input_microphone_unmuted"
-	)]
-	pub keeps_input_unmuted: bool,
-	#[serde(
-		deserialize_with = "deserialize_or_default",
-		rename = "keeps_virtual_microphone_unmuted"
-	)]
-	pub keeps_virtual_microphone_unmuted: bool,
-	#[serde(
-		deserialize_with = "deserialize_or_default",
-		rename = "is_virtual_microphone_default_while_running"
-	)]
-	pub is_default_while_running: bool,
+	pub input_frozen: FrozenVolume,
+	#[serde(deserialize_with = "deserialize_frozen")]
+	pub virtual_microphone_frozen: FrozenVolume,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub is_output_muted: bool,
 	#[serde(deserialize_with = "deserialize_or_default")]
@@ -233,4 +214,46 @@ fn add_channel_mix_and_unmute(mut document: Map<String, Value>) -> Map<String, V
 	document.insert("keeps_input_microphone_unmuted".to_owned(), Value::from(false));
 	document.insert("keeps_virtual_microphone_unmuted".to_owned(), Value::from(false));
 	document
+}
+
+/// Version 13 kept a microphone at 100% and unmuted, and could make the virtual
+/// microphone the default while the app ran.
+fn freeze_volumes(mut document: Map<String, Value>) -> Map<String, Value> {
+	for (frozen, full_volume, unmuted) in [
+		(
+			"input_microphone_frozen",
+			"keeps_input_microphone_at_full_volume",
+			"keeps_input_microphone_unmuted",
+		),
+		(
+			"virtual_microphone_frozen",
+			"keeps_virtual_microphone_at_full_volume",
+			"keeps_virtual_microphone_unmuted",
+		),
+	] {
+		let mut is_on = |key| {
+			document.remove(key).and_then(|value| value.as_bool()).unwrap_or(false)
+		};
+		let volume_percent = is_on(full_volume).then_some(100.0);
+		let is_muted = is_on(unmuted).then_some(false);
+		document.insert(
+			frozen.to_owned(),
+			serde_json::json!({ "volume_percent": volume_percent, "is_muted": is_muted }),
+		);
+	}
+	document.remove("is_virtual_microphone_default_while_running");
+	document
+}
+
+fn deserialize_frozen<'de, D: Deserializer<'de>>(
+	deserializer: D,
+) -> Result<FrozenVolume, D::Error> {
+	let fields: Map<String, Value> = deserialize_or_default(deserializer)?;
+	let field = |key: &str| fields.get(key).cloned().unwrap_or(Value::Null);
+	Ok(FrozenVolume {
+		volume_percent: f32::deserialize(field("volume_percent"))
+			.ok()
+			.map(|percent| percent.clamp(0.0, 100.0)),
+		is_muted: bool::deserialize(field("is_muted")).ok(),
+	})
 }
