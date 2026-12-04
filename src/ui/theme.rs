@@ -9,6 +9,7 @@ pub const LINE_HEIGHT: f32 = 1.35;
 pub const CONTROL_HEIGHT: Rems = Rems(1.5);
 pub const SEGMENT_HEIGHT: Rems = Rems(1.375);
 pub const PANEL_PADDING: Pixels = px(12.0);
+pub const CONTENT_PADDING: Rems = Rems(0.75);
 pub const PANEL_HEADER_HEIGHT: Rems = Rems(2.125);
 pub const PICKER_HEIGHT: Rems = Rems(2.625);
 pub const COLUMN_MIN_WIDTH: Rems = Rems(25.0);

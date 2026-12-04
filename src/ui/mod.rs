@@ -588,7 +588,7 @@ impl Render for MainWindow {
 									.flex()
 									.flex_col()
 									.gap_3()
-									.p_3()
+									.p(theme::CONTENT_PADDING)
 									.on_children_prepainted({
 										let measured =
 											Rc::clone(&self.measured_card_widths);
@@ -639,7 +639,18 @@ impl Render for MainWindow {
 													),
 											),
 									)
-									.child(self.render_chain(window, cx))
+									.child(
+										// With Diagnostics open, the chain card shrank to the
+										// width of its content. A definite width keeps it as
+										// wide as the other cards.
+										div()
+											.w(window.viewport_size().width
+												- theme::CONTENT_PADDING
+													.to_pixels(window.rem_size()) * 2.0)
+											.flex()
+											.flex_col()
+											.child(self.render_chain(window, cx)),
+									)
 									.child(self.render_diagnostics(cx)),
 							),
 					)
