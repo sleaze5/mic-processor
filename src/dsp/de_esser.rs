@@ -156,7 +156,7 @@ impl Effect for DeEsser {
 		reason = "Only a changed frequency needs new coefficients."
 	)]
 	fn process(&mut self, block: &mut [f32]) {
-		let values = Arc::clone(&self.values);
+		let values = &self.values;
 		let frequency = values.get(FREQUENCY);
 		if frequency != self.detector_frequency {
 			self.detector_frequency = frequency;
@@ -169,7 +169,7 @@ impl Effect for DeEsser {
 		let range = values.get(RANGE);
 		let attack_factor = decay(ATTACK_MILLISECONDS);
 		let release_factor = decay(values.get(RELEASE));
-		self.wideband_share.set_target(wideband_share(&values));
+		self.wideband_share.set_target(wideband_share(values));
 		let mut largest_reduction_decibels = 0.0_f32;
 		for sample in block {
 			let input = *sample;

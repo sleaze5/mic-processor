@@ -217,12 +217,12 @@ impl Effect for NoiseGate {
 	}
 
 	fn process(&mut self, block: &mut [f32]) {
-		let values = Arc::clone(&self.values);
-		let settings = DetectorSettings::read(&values, DETECTOR);
+		let values = &self.values;
+		let settings = DetectorSettings::read(values, DETECTOR);
 		let threshold = values.get(THRESHOLD);
 		let opening_level = decibels_to_gain(threshold);
 		let closing_level = decibels_to_gain(threshold + values.get(HYSTERESIS));
-		let curve = Curve::read(&values);
+		let curve = Curve::read(values);
 		let hold_samples = to_samples(values.get(HOLD));
 		let attack_factor = decay(values.get(ATTACK));
 		let release_factor = decay(values.get(RELEASE));
