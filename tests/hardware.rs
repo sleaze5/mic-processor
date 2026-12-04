@@ -91,6 +91,7 @@ fn microphone_reaches_the_virtual_microphone_only_while_the_route_runs() {
 		output: cable.output.clone(),
 		block_size: BlockSize::default(),
 		channel_mix: None,
+		is_output_muted: false,
 	})
 	.unwrap();
 	thread::sleep(QUEUE_FILL_DELAY);

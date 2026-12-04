@@ -25,14 +25,7 @@ pub struct FullVolumeKeeper {
 
 impl FullVolumeKeeper {
 	pub fn start(endpoint: &EndpointId) -> Result<Self, EndpointListError> {
-		let device = create_enumerator()?.get_device(endpoint.as_str())?;
-		// SAFETY: The device outlives the call. Every endpoint has this interface.
-		let volume: IAudioEndpointVolume = unsafe {
-			device
-				.as_immdevice()
-				.Activate(CLSCTX_ALL, None)
-				.map_err(wasapi::WasapiError::from)?
-		};
+		let volume = activate_volume(endpoint)?;
 		let is_lowered = Arc::new(AtomicBool::new(true));
 		let callback: IAudioEndpointVolumeCallback =
 			LoweredVolumeFlag(Arc::clone(&is_lowered)).into();
@@ -65,6 +58,31 @@ impl FullVolumeKeeper {
 			}
 		}
 	}
+}
+
+pub fn set_endpoint_muted(
+	endpoint: &EndpointId,
+	is_muted: bool,
+) -> Result<(), EndpointListError> {
+	let volume = activate_volume(endpoint)?;
+	// SAFETY: The interface is valid in this scope.
+	unsafe { volume.SetMute(is_muted, &APP_CONTEXT) }
+		.map_err(wasapi::WasapiError::from)?;
+	Ok(())
+}
+
+fn activate_volume(
+	endpoint: &EndpointId,
+) -> Result<IAudioEndpointVolume, EndpointListError> {
+	let device = create_enumerator()?.get_device(endpoint.as_str())?;
+	// SAFETY: The device outlives the call. Every endpoint has this interface.
+	let volume = unsafe {
+		device
+			.as_immdevice()
+			.Activate(CLSCTX_ALL, None)
+			.map_err(wasapi::WasapiError::from)?
+	};
+	Ok(volume)
 }
 
 impl Drop for FullVolumeKeeper {

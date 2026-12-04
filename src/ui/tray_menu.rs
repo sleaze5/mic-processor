@@ -8,8 +8,8 @@ use super::controls::{icon, muted_text, switch_state};
 use super::keyboard::{Control, KeyboardNavigation};
 use super::{MainWindow, icons, native_handle, theme, windows_text_scale};
 
-// Processing, Monitoring, Profiles, Start with Windows, Open window, and Exit.
-const FIXED_ROW_COUNT: u8 = 6;
+// Processing, Monitoring, Mute output, Profiles, Start with Windows, Open window, and Exit.
+const FIXED_ROW_COUNT: u8 = 7;
 const SEPARATOR_COUNT: f32 = 3.0;
 const MAX_VISIBLE_PROFILES: usize = 10;
 
@@ -177,6 +177,13 @@ impl Render for TrayMenu {
 		.on_click(self.change(move |main_window| {
 			main_window.controller.set_monitoring(!is_monitoring);
 		}));
+		let is_output_muted = controller.is_output_muted();
+		let output_mute = row("tray-output-mute", "Mute output", |row| {
+			row.child(switch_state(is_output_muted))
+		})
+		.on_click(self.change(move |main_window| {
+			main_window.controller.set_output_muted(!is_output_muted);
+		}));
 		let profiles = self.render_profiles(&icon_font, cx);
 		let starts_with_windows = controller.starts_with_windows();
 		let startup = row("tray-startup", "Start with Windows", |row| {
@@ -220,6 +227,7 @@ impl Render for TrayMenu {
 			.line_height(relative(theme::LINE_HEIGHT))
 			.child(processing)
 			.child(monitoring)
+			.child(output_mute)
 			.child(separator())
 			.child(
 				div()

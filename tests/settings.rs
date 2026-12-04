@@ -26,6 +26,7 @@ fn customized_settings() -> Settings {
 		monitor_volume: MonitorVolume::nearest(-12.5),
 		keeps_full_volume: true,
 		is_default_while_running: true,
+		is_output_muted: true,
 	}
 }
 
@@ -61,7 +62,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 7,
+			"version": 8,
 			"input": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"cable": {
@@ -75,6 +76,7 @@ fn saved_file_has_the_versioned_format() {
 			"monitor_volume": -12.5,
 			"keeps_full_volume": true,
 			"is_default_while_running": true,
+			"is_output_muted": true,
 		})
 	);
 }
@@ -156,6 +158,7 @@ fn version_3_file_shows_the_waveform() {
 	assert_eq!(settings.monitor_volume.decibels(), 0.0);
 	assert!(!settings.keeps_full_volume);
 	assert!(!settings.is_default_while_running);
+	assert!(!settings.is_output_muted);
 }
 
 #[test]

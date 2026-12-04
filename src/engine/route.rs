@@ -39,6 +39,7 @@ pub struct RouteParameters {
 	pub render_period_frames: usize,
 	pub block_size: BlockSize,
 	pub channel_mix: ChannelMix,
+	pub is_output_muted: bool,
 }
 
 pub struct Route {
@@ -57,10 +58,15 @@ pub struct RouteControls {
 	monitor_queues: Producer<Producer<f32>>,
 	retired_monitor_queues: Consumer<Producer<f32>>,
 	monitor_gain_bits: Arc<AtomicU32>,
+	output_gain_bits: Arc<AtomicU32>,
 	processing_load: Arc<ProcessingLoad>,
 }
 
 impl RouteControls {
+	pub fn set_output_muted(&self, is_muted: bool) {
+		self.output_gain_bits.store(output_gain(is_muted).to_bits(), Relaxed);
+	}
+
 	pub fn set_monitor_volume(&self, volume: MonitorVolume) {
 		self.monitor_gain_bits.store(volume.gain().to_bits(), Relaxed);
 	}
@@ -95,7 +101,7 @@ impl RouteControls {
 			consumer,
 			Arc::default(),
 			Arc::clone(&self.processing_load),
-			Some(Arc::clone(&self.monitor_gain_bits)),
+			Arc::clone(&self.monitor_gain_bits),
 		)?;
 		self.monitor_queues
 			.push(producer)
@@ -165,6 +171,8 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		},
 	};
 
+	let output_gain_bits =
+		Arc::new(AtomicU32::new(output_gain(parameters.is_output_muted).to_bits()));
 	let buffered_frames = parameters.block_size.sample_count()
 		+ to_processing_frames(parameters.capture_period_frames, input_rate) / 2;
 	let render = RenderProcessor::new(
@@ -174,7 +182,7 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		consumer,
 		Arc::clone(&meters.output),
 		Arc::clone(&meters.processing_load),
-		None,
+		Arc::clone(&output_gain_bits),
 	)?;
 	let controls = RouteControls {
 		channel_mix,
@@ -185,9 +193,14 @@ pub fn create_route(parameters: &RouteParameters) -> Result<Route, RouteError> {
 		monitor_queues,
 		retired_monitor_queues,
 		monitor_gain_bits: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
+		output_gain_bits,
 		processing_load: Arc::clone(&meters.processing_load),
 	};
 	Ok(Route { capture, render, meters, controls })
+}
+
+fn output_gain(is_muted: bool) -> f32 {
+	if is_muted { 0.0 } else { 1.0 }
 }
 
 pub struct CaptureProcessor {
@@ -350,7 +363,7 @@ pub struct RenderProcessor {
 	is_primed: bool,
 	meters: Arc<OutputMeters>,
 	processing_load: Arc<ProcessingLoad>,
-	target_monitor_gain_bits: Option<Arc<AtomicU32>>,
+	target_gain_bits: Arc<AtomicU32>,
 	gain: f32,
 }
 
@@ -362,7 +375,7 @@ impl RenderProcessor {
 		queue: Consumer<f32>,
 		meters: Arc<OutputMeters>,
 		processing_load: Arc<ProcessingLoad>,
-		target_monitor_gain_bits: Option<Arc<AtomicU32>>,
+		target_gain_bits: Arc<AtomicU32>,
 	) -> Result<Self, RouteError> {
 		if format.sample_rate == 0 {
 			return Err(RouteError::UnsupportedSampleRate);
@@ -385,12 +398,10 @@ impl RenderProcessor {
 			drift: DriftController::new(target_frames),
 			prime_frames: target_frames + period_frames,
 			is_primed: false,
-			gain: target_monitor_gain_bits
-				.as_ref()
-				.map_or(1.0, |bits| f32::from_bits(bits.load(Relaxed))),
+			gain: f32::from_bits(target_gain_bits.load(Relaxed)),
 			meters,
 			processing_load,
-			target_monitor_gain_bits,
+			target_gain_bits,
 		})
 	}
 
@@ -416,10 +427,7 @@ impl RenderProcessor {
 		let frame_bytes = self.format.bytes_per_frame();
 		let sample_bytes = self.format.encoding.bytes_per_sample();
 		let frame_count = device_buffer.len() / frame_bytes;
-		let target_gain = self
-			.target_monitor_gain_bits
-			.as_ref()
-			.map_or(1.0, |bits| f32::from_bits(bits.load(Relaxed)));
+		let target_gain = f32::from_bits(self.target_gain_bits.load(Relaxed));
 		#[expect(clippy::cast_precision_loss, reason = "A period is a small integer.")]
 		let gain_step = (target_gain - self.gain) / frame_count.max(1) as f32;
 		for frame in device_buffer.chunks_exact_mut(frame_bytes) {

@@ -94,7 +94,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
 - `src/ui/profile_panel.rs`: the profile strip of the chain, with the selection, its actions, and the forms of the actions that need a name, a confirmation, or a file, such as Import and Export.
-- `src/ui/tray_menu.rs`: the menu of the tray icon, with processing, monitoring, the profiles, Start with Windows, Open window, and Exit.
+- `src/ui/tray_menu.rs`: the menu of the tray icon, with processing, monitoring, Mute output, the profiles, Start with Windows, Open window, and Exit.
 - `src/ui/text_field.rs`: a field for one line of text, such as the name of a profile.
 - `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter, the tooltip of its label with its exact behavior, options, range, default, and key, and the status of a parameter that depends on another setting.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.

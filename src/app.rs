@@ -1,7 +1,7 @@
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	DefaultMicrophones, FullVolumeKeeper, read_default_microphones,
+	DefaultMicrophones, FullVolumeKeeper, set_endpoint_muted, read_default_microphones,
 	restore_default_microphones, MonitorBlocker, RouteBlocker, RouteSelection,
 	find_default_capture_endpoint, read_default_microphone_roles,
 	find_default_render_endpoint, find_vb_audio_cables, list_endpoints, select_monitor,
@@ -223,6 +223,46 @@ impl RouteController {
 			},
 		}
 		self.refresh_defaults();
+	}
+
+	pub fn is_output_muted(&self) -> bool {
+		self.settings.is_output_muted
+	}
+
+	pub fn set_output_muted(&mut self, is_muted: bool) {
+		self.settings.is_output_muted = is_muted;
+		self.save_settings();
+		if let Some(engine) = self.engine() {
+			engine.controls().set_output_muted(is_muted);
+		}
+		self.log("output mute changed", &[("muted", &is_muted)]);
+		self.apply_windows_mute(is_muted);
+	}
+
+	fn apply_windows_mute(&mut self, is_muted: bool) {
+		let Some(cable) = self.settings.cable.clone() else {
+			return;
+		};
+		let endpoints = [Some(cable.output), cable.virtual_microphone];
+		let failed: Vec<String> = endpoints
+			.iter()
+			.flatten()
+			.filter_map(|endpoint| {
+				let error = set_endpoint_muted(endpoint, is_muted).err()?;
+				self.log("could not change the mute", &[("error", &error)]);
+				Some(self.endpoint(Some(endpoint)).map_or_else(
+					|| "the output device".to_owned(),
+					|endpoint| endpoint.name.clone(),
+				))
+			})
+			.collect();
+		if !failed.is_empty() {
+			let action = if is_muted { "mute" } else { "unmute" };
+			self.show_notice(format!(
+				"Could not {action} {} in Windows. The app still controls its own output. Try again.",
+				failed.join(" and ")
+			));
+		}
 	}
 
 	pub fn set_keeps_full_volume(&mut self, is_on: bool) {
@@ -836,6 +876,9 @@ impl RouteController {
 		self.refresh_defaults();
 		self.apply_monitoring();
 		self.apply_full_volume();
+		if self.settings.is_output_muted {
+			self.apply_windows_mute(true);
+		}
 		self.assign_default_microphone();
 	}
 
@@ -902,6 +945,7 @@ impl RouteController {
 			output: selection.cable.output.clone(),
 			block_size: self.settings.block_size,
 			channel_mix: self.chain_editor.channel_mix.clone(),
+			is_output_muted: self.settings.is_output_muted,
 		};
 		match Engine::start(&route) {
 			Ok(engine) => {

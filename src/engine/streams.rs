@@ -44,6 +44,7 @@ pub struct EngineRoute {
 	pub output: EndpointId,
 	pub block_size: BlockSize,
 	pub channel_mix: Option<ChannelMix>,
+	pub is_output_muted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +118,7 @@ impl Engine {
 				.clone()
 				.filter(|mix| mix.channel_count() == channel_count)
 				.unwrap_or_else(|| ChannelMix::equal(channel_count)),
+			is_output_muted: route.is_output_muted,
 		})?;
 		capture.run(processing.capture)?;
 		render.run(processing.render)?;

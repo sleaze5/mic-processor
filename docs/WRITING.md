@@ -196,6 +196,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Add: Put an effect into the chain. Not: insert.
 - Remove: Take an effect out of the chain. Not: delete (for an effect).
 - Move up and Move down: Change the position of an effect in the chain.
+- Mute and Unmute: Send silence to the output and mute the output device and the virtual microphone in Windows, or undo it. Not: silence, turn off (for the output).
 - Bypass: Skip an effect or the whole chain while it stays in place. Not: disable, mute.
 - Save: Keep a profile or a setting in a file. Not: store, persist (in UI text).
 - Create: Make a new profile. Not: new (as a verb), make.

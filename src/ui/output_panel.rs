@@ -2,8 +2,8 @@ use gpui::{AnyElement, Context, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, is_vb_audio_cable};
 
 use super::controls::{
-	Panel, SelectSetup, button, card, card_header, field, muted_text, notice, select,
-	switch, text_tooltip,
+	Panel, SelectSetup, Tone, badge, button, card, card_header, field, muted_text,
+	notice, select, switch, text_tooltip,
 };
 use super::input_panel::endpoint_option;
 use super::{MainWindow, SelectId, formats, icons};
@@ -27,7 +27,7 @@ impl MainWindow {
 		let is_default_while_running = settings.is_default_while_running;
 		let has_split_roles =
 			self.controller.default_microphone().is_some() && !roles.is_every_role();
-		card(card_header(&self.icon_font, icons::SPEAKERS, "Output", div()))
+		card(card_header(&self.icon_font, icons::SPEAKERS, "Output", self.render_mute(cx)))
 			.child(self.render_output_picker(window, cx))
 			.when(has_virtual_microphone, |card| {
 				card.child(
@@ -96,6 +96,34 @@ impl MainWindow {
 					format!("{}. Windows uses another microphone for the rest.", partial_roles_text(roles)),
 				))
 			})
+	}
+
+	fn render_mute(&self, cx: &mut Context<Self>) -> impl IntoElement {
+		let is_muted = self.controller.is_output_muted();
+		let (label, tooltip) = if is_muted {
+			(
+				"Unmute output",
+				"Sends the processed signal again and unmutes the output device and the virtual microphone in Windows",
+			)
+		} else {
+			(
+				"Mute output",
+				"Sends silence to the output device and mutes it and the virtual microphone in Windows. Monitoring still plays",
+			)
+		};
+		div()
+			.flex()
+			.items_center()
+			.gap_2()
+			.when(is_muted, |row| row.child(badge("Muted", Tone::Warning)))
+			.child(div().id("output-mute").tooltip(text_tooltip(tooltip)).child(
+				button("output-mute-button", label).on_click(cx.listener(
+					move |main_window, _, _, cx| {
+						main_window.controller.set_output_muted(!is_muted);
+						cx.notify();
+					},
+				)),
+			))
 	}
 
 	fn render_output_picker(

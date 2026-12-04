@@ -10,7 +10,7 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 7;
+const SETTINGS_VERSION: u32 = 8;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -18,6 +18,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor_volume,
 	add_full_volume,
 	add_default_while_running,
+	add_output_mute,
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -47,6 +48,8 @@ pub struct Settings {
 	pub keeps_full_volume: bool,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub is_default_while_running: bool,
+	#[serde(deserialize_with = "deserialize_or_default")]
+	pub is_output_muted: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +102,11 @@ fn add_signal_view(mut document: Map<String, Value>) -> Map<String, Value> {
 
 fn add_default_while_running(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("is_default_while_running".to_owned(), Value::from(false));
+	document
+}
+
+fn add_output_mute(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("is_output_muted".to_owned(), Value::from(false));
 	document
 }
 

@@ -86,6 +86,7 @@ pub fn run_route(
 		render_period_frames: output.period_frames,
 		block_size: scenario.block_size,
 		channel_mix: scenario.channel_mix.clone(),
+		is_output_muted: false,
 	})
 	.expect("the route parameters are valid");
 

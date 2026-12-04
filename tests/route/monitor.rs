@@ -21,6 +21,7 @@ fn mono_route() -> Route {
 		render_period_frames: PERIOD_FRAMES,
 		block_size: BlockSize::default(),
 		channel_mix: ChannelMix::equal(1),
+		is_output_muted: false,
 	})
 	.expect("the route parameters are valid")
 }
@@ -225,4 +226,64 @@ fn loudness_reads_a_calibration_tone_over_its_windows() {
 		(loudness.short_term - (tone_loudness + third)).abs() < 0.05,
 		"{loudness:?}"
 	);
+}
+
+#[test]
+fn muted_output_is_silent_while_the_monitor_plays() {
+	let mut route = mono_route();
+	let mut monitor = route
+		.controls
+		.create_monitor(FORMAT, PERIOD_FRAMES)
+		.expect("the monitor format is valid");
+	let mut buffer = vec![0; PERIOD_BYTES];
+	let (mut output, mut monitored) = (Vec::new(), Vec::new());
+	for period in 0..300 {
+		match period {
+			100 => route.controls.set_output_muted(true),
+			200 => route.controls.set_output_muted(false),
+			_ => {},
+		}
+		route.capture.process(&tone_packet(period));
+		route.render.render(&mut buffer);
+		output.push(samples(&buffer));
+		monitor.render(&mut buffer);
+		monitored.push(samples(&buffer));
+	}
+
+	// The period of the change fades, and every later period is silent.
+	assert!(output[101..200].iter().flatten().all(|sample| *sample == 0.0));
+	let unmuted = output[250..].concat();
+	let amplitude =
+		amplitude_at(&unmuted, tone_frequency(&unmuted, 48_000.0), 48_000.0);
+	assert!((amplitude - 0.5).abs() < 0.01, "amplitude {amplitude}");
+	let monitored_while_muted = monitored[150..200].concat();
+	let amplitude = amplitude_at(
+		&monitored_while_muted,
+		tone_frequency(&monitored_while_muted, 48_000.0),
+		48_000.0,
+	);
+	assert!((amplitude - 0.5).abs() < 0.01, "amplitude {amplitude}");
+}
+
+#[test]
+fn route_created_muted_never_plays_the_signal() {
+	let mut route = create_route(&RouteParameters {
+		input_format: FORMAT,
+		output_format: FORMAT,
+		capture_period_frames: PERIOD_FRAMES,
+		render_period_frames: PERIOD_FRAMES,
+		block_size: BlockSize::default(),
+		channel_mix: ChannelMix::equal(1),
+		is_output_muted: true,
+	})
+	.expect("the route parameters are valid");
+	let mut buffer = vec![0; PERIOD_BYTES];
+	for period in 0..100 {
+		route.capture.process(&tone_packet(period));
+		route.render.render(&mut buffer);
+		assert!(
+			samples(&buffer).iter().all(|sample| *sample == 0.0),
+			"period {period}"
+		);
+	}
 }
