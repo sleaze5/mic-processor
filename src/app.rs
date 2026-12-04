@@ -37,18 +37,11 @@ pub enum ExportScope {
 	All,
 }
 
-/// A microphone whose volume, mute, and default roles in Windows the route card
-/// shows.
+/// A microphone whose volume and mute in Windows the route card shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Microphone {
 	Input,
 	Virtual,
-}
-
-#[derive(Default)]
-struct WindowsMicrophone {
-	volume: Option<EndpointVolume>,
-	default_roles: DefaultRoles,
 }
 
 pub struct ImportSource {
@@ -72,8 +65,9 @@ pub struct RouteController {
 	notice: Option<String>,
 	is_processing: bool,
 	starts_with_windows: bool,
-	input_microphone: WindowsMicrophone,
-	virtual_microphone: WindowsMicrophone,
+	input_volume: Option<EndpointVolume>,
+	virtual_microphone_volume: Option<EndpointVolume>,
+	virtual_microphone_roles: DefaultRoles,
 	mute_keepers: Vec<MuteKeeper>,
 	log: Option<Log>,
 }
@@ -99,8 +93,9 @@ impl RouteController {
 			notice: None,
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
-			input_microphone: WindowsMicrophone::default(),
-			virtual_microphone: WindowsMicrophone::default(),
+			input_volume: None,
+			virtual_microphone_volume: None,
+			virtual_microphone_roles: DefaultRoles::default(),
 			mute_keepers: Vec::new(),
 			log: Log::in_app_data(),
 		};
@@ -148,30 +143,29 @@ impl RouteController {
 		}
 	}
 
-	fn windows_microphone(&self, microphone: Microphone) -> &WindowsMicrophone {
-		match microphone {
-			Microphone::Input => &self.input_microphone,
-			Microphone::Virtual => &self.virtual_microphone,
-		}
-	}
-
-	fn windows_microphone_mut(
+	fn endpoint_volume_mut(
 		&mut self,
 		microphone: Microphone,
-	) -> &mut WindowsMicrophone {
+	) -> &mut Option<EndpointVolume> {
 		match microphone {
-			Microphone::Input => &mut self.input_microphone,
-			Microphone::Virtual => &mut self.virtual_microphone,
+			Microphone::Input => &mut self.input_volume,
+			Microphone::Virtual => &mut self.virtual_microphone_volume,
 		}
 	}
 
-	pub fn default_roles(&self, microphone: Microphone) -> DefaultRoles {
-		self.windows_microphone(microphone).default_roles
+	/// The roles for which Windows uses the virtual microphone as its default.
+	pub fn virtual_microphone_roles(&self) -> DefaultRoles {
+		self.virtual_microphone_roles
 	}
 
 	/// `None` when the device is missing or Windows refused its volume.
 	pub fn volume_state(&self, microphone: Microphone) -> Option<VolumeState> {
-		self.windows_microphone(microphone).volume.as_ref().map(EndpointVolume::state)
+		match microphone {
+			Microphone::Input => &self.input_volume,
+			Microphone::Virtual => &self.virtual_microphone_volume,
+		}
+		.as_ref()
+		.map(EndpointVolume::state)
 	}
 
 	pub fn frozen_volume(&self, microphone: Microphone) -> FrozenVolume {
@@ -332,11 +326,10 @@ impl RouteController {
 			frozen.volume_percent = Some(percent);
 		}
 		let frozen = *frozen;
-		let outcome =
-			self.windows_microphone_mut(microphone).volume.as_mut().map(|volume| {
-				volume.set_frozen(frozen);
-				volume.set_volume_scalar(percent / 100.0)
-			});
+		let outcome = self.endpoint_volume_mut(microphone).as_mut().map(|volume| {
+			volume.set_frozen(frozen);
+			volume.set_volume_scalar(percent / 100.0)
+		});
 		if let Some(Err(error)) = outcome {
 			self.log("could not change the volume", &[("error", &error)]);
 		}
@@ -352,11 +345,10 @@ impl RouteController {
 		}
 		let frozen = *frozen;
 		self.save_settings();
-		let outcome =
-			self.windows_microphone_mut(microphone).volume.as_mut().map(|volume| {
-				volume.set_frozen(frozen);
-				volume.set_muted(is_muted)
-			});
+		let outcome = self.endpoint_volume_mut(microphone).as_mut().map(|volume| {
+			volume.set_frozen(frozen);
+			volume.set_muted(is_muted)
+		});
 		if let Some(Err(error)) = outcome {
 			self.log("could not change the windows mute", &[("error", &error)]);
 		}
@@ -383,8 +375,10 @@ impl RouteController {
 		self.apply_frozen_volumes();
 	}
 
-	pub fn set_default_microphone(&mut self, microphone: Microphone) {
-		let Some(endpoint) = self.microphone_endpoint(microphone).cloned() else {
+	/// Makes the virtual microphone the default microphone of Windows.
+	pub fn set_default_microphone(&mut self) {
+		let Some(endpoint) = self.microphone_endpoint(Microphone::Virtual).cloned()
+		else {
 			return;
 		};
 		match set_default_microphone(&endpoint) {
@@ -414,9 +408,9 @@ impl RouteController {
 			} else {
 				self.frozen_volume(microphone)
 			};
-			let current = self.windows_microphone_mut(microphone).volume.take();
+			let current = self.endpoint_volume_mut(microphone).take();
 			let (volume, failure) = follow_volume(current, endpoint, frozen);
-			self.windows_microphone_mut(microphone).volume = volume;
+			*self.endpoint_volume_mut(microphone) = volume;
 			if let Some(error) = failure {
 				self.log("could not follow the volume", &[("error", &error)]);
 			}
@@ -503,10 +497,11 @@ impl RouteController {
 			self.follow_endpoint_change();
 		}
 		let mut has_volume_change = false;
-		for microphone in [&mut self.input_microphone, &mut self.virtual_microphone] {
-			if let Some(volume) = &mut microphone.volume {
-				has_volume_change |= volume.follow_changes();
-			}
+		for volume in [&mut self.input_volume, &mut self.virtual_microphone_volume]
+			.into_iter()
+			.flatten()
+		{
+			has_volume_change |= volume.follow_changes();
 		}
 		self.keep_windows_mute();
 		let format_changes = self
@@ -953,13 +948,10 @@ impl RouteController {
 
 	fn refresh_defaults(&mut self) {
 		self.default_playback = find_default_render_endpoint().ok().flatten();
-		for microphone in [Microphone::Input, Microphone::Virtual] {
-			let roles = self
-				.microphone_endpoint(microphone)
-				.and_then(|endpoint| read_default_microphone_roles(endpoint).ok())
-				.unwrap_or_default();
-			self.windows_microphone_mut(microphone).default_roles = roles;
-		}
+		self.virtual_microphone_roles = self
+			.microphone_endpoint(Microphone::Virtual)
+			.and_then(|endpoint| read_default_microphone_roles(endpoint).ok())
+			.unwrap_or_default();
 	}
 
 	fn save_settings_and_restart(&mut self) {

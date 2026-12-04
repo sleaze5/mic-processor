@@ -39,7 +39,11 @@ impl MainWindow {
 			.border_color(theme::border())
 			.child(muted_text(title).font_weight(gpui::FontWeight::SEMIBOLD))
 			.child(rows)
-			.child(self.render_default_role(microphone, cx))
+			// Apps should record the processed signal, so only the virtual microphone
+			// offers to become the default.
+			.when(microphone == Microphone::Virtual, |section| {
+				section.child(self.render_default_role(cx))
+			})
 	}
 
 	fn render_windows_volume(
@@ -152,12 +156,8 @@ impl MainWindow {
 			.child(freeze)
 	}
 
-	fn render_default_role(
-		&self,
-		microphone: Microphone,
-		cx: &mut Context<Self>,
-	) -> Div {
-		let roles = self.controller.default_roles(microphone);
+	fn render_default_role(&self, cx: &mut Context<Self>) -> Div {
+		let roles = self.controller.virtual_microphone_roles();
 		let role_names: Vec<&str> = [
 			(roles.is_console_default, "console"),
 			(roles.is_multimedia_default, "multimedia"),
@@ -201,17 +201,14 @@ impl MainWindow {
 			.when(!roles.is_every_role(), |row| {
 				row.child(
 					div()
-						.id(("default-microphone", slider_index(microphone)))
+						.id("default-microphone")
 						.tooltip(text_tooltip(
-							"Makes it the default microphone of Windows for every role. Apps that record the default microphone then record this device",
+							"Makes the virtual microphone the default microphone of Windows for every role. Apps that record the default microphone then record the processed signal",
 						))
 						.child(
-							button(
-								("set-default-microphone", slider_index(microphone)),
-								"Set as default microphone",
-							)
-							.on_click(cx.listener(move |main_window, _, _, cx| {
-								main_window.controller.set_default_microphone(microphone);
+							button("set-default-microphone", "Set as default microphone")
+							.on_click(cx.listener(|main_window, _, _, cx| {
+								main_window.controller.set_default_microphone();
 								cx.notify();
 							})),
 						),

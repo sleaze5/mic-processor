@@ -2,8 +2,8 @@ use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, EndpointId, is_vb_audio_cable};
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, button, field, flow_node, muted_text, notice,
-	select, text_tooltip,
+	Panel, SelectOption, SelectSetup, button, device_box, field, flow_node, muted_text,
+	notice, select, text_tooltip,
 };
 use super::route_panel::{node_facts, node_header};
 use super::{MainWindow, SelectId, formats};
@@ -68,16 +68,37 @@ impl MainWindow {
 			))
 		})
 		.child(match &virtual_microphone {
-			Some(virtual_microphone) => self.render_windows_microphone(
-				Microphone::Virtual,
-				format!(
-					"Virtual microphone · {}",
-					self.endpoint_label(Some(virtual_microphone), "")
-				)
-				.into(),
-				window,
-				cx,
-			),
+			Some(virtual_microphone) => {
+				let detail = self
+					.controller
+					.endpoint(Some(virtual_microphone))
+					.map(formats::endpoint_format)
+					.unwrap_or_default();
+				div()
+					.flex()
+					.flex_col()
+					.gap_3()
+					.child(field(
+						"Virtual microphone",
+						div()
+							.flex()
+							.flex_col()
+							.gap_1()
+							.child(device_box(
+								self.endpoint_label(Some(virtual_microphone), ""),
+								detail.into(),
+							))
+							.child(muted_text(
+								"The other end of the cable. Select it in the apps that record you.",
+							)),
+					))
+					.child(self.render_windows_microphone(
+						Microphone::Virtual,
+						"In Windows".into(),
+						window,
+						cx,
+					))
+			},
 			None => muted_text("This output device has no virtual microphone that apps can record."),
 		})
 		.child(div().flex().child(
