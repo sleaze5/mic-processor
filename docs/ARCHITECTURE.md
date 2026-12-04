@@ -62,7 +62,7 @@ The settings and the profiles are the persisted formats.
 
 ### Settings
 
-Settings hold the app options: devices, capture mode, block size, the view of the signal dock, startup, monitoring, the output mute, its shortcut, and the device volumes that unmuting restores, and Windows endpoint management.
+Settings hold the app options: devices, capture mode, block size, the view of the signal dock, startup, monitoring, the output mute, its shortcut, and the device volumes that unmuting restores, and Windows endpoint management, such as the full volume of the microphone and the virtual microphone.
 
 ### Profiles
 

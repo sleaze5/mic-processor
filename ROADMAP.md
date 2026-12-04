@@ -17,7 +17,7 @@ The simulation tests cover the engine. These checks cover what only Windows and 
 - [ ] Check that the route stops and shows an invalidated stream, restarts after sleep and resume, and restarts after a format change in Sound settings.
 - [ ] Check that a disconnected monitor device stops only monitoring, and that the monitoring volume never changes the output.
 - [ ] Check Set as default microphone and Make it the default while the app runs on Windows 10 and Windows 11, with another microphone as the default before. `IPolicyConfig` is undocumented.
-- [ ] Check that Keep the virtual microphone at 100% raises the volume after a change in Sound settings, keeps the mute, and causes no loop.
+- [ ] Check that Keep the virtual microphone at 100% and Keep the microphone at 100% raise the volume after a change in Sound settings, wait while the output is muted, and cause no loop.
 - [ ] Check Mute output: CABLE Output records silence, the microphone, CABLE Input, and the virtual microphone show as muted at 0 in Sound settings, the mute and the zero volume return within a second after Sound settings or another app changes a device, unmuting restores each volume, also after a restart while muted, and Muted shows at the bottom left of the window.
 - [ ] Check the mute shortcut: it works while another app or a game has the focus and while the window is hidden, the key still reaches that app, typing never stalls, and the shortcut works again after a restart.
 - [ ] Check the mute overlay: it shows centered three quarters down the screen of the app in front, blinks when the mute changes again while it shows, over a game in a window or borderless, at the scale of each monitor, passes clicks through, never takes the focus, and hides after a moment.

@@ -27,6 +27,7 @@ fn customized_settings() -> Settings {
 		signal_view: SignalView::Spectrum,
 		monitor_volume: MonitorVolume::nearest(-12.5),
 		keeps_full_volume: true,
+		keeps_input_full_volume: true,
 		is_default_while_running: true,
 		is_output_muted: true,
 		mute_shortcut: Some(
@@ -77,7 +78,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 11,
+			"version": 12,
 			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"output_cable": {
@@ -90,6 +91,7 @@ fn saved_file_has_the_versioned_format() {
 			"signal_view": "spectrum",
 			"monitor_volume_db": -12.5,
 			"keeps_virtual_microphone_at_full_volume": true,
+			"keeps_input_microphone_at_full_volume": true,
 			"is_virtual_microphone_default_while_running": true,
 			"is_output_muted": true,
 			"mute_shortcut": "Ctrl+Shift+M",
@@ -166,7 +168,7 @@ fn saved_file_has_every_field_also_at_its_default() {
 		&fs::read_to_string(directory.file("settings.json")).unwrap(),
 	)
 	.unwrap();
-	assert_eq!(saved.as_object().unwrap().len(), 14, "{saved}");
+	assert_eq!(saved.as_object().unwrap().len(), 15, "{saved}");
 	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
 	assert_eq!(saved["block_size_samples"], 480);
 	assert_eq!(saved["is_output_muted"], false);

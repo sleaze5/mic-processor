@@ -5,7 +5,7 @@ use mic_processor::engine::{BlockSize, CaptureMode};
 
 use super::controls::{
 	Panel, SelectOption, SelectSetup, Tone, badge, card, card_header, field,
-	muted_text, notice, segmented, select,
+	muted_text, notice, segmented, select, switch, text_tooltip,
 };
 use super::{MainWindow, SelectId, formats, icons, theme};
 
@@ -30,8 +30,28 @@ impl MainWindow {
 			None => div(),
 		};
 		let has_fallen_back = active_mode.is_some_and(|mode| mode != requested_mode);
+		let keeps_full_volume = self.controller.settings().keeps_input_full_volume;
 		card(card_header(&self.icon_font, icons::MICROPHONE, "Input", status))
 			.child(self.render_input_picker(window, cx))
+			.child(
+				div()
+					.id("input-full-volume")
+					.flex()
+					.tooltip(text_tooltip(
+						"Raises the recording volume of the microphone in Windows to 100% each time an app or Windows lowers it, so that the effects get its full level. It never changes the mute, and it waits while the output is muted",
+					))
+					.child(
+						switch(
+							"input-full-volume-switch",
+							"Keep the microphone at 100%",
+							keeps_full_volume,
+						)
+						.on_click(cx.listener(move |main_window, _, _, cx| {
+							main_window.controller.set_keeps_input_full_volume(!keeps_full_volume);
+							cx.notify();
+						})),
+					),
+			)
 			.child(field(
 				"Capture mode",
 				div()

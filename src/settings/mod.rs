@@ -15,7 +15,7 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 11;
+const SETTINGS_VERSION: u32 = 12;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -27,6 +27,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_mute_shortcut,
 	rename_keys,
 	add_volumes_before_mute,
+	add_input_full_volume,
 ];
 
 /// The key before version 10 and the key after it.
@@ -45,6 +46,10 @@ const RENAMED_CABLE_KEYS: [(&str, &str); 2] =
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(
+	clippy::struct_excessive_bools,
+	reason = "Each switch is an independent option that the user sets."
+)]
 pub struct Settings {
 	#[serde(deserialize_with = "deserialize_or_default", rename = "input_device_id")]
 	pub input: Option<EndpointId>,
@@ -74,6 +79,11 @@ pub struct Settings {
 		rename = "keeps_virtual_microphone_at_full_volume"
 	)]
 	pub keeps_full_volume: bool,
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "keeps_input_microphone_at_full_volume"
+	)]
+	pub keeps_input_full_volume: bool,
 	#[serde(
 		deserialize_with = "deserialize_or_default",
 		rename = "is_virtual_microphone_default_while_running"
@@ -198,4 +208,10 @@ fn deserialize_volumes<'de, D: Deserializer<'de>>(
 			Some((endpoint, percent.clamp(0.0, 100.0)))
 		})
 		.collect())
+}
+
+fn add_input_full_volume(mut document: Map<String, Value>) -> Map<String, Value> {
+	document
+		.insert("keeps_input_microphone_at_full_volume".to_owned(), Value::from(false));
+	document
 }

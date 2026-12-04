@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
-	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	DefaultMicrophones, FullVolumeKeeper, MuteKeeper, unmute_endpoint,
+	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointListError,
+	EndpointWatcher, DefaultMicrophones, FullVolumeKeeper, MuteKeeper, unmute_endpoint,
 	read_default_microphones, restore_default_microphones, MonitorBlocker,
 	RouteBlocker, RouteSelection, find_default_capture_endpoint,
 	read_default_microphone_roles, find_default_render_endpoint, find_vb_audio_cables,
@@ -61,6 +61,7 @@ pub struct RouteController {
 	is_processing: bool,
 	starts_with_windows: bool,
 	full_volume_keeper: Option<FullVolumeKeeper>,
+	input_full_volume_keeper: Option<FullVolumeKeeper>,
 	mute_keepers: Vec<MuteKeeper>,
 	default_assignment: DefaultAssignment,
 	log: Option<Log>,
@@ -96,6 +97,7 @@ impl RouteController {
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
 			full_volume_keeper: None,
+			input_full_volume_keeper: None,
 			mute_keepers: Vec::new(),
 			default_assignment: DefaultAssignment::Pending,
 			log: Log::in_app_data(),
@@ -350,28 +352,35 @@ impl RouteController {
 		self.apply_full_volume();
 	}
 
+	pub fn set_keeps_input_full_volume(&mut self, is_on: bool) {
+		self.settings.keeps_input_full_volume = is_on;
+		self.save_settings();
+		self.apply_full_volume();
+	}
+
+	/// The mute keeps the devices at zero volume, so the full volume waits for the
+	/// unmute.
 	fn apply_full_volume(&mut self) {
+		let is_muted = self.settings.is_output_muted;
 		let virtual_microphone = self
 			.settings
 			.cable
 			.as_ref()
 			.and_then(|cable| cable.virtual_microphone.clone())
-			.filter(|_| {
-				self.settings.keeps_full_volume && !self.settings.is_output_muted
-			});
-		if self.full_volume_keeper.as_ref().map(FullVolumeKeeper::endpoint)
-			== virtual_microphone.as_ref()
-		{
-			return;
-		}
-		self.full_volume_keeper = None;
-		if let Some(virtual_microphone) = virtual_microphone {
-			match FullVolumeKeeper::start(&virtual_microphone) {
-				Ok(keeper) => self.full_volume_keeper = Some(keeper),
-				Err(error) => {
-					self.log("could not keep the volume", &[("error", &error)]);
-				},
-			}
+			.filter(|_| self.settings.keeps_full_volume && !is_muted);
+		let input = self
+			.settings
+			.input
+			.clone()
+			.filter(|_| self.settings.keeps_input_full_volume && !is_muted);
+		let (keeper, failure) =
+			keep_full_volume(self.full_volume_keeper.take(), virtual_microphone);
+		self.full_volume_keeper = keeper;
+		let (input_keeper, input_failure) =
+			keep_full_volume(self.input_full_volume_keeper.take(), input);
+		self.input_full_volume_keeper = input_keeper;
+		for error in [failure, input_failure].into_iter().flatten() {
+			self.log("could not keep the volume", &[("error", &error)]);
 		}
 	}
 
@@ -459,7 +468,10 @@ impl RouteController {
 		if has_endpoint_change {
 			self.follow_endpoint_change();
 		}
-		if let Some(keeper) = &self.full_volume_keeper {
+		for keeper in [&self.full_volume_keeper, &self.input_full_volume_keeper]
+			.into_iter()
+			.flatten()
+		{
 			keeper.follow_changes();
 		}
 		self.keep_windows_mute();
@@ -1087,5 +1099,21 @@ impl RouteController {
 		if let Err(error) = settings_file.save(&self.settings) {
 			self.show_notice(format!("Could not save the settings: {error}"));
 		}
+	}
+}
+
+/// Keeps the keeper when it already follows the endpoint.
+fn keep_full_volume(
+	keeper: Option<FullVolumeKeeper>,
+	endpoint: Option<EndpointId>,
+) -> (Option<FullVolumeKeeper>, Option<EndpointListError>) {
+	if keeper.as_ref().map(FullVolumeKeeper::endpoint) == endpoint.as_ref() {
+		return (keeper, None);
+	}
+	drop(keeper);
+	match endpoint.map(|endpoint| FullVolumeKeeper::start(&endpoint)) {
+		Some(Ok(keeper)) => (Some(keeper), None),
+		Some(Err(error)) => (None, Some(error)),
+		None => (None, None),
 	}
 }
