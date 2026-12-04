@@ -54,6 +54,11 @@ runs:
         echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
         echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
 
+    - name: Install the LLVM tools that cargo-xwin compiles C code with
+      if: runner.os == 'Linux' && inputs.needs-compilation == 'true'
+      shell: bash
+      run: sudo apt-get install -y --no-install-recommends clang lld llvm
+
     - name: Install cargo-xwin, which checks the Windows target on Linux
       if: runner.os == 'Linux' && inputs.needs-compilation == 'true'
       uses: taiki-e/install-action@v2
