@@ -187,7 +187,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - profile: A saved set of sound settings. Not: preset (for a user profile), config.
 - preset: A built-in set of parameter values for one effect. Custom means that the values match no preset. Not: profile (for a preset), template.
 - settings: The app options that are not part of a profile.
-- shortcut: A key combination that runs an action from any app, such as Ctrl+Shift+M for Mute output. Not: hotkey, keybind, keyboard shortcut.
+- shortcut: A key combination that runs an action from any app, such as Ctrl+Shift+M for Mute. Not: hotkey, keybind, keyboard shortcut.
 - notice: A message in the window that the user should act on or know. Not: banner, alert, toast.
 
 ### Actions

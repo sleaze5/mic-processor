@@ -33,12 +33,12 @@ impl MainWindow {
 		let is_muted = self.controller.is_output_muted();
 		let (label, tooltip) = if is_muted {
 			(
-				"Unmute output",
+				"Unmute",
 				"Sends the processed signal again, and gives the input device, the output device, and the virtual microphone in Windows their volume back and unmutes them",
 			)
 		} else {
 			(
-				"Mute output",
+				"Mute",
 				"Sends silence to the output device, and mutes the input device, the output device, and the virtual microphone in Windows at zero volume. They stay muted when another app unmutes them",
 			)
 		};

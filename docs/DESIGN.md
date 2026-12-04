@@ -108,7 +108,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/mute_shortcut.rs`: the recorder of the mute shortcut in the route card, which gives the shortcut to the keyboard hook.
 - `src/ui/mute_overlay.rs`: the overlay that shows Muted or Unmuted, centered three quarters down the screen, for a moment after each change, above other windows, without the focus, and without taking clicks. A change while it shows hides it briefly first.
 - `src/ui/monitoring_panel.rs`: the monitoring section of the dock, with the switch, whose tooltip shows the endpoint ID of the monitor, the monitor device, and the volume.
-- `src/ui/route_panel.rs`: the route card with the Fell back to Shared badge, Mute output, and its groups, and the group of the mute shortcut and the switches that keep the microphone and the virtual microphone at 100% and unmuted.
+- `src/ui/route_panel.rs`: the route card with the Fell back to Shared badge, Mute, and its groups, and the group of the mute shortcut and the switches that keep the microphone and the virtual microphone at 100% and unmuted.
 - `src/ui/device_panel.rs`: the devices group of the route card, with the input and output devices, the period of each stream and its endpoint ID, which the tooltip shows whole, and the default microphone in Windows.
 - `src/ui/capture_panel.rs`: the capture group of the route card, with the capture mode, the block size, and the channel mix from `src/ui/channel_mix_panel.rs`.
 
