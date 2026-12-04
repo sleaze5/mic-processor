@@ -13,7 +13,7 @@ This file gives the rules for the version, the workflows, releases, and dependen
 
 ## Workflows
 
-GitHub Actions run the checks on Windows x64. Release builds come later.
+GitHub Actions run the format check and Clippy on Linux, and the tests and release builds on Windows x64. Linux minutes cost less and Linux runners build faster. Clippy checks the Windows target on Linux with the Windows SDK of `cargo-xwin`, and `cargo xtask check` does the same on any host that is not Windows. The tests run the Windows code, so they stay on Windows.
 
 - CI runs the same `cargo xtask` tasks as a local build.
 - Define each step once, and reuse it in every workflow that needs it.
@@ -22,12 +22,14 @@ GitHub Actions run the checks on Windows x64. Release builds come later.
 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
-- `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. Format runs on the free `ubuntu-latest` runner, and Clippy and the tests on the free `windows-latest` runner.
+- `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. The format check and Clippy run on the free `ubuntu-latest` runner, and the tests on the free `windows-latest` runner.
 - `.github/workflows/xtask.yml`: a reusable workflow that runs one `cargo xtask` task on one runner. Each job of CI calls it.
-- `.github/actions/setup-rust`: a composite action that every task uses. It creates a dev drive on Windows, turns off real-time scanning, installs the toolchain of `rust-toolchain.toml`, and restores the caches.
+- `.github/actions/setup-rust`: a composite action that every task uses. It creates a dev drive on Windows, turns off real-time scanning, installs the toolchain of `rust-toolchain.toml` with the Windows target, installs `cargo-xwin` on Linux, and restores the caches.
 - `actions/checkout`: checks out the repository.
 - `samypr100/setup-dev-drive`: puts Cargo, rustup, and the target directory on a ReFS dev drive, which builds faster on Windows.
 - `mozilla-actions/sccache-action`: caches each compiled crate in the GitHub Actions cache, shared by every job and branch.
+- `taiki-e/install-action`: installs a pinned `cargo-xwin` from its release binaries.
+- `actions/cache`: keeps the Windows SDK that `cargo-xwin` downloads.
 - `Swatinem/rust-cache`: keeps the Cargo registry and Git sources between runs. Only `main` saves it.
 
 ## Releases

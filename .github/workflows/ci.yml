@@ -33,7 +33,7 @@ jobs:
     uses: ./.github/workflows/xtask.yml
     with:
       task: check
-      runner: windows-latest
+      runner: ubuntu-latest
 
   test:
     name: Tests

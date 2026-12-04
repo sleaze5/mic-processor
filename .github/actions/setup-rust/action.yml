@@ -54,6 +54,19 @@ runs:
         echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
         echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
 
+    - name: Install cargo-xwin, which checks the Windows target on Linux
+      if: runner.os == 'Linux' && inputs.needs-compilation == 'true'
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-xwin@0.24.2
+
+    - name: Restore the Windows SDK that cargo-xwin downloads
+      if: runner.os == 'Linux' && inputs.needs-compilation == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/cargo-xwin
+        key: cargo-xwin-0.24.2
+
     - name: Restore the Cargo caches
       uses: Swatinem/rust-cache@v2
       with:

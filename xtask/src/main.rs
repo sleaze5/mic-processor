@@ -46,8 +46,7 @@ fn fix() -> Result {
 }
 
 fn apply_lint_fixes() -> Result {
-	run_cargo(&[
-		"clippy",
+	run_clippy(&[
 		"--workspace",
 		"--all-targets",
 		"--fix",
@@ -57,8 +56,7 @@ fn apply_lint_fixes() -> Result {
 }
 
 fn check() -> Result {
-	run_cargo(&[
-		"clippy",
+	run_clippy(&[
 		"--workspace",
 		"--all-targets",
 		"--locked",
@@ -91,6 +89,16 @@ fn test(should_include_hardware: bool) -> Result {
 		])?;
 	}
 	Ok(())
+}
+
+// The app builds only for Windows. Another host checks it with the Windows SDK of cargo-xwin.
+fn run_clippy(arguments: &[&str]) -> Result {
+	let clippy: &[&str] = if cfg!(windows) {
+		&["clippy"]
+	} else {
+		&["xwin", "clippy", "--target", "x86_64-pc-windows-msvc"]
+	};
+	run_cargo(&[clippy, arguments].concat())
 }
 
 fn run_cargo(arguments: &[&str]) -> Result {
