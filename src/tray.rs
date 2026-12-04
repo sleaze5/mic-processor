@@ -14,12 +14,16 @@ use windows::Win32::Graphics::Gdi::{
 	GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
 	MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
+use windows::Win32::System::Com::{
+	CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
-	NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION,
-	NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+	ITaskbarList3, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE,
+	NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+	Shell_NotifyIconW, TaskbarList,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
 	AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW,
@@ -38,12 +42,15 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 const CLASS_NAME: PCWSTR = w!("MicProcessorTray");
 const ICON_ID: u32 = 1;
-/// `winresource` in `build.rs` embeds the icon as resource 1.
+// `winresource` in `build.rs` embeds the icons as these resources.
 const ICON_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(1));
+const MUTED_ICON_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(2));
+const MUTE_BADGE_RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(3));
 const ICON_MESSAGE: u32 = WM_APP + 1;
 const OPEN_MESSAGE: u32 = WM_APP + 2;
 const EXIT_MESSAGE: u32 = WM_APP + 3;
 const SHOW_MENU_MESSAGE: u32 = WM_APP + 4;
+const MUTE_MESSAGE: u32 = WM_APP + 5;
 /// A Shell constant that the `windows` crate lacks.
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// A starting instance has no tray window yet.
@@ -171,6 +178,12 @@ impl Tray {
 		self.post(SHOW_MENU_MESSAGE, WPARAM(menu.0.cast_unsigned()), LPARAM(size));
 	}
 
+	/// Shows the mute on the tray icon and on the taskbar button of the main window.
+	/// A hidden window loses its button, so call it again after each show.
+	pub fn show_mute(&self, is_muted: bool) {
+		self.post(MUTE_MESSAGE, WPARAM(usize::from(is_muted)), LPARAM::default());
+	}
+
 	pub fn open_main_window(&self) {
 		self.post(OPEN_MESSAGE, WPARAM::default(), LPARAM::default());
 	}
@@ -225,6 +238,8 @@ struct TrayState {
 	menu_anchor: POINT,
 	/// Explorer sends it after a restart, which drops the icons.
 	taskbar_created_message: u32,
+	is_muted: bool,
+	taskbar: Option<ITaskbarList3>,
 }
 
 thread_local! {
@@ -236,14 +251,19 @@ fn run_tray_thread(
 	requests: Arc<Requests>,
 	started: &mpsc::Sender<Option<WindowHandle>>,
 ) {
-	// SAFETY: The message name is a valid string.
-	let taskbar_created_message =
-		unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+	// SAFETY: The message name is a valid string, and the apartment ends with the
+	// thread.
+	let taskbar_created_message = unsafe {
+		let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+		RegisterWindowMessageW(w!("TaskbarCreated"))
+	};
 	STATE.set(Some(TrayState {
 		main_window,
 		requests,
 		menu_anchor: POINT::default(),
 		taskbar_created_message,
+		is_muted: false,
+		taskbar: None,
 	}));
 	let tray_window =
 		create_tray_window().ok().filter(|tray_window| add_icon(*tray_window).is_ok());
@@ -338,6 +358,10 @@ extern "system" fn follow_message(
 			}
 			// SAFETY: The arguments are those that Windows passed.
 			unsafe { DefWindowProcW(tray_window, message, wparam, lparam) }
+		},
+		(MUTE_MESSAGE, Some(main_window)) => {
+			show_mute(tray_window, main_window, wparam.0 != 0);
+			LRESULT(0)
 		},
 		(SHOW_MENU_MESSAGE, _) => {
 			let anchor = STATE.with_borrow(|state| {
@@ -482,7 +506,7 @@ fn add_icon(tray_window: HWND) -> windows::core::Result<()> {
 	let mut icon = icon_of(tray_window);
 	icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
 	icon.uCallbackMessage = ICON_MESSAGE;
-	icon.hIcon = load_icon()?;
+	icon.hIcon = load_icon(tray_icon_resource(is_muted()))?;
 	let length_before_terminator = icon.szTip.len() - 1;
 	for (target, unit) in icon.szTip[..length_before_terminator]
 		.iter_mut()
@@ -507,12 +531,56 @@ fn icon_of(tray_window: HWND) -> NOTIFYICONDATAW {
 	}
 }
 
-fn load_icon() -> windows::core::Result<HICON> {
+fn show_mute(tray_window: HWND, main_window: WindowHandle, is_muted: bool) {
+	let taskbar = STATE.with_borrow_mut(|state| {
+		let state = state.as_mut()?;
+		state.is_muted = is_muted;
+		if state.taskbar.is_none() {
+			// SAFETY: The tray thread initialized COM.
+			state.taskbar = unsafe {
+				CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)
+					.and_then(|taskbar: ITaskbarList3| {
+						taskbar.HrInit().map(|()| taskbar)
+					})
+					.ok()
+			};
+		}
+		state.taskbar.clone()
+	});
+	let mut icon = icon_of(tray_window);
+	icon.uFlags = NIF_ICON;
+	// A failure keeps the previous icon until the next change.
+	if let Ok(handle) = load_icon(tray_icon_resource(is_muted)) {
+		icon.hIcon = handle;
+		// SAFETY: The icon data outlives the call.
+		let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const icon) };
+	}
+	let Some(taskbar) = taskbar else {
+		return;
+	};
+	let (badge, description) = if is_muted {
+		(load_icon(MUTE_BADGE_RESOURCE).unwrap_or_default(), w!("Muted"))
+	} else {
+		(HICON::default(), PCWSTR::null())
+	};
+	// SAFETY: A stale window handle only fails, and the taskbar copies the badge.
+	let _ = unsafe { taskbar.SetOverlayIcon(main_window.hwnd(), badge, description) };
+}
+
+fn is_muted() -> bool {
+	STATE.with_borrow(|state| state.as_ref().is_some_and(|state| state.is_muted))
+}
+
+fn tray_icon_resource(is_muted: bool) -> PCWSTR {
+	if is_muted { MUTED_ICON_RESOURCE } else { ICON_RESOURCE }
+}
+
+fn load_icon(resource: PCWSTR) -> windows::core::Result<HICON> {
 	// SAFETY: The resource is in the executable, and a shared icon is never freed.
 	let icon = unsafe {
 		LoadImageW(
 			Some(GetModuleHandleW(None)?.into()),
-			ICON_RESOURCE,
+			resource,
 			IMAGE_ICON,
 			GetSystemMetrics(SM_CXSMICON),
 			GetSystemMetrics(SM_CYSMICON),

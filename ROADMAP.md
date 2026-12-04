@@ -18,6 +18,7 @@ The simulation tests cover the engine. These checks cover what only Windows and 
 - [ ] Check that a disconnected monitor device stops only monitoring, and that the monitoring volume never changes the output.
 - [ ] Check Set as default microphone and Make it the default while the app runs on Windows 10 and Windows 11, with another microphone as the default before. `IPolicyConfig` is undocumented.
 - [ ] Check that Keep the virtual microphone at 100% and Keep the microphone at 100% raise the volume after a change in Sound settings, wait while the output is muted, and cause no loop.
+- [ ] Check that the tray icon and the taskbar button show the muted badge while muted, also after the window hides to the tray and opens again, and after Explorer restarts.
 - [ ] Check that Keep the microphone unmuted and Keep the virtual microphone unmuted unmute the device after a mute in Sound settings, wait while the output is muted, and cause no loop.
 - [ ] Check Mute output: CABLE Output records silence, the microphone, CABLE Input, and the virtual microphone show as muted at 0 in Sound settings, the mute and the zero volume return within a second after Sound settings or another app changes a device, unmuting restores each volume, also after a restart while muted, and Muted shows at the bottom left of the window.
 - [ ] Check the mute shortcut: it works while another app or a game has the focus and while the window is hidden, the key still reaches that app, typing never stalls, and the shortcut works again after a restart.

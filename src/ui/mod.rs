@@ -322,6 +322,7 @@ impl MainWindow {
 			let mut tray_menu = None;
 			let mut mute_overlay = None;
 			let mut shown_mute = None;
+			let mut badged_window = None;
 			loop {
 				cx.background_executor().timer(POLL_INTERVAL).await;
 				let requests = this.update(cx, |main_window, cx| {
@@ -355,9 +356,18 @@ impl MainWindow {
 							cx.notify();
 						}
 					}
+					let is_muted = main_window.controller.is_output_muted();
+					let is_visible =
+						main_window_handle.is_some_and(WindowHandle::is_visible);
+					if badged_window.replace((is_muted, is_visible))
+						!= Some((is_muted, is_visible))
+						&& let Some(tray) = &main_window.tray
+					{
+						tray.show_mute(is_muted);
+					}
 					Some((
 						main_window.tray.as_ref().is_some_and(Tray::take_menu_request),
-						main_window.controller.is_output_muted(),
+						is_muted,
 						main_window.icon_font.clone(),
 					))
 				});

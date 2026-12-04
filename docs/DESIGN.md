@@ -80,7 +80,7 @@ The user must never see UI that looks like a default Windows dialog or control. 
 - Draw the title bar in GPUI, with the app name, the status, and the window controls. Hide the title bar of Windows. Mark the drag area and the minimize, maximize, and close buttons as window control areas, so that Windows keeps snap layouts and the resize edges.
 - After the window opens, keep every interaction inside the GPUI UI. Do not show Windows message boxes, dialogs, context menus, or tooltips.
 - Build every control, such as a button, a select, a slider, or a switch, from the building blocks in `src/ui/`. Do not use native controls.
-- Only these native surfaces are allowed: the tray icon and its tooltip, file dialogs, and Windows Sound settings when the app opens them as a fallback.
+- Only these native surfaces are allowed: the tray icon with its tooltip and its muted badge, the muted badge on the taskbar button, file dialogs, and Windows Sound settings when the app opens them as a fallback.
 
 ## Building blocks
 
@@ -94,7 +94,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
 - `src/ui/profile_panel.rs`: the profile strip of the chain, with the selection, its actions, and the forms of the actions that need a name, a confirmation, or a file, such as Import and Export.
-- `src/ui/tray_menu.rs`: the menu of the tray icon, with processing, monitoring, Mute output, the profiles, Start with Windows, Open window, and Exit.
+- `src/ui/tray_menu.rs`: the menu of the tray icon, with Mute in its own section at the top, then processing, monitoring, the profiles, Start with Windows, Open window, and Exit.
 - `src/ui/text_field.rs`: a field for one line of text, such as the name of a profile.
 - `src/ui/parameter_controls.rs`: the slider with a typed value and Reset, the choice, and the switch of one parameter, the tooltip of its label with its exact behavior, options, range, default, and key, and the status of a parameter that depends on another setting.
 - `src/ui/route_notice.rs`: the notices above the cards: why the route does not run, with its recovery action, and the result of the last action.

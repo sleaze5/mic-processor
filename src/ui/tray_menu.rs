@@ -8,9 +8,9 @@ use super::controls::{icon, muted_text, switch_state};
 use super::keyboard::{Control, KeyboardNavigation};
 use super::{MainWindow, icons, native_handle, theme, windows_text_scale};
 
-// Processing, Monitoring, Mute output, Profiles, Start with Windows, Open window, and Exit.
+// Mute, Processing, Monitoring, Profiles, Start with Windows, Open window, and Exit.
 const FIXED_ROW_COUNT: u8 = 7;
-const SEPARATOR_COUNT: f32 = 3.0;
+const SEPARATOR_COUNT: f32 = 4.0;
 const MAX_VISIBLE_PROFILES: usize = 10;
 
 pub fn open(
@@ -178,7 +178,7 @@ impl Render for TrayMenu {
 			main_window.controller.set_monitoring(!is_monitoring);
 		}));
 		let is_output_muted = controller.is_output_muted();
-		let output_mute = row("tray-output-mute", "Mute output", |row| {
+		let output_mute = row("tray-output-mute", "Mute", |row| {
 			row.child(switch_state(is_output_muted))
 		})
 		.on_click(self.change(move |main_window| {
@@ -225,9 +225,10 @@ impl Render for TrayMenu {
 			.border_color(theme::border_strong())
 			.text_color(theme::text())
 			.line_height(relative(theme::LINE_HEIGHT))
+			.child(output_mute)
+			.child(separator())
 			.child(processing)
 			.child(monitoring)
-			.child(output_mute)
 			.child(separator())
 			.child(
 				div()
