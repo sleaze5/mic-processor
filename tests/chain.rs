@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use mic_processor::dsp::Effect;
 use mic_processor::engine::{
@@ -102,6 +102,22 @@ impl Drop for DropTracker {
 	}
 }
 
+struct ProcessCounter(Arc<AtomicUsize>);
+
+impl Effect for ProcessCounter {
+	fn prepare(&mut self, _: usize) {}
+
+	fn process(&mut self, _: &mut [f32]) {
+		self.0.fetch_add(1, Ordering::SeqCst);
+	}
+
+	fn reset(&mut self) {}
+
+	fn latency_samples(&self) -> usize {
+		0
+	}
+}
+
 fn process_constant(
 	processor: &mut ChainProcessor,
 	value: f32,
@@ -177,6 +193,63 @@ fn bypassed_effect_keeps_the_timing_of_the_chain() {
 	expected[delay_samples] = 1.0;
 	assert_eq!(output, expected);
 	assert_eq!(controller.latency_samples(), delay_samples);
+}
+
+#[test]
+fn bypassed_effect_and_processing_off_skip_the_effect() {
+	let process_count = Arc::new(AtomicUsize::new(0));
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let counter = controller
+		.add(0, Box::new(ProcessCounter(Arc::clone(&process_count))))
+		.unwrap();
+	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	controller.set_bypassed(counter, true).unwrap();
+	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+	let count_after_bypass = process_count.load(Ordering::SeqCst);
+	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+	let count_while_bypassed = process_count.load(Ordering::SeqCst);
+	controller.set_bypassed(counter, false).unwrap();
+	controller.set_processing(false).unwrap();
+	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+	let count_after_processing_off = process_count.load(Ordering::SeqCst);
+	process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	assert_eq!(count_while_bypassed, count_after_bypass);
+	assert_eq!(process_count.load(Ordering::SeqCst), count_after_processing_off);
+}
+
+#[test]
+fn unbypassed_effect_fades_in_without_its_stale_audio() {
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	let delay = controller.add(0, Box::new(ScaledDelay::new(10, 2.0))).unwrap();
+	controller.set_bypassed(delay, true).unwrap();
+	process_constant(&mut processor, 1.0, SETTLE_BLOCKS);
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+
+	controller.set_bypassed(delay, false).unwrap();
+	let resumed_in_silence = process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let resumed = process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	assert!(resumed_in_silence.iter().all(|sample| *sample == 0.0));
+	assert_close(*resumed.last().unwrap(), 1.0);
+}
+
+#[test]
+fn processing_on_fades_in_without_the_stale_audio_of_the_effects() {
+	let (mut controller, mut processor) = create_chain(BLOCK_SIZE);
+	controller.add(0, Box::new(ScaledDelay::new(10, 2.0))).unwrap();
+	process_constant(&mut processor, 1.0, SETTLE_BLOCKS);
+	controller.set_processing(false).unwrap();
+	process_constant(&mut processor, 1.0, 1);
+	process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+
+	controller.set_processing(true).unwrap();
+	let resumed_in_silence = process_constant(&mut processor, 0.0, SETTLE_BLOCKS);
+	let resumed = process_constant(&mut processor, 0.5, SETTLE_BLOCKS);
+
+	assert!(resumed_in_silence.iter().all(|sample| *sample == 0.0));
+	assert_close(*resumed.last().unwrap(), 1.0);
 }
 
 #[test]

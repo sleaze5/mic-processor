@@ -10,6 +10,9 @@ pub const MAX_CHAIN_LATENCY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
 const CROSSFADE_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize / 100;
 // Changing the effects shifts the output timing, so the chain fades around it.
 const FADE_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize / 200;
+// A skipped effect restarts from a reset and hears its latency and this much new
+// audio before it fades in, so that no stale state reaches the output.
+const WARM_UP_SAMPLES: usize = CROSSFADE_SAMPLES;
 // A profile switch removes, adds, and bypasses every effect.
 const COMMAND_CAPACITY: usize = 4 * MAX_EFFECTS;
 
@@ -195,8 +198,10 @@ impl ChainProcessor {
 			dry.copy_from_slice(block);
 			self.dry_delay.process(dry);
 		}
-		for slot in &mut self.slots {
-			slot.process(block, &mut self.scratch[..block.len()]);
+		if !self.processing.is_settled_dry() {
+			for slot in &mut self.slots {
+				slot.process(block, &mut self.scratch[..block.len()]);
+			}
 		}
 		if needs_dry {
 			self.processing.mix(block, dry);
@@ -288,11 +293,17 @@ impl ChainProcessor {
 			},
 			ChainCommand::SetBypassed { id, is_bypassed } => {
 				if let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id) {
-					slot.wet.set_target(!is_bypassed);
+					slot.set_bypassed(is_bypassed);
 				}
 			},
 			ChainCommand::SetProcessing(is_processing) => {
-				self.processing.set_target(is_processing);
+				if is_processing && self.processing.is_settled_dry() {
+					for slot in &mut self.slots {
+						slot.effect.reset();
+					}
+				}
+				let warm_up_samples = self.dry_delay.length + WARM_UP_SAMPLES;
+				self.processing.set_target(is_processing, warm_up_samples);
 			},
 		}
 	}
@@ -325,9 +336,21 @@ impl Slot {
 		self.dry_delay.length
 	}
 
+	fn set_bypassed(&mut self, is_bypassed: bool) {
+		if !is_bypassed && self.wet.is_settled_dry() {
+			self.effect.reset();
+		}
+		let warm_up_samples = self.latency_samples() + WARM_UP_SAMPLES;
+		self.wet.set_target(!is_bypassed, warm_up_samples);
+	}
+
 	fn process(&mut self, block: &mut [f32], dry: &mut [f32]) {
 		if self.wet.is_settled_wet() && self.dry_delay.length == 0 {
 			self.effect.process(block);
+			return;
+		}
+		if self.wet.is_settled_dry() {
+			self.dry_delay.process(block);
 			return;
 		}
 		dry.copy_from_slice(block);
@@ -347,12 +370,13 @@ enum Fade {
 struct Crossfade {
 	position: usize,
 	target_position: usize,
+	warm_up_samples_left: usize,
 }
 
 impl Crossfade {
 	fn settled(is_wet: bool) -> Self {
 		let position = Self::position_for(is_wet);
-		Self { position, target_position: position }
+		Self { position, target_position: position, warm_up_samples_left: 0 }
 	}
 
 	fn position_for(is_wet: bool) -> usize {
@@ -363,11 +387,27 @@ impl Crossfade {
 		self.position == CROSSFADE_SAMPLES && self.target_position == CROSSFADE_SAMPLES
 	}
 
-	fn set_target(&mut self, is_wet: bool) {
+	fn is_settled_dry(&self) -> bool {
+		self.position == 0 && self.target_position == 0
+	}
+
+	/// The wet signal stays out for `warm_up_samples` when it was settled dry.
+	fn set_target(&mut self, is_wet: bool, warm_up_samples: usize) {
+		self.warm_up_samples_left = match (is_wet, self.is_settled_dry()) {
+			(true, true) => warm_up_samples,
+			(true, false) => self.warm_up_samples_left,
+			(false, _) => 0,
+		};
 		self.target_position = Self::position_for(is_wet);
 	}
 
 	fn mix(&mut self, wet: &mut [f32], dry: &[f32]) {
+		if self.warm_up_samples_left > 0 {
+			self.warm_up_samples_left =
+				self.warm_up_samples_left.saturating_sub(wet.len());
+			wet.copy_from_slice(dry);
+			return;
+		}
 		if self.position == self.target_position {
 			if self.position == 0 {
 				wet.copy_from_slice(dry);
