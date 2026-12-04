@@ -30,7 +30,7 @@ fn voice_without_sibilance_passes_unchanged() {
 
 #[test]
 fn split_band_lowers_sibilance_by_its_range_and_keeps_the_body() {
-	let de_esser = effect_with(EffectKind::DeEsser, &[("range", 8.0)]);
+	let de_esser = effect_with(EffectKind::DeEsser, &[("range_db", 8.0)]);
 	// The sibilance is far above the -12 dB threshold.
 	let signal = two_tones((200.0, 0.05), (14_000.0, 0.2), 1.0);
 
@@ -52,7 +52,8 @@ fn split_band_lowers_sibilance_by_its_range_and_keeps_the_body() {
 
 #[test]
 fn reduction_is_the_excess_above_the_threshold() {
-	let de_esser = effect_with(EffectKind::DeEsser, &[("mode", 1.0), ("range", 24.0)]);
+	let de_esser =
+		effect_with(EffectKind::DeEsser, &[("mode", 1.0), ("range_db", 24.0)]);
 	// A tone far above the frequency is all sibilance, 12 dB above the threshold.
 	let signal = sine(12_000.0, 0.3, 1.0);
 
@@ -67,7 +68,8 @@ fn reduction_is_the_excess_above_the_threshold() {
 
 #[test]
 fn wideband_lowers_the_whole_signal() {
-	let de_esser = effect_with(EffectKind::DeEsser, &[("mode", 1.0), ("range", 6.0)]);
+	let de_esser =
+		effect_with(EffectKind::DeEsser, &[("mode", 1.0), ("range_db", 6.0)]);
 	let signal = two_tones((200.0, 0.05), (14_000.0, 0.2), 1.0);
 
 	let output = process(&de_esser, &signal);
@@ -82,7 +84,7 @@ fn wideband_lowers_the_whole_signal() {
 
 #[test]
 fn sibilance_bursts_and_mode_changes_never_click() {
-	let de_esser = effect_with(EffectKind::DeEsser, &[("range", 12.0)]);
+	let de_esser = effect_with(EffectKind::DeEsser, &[("range_db", 12.0)]);
 	let mut effect = de_esser.create_effect();
 	effect.prepare(480);
 	let body = sine(200.0, 0.3, 3.0);

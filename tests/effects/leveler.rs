@@ -29,7 +29,7 @@ fn loudness_of_a_sine_follows_itu_r_bs_1770() {
 
 #[test]
 fn quiet_voice_rises_to_the_target() {
-	let leveler = effect_with(EffectKind::Leveler, &[("target", -20.0)]);
+	let leveler = effect_with(EffectKind::Leveler, &[("target_lufs", -20.0)]);
 	let amplitude = amplitude_of_loudness(-30.0);
 
 	let output = process(&leveler, &sine(1000.0, amplitude, 30.0));
@@ -40,10 +40,10 @@ fn quiet_voice_rises_to_the_target() {
 #[test]
 fn limits_bound_the_gain() {
 	for (input_loudness, limit, expected) in
-		[(-40.0, "maximum_boost", 6.0), (-6.0, "maximum_cut", -6.0)]
+		[(-40.0, "maximum_boost_db", 6.0), (-6.0, "maximum_cut_db", -6.0)]
 	{
 		let leveler =
-			effect_with(EffectKind::Leveler, &[("target", -20.0), (limit, 6.0)]);
+			effect_with(EffectKind::Leveler, &[("target_lufs", -20.0), (limit, 6.0)]);
 		let amplitude = amplitude_of_loudness(input_loudness);
 
 		let output = process(&leveler, &sine(1000.0, amplitude, 30.0));
@@ -54,7 +54,7 @@ fn limits_bound_the_gain() {
 
 #[test]
 fn gain_holds_while_the_sound_is_below_the_freeze_level() {
-	let leveler = effect_with(EffectKind::Leveler, &[("target", -20.0)]);
+	let leveler = effect_with(EffectKind::Leveler, &[("target_lufs", -20.0)]);
 	let voice = amplitude_of_loudness(-30.0);
 	let room = amplitude_of_loudness(-60.0);
 	let mut signal = sine(1000.0, voice, 30.0);
@@ -68,7 +68,7 @@ fn gain_holds_while_the_sound_is_below_the_freeze_level() {
 
 #[test]
 fn gain_changes_never_click() {
-	let leveler = effect_with(EffectKind::Leveler, &[("cut_time", 0.2)]);
+	let leveler = effect_with(EffectKind::Leveler, &[("cut_time_s", 0.2)]);
 	let mut signal = sine(1000.0, amplitude_of_loudness(-40.0), 10.0);
 	signal.extend(sine(1000.0, amplitude_of_loudness(-6.0), 2.0));
 
@@ -81,7 +81,7 @@ fn gain_changes_never_click() {
 
 #[test]
 fn pauses_between_words_do_not_change_the_measured_loudness() {
-	let leveler = effect_with(EffectKind::Leveler, &[("target", -20.0)]);
+	let leveler = effect_with(EffectKind::Leveler, &[("target_lufs", -20.0)]);
 	let amplitude = amplitude_of_loudness(-30.0);
 	let word_samples = sample_count(0.2);
 	let signal: Vec<f32> = sine(1000.0, amplitude, 30.2)

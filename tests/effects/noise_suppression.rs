@@ -80,7 +80,7 @@ fn maximum_attenuation_limits_the_suppression() {
 		let suppression = effect_with(
 			EffectKind::NoiseSuppression,
 			// Nothing in the noise is a voice, so the suppressed part is silent.
-			&[("maximum_attenuation", limit), ("voice_threshold", 99.0)],
+			&[("maximum_attenuation_db", limit), ("voice_threshold_percent", 99.0)],
 		);
 		let signal = noise(0.05, 3.0);
 
@@ -97,7 +97,7 @@ fn dry_mix_is_the_input_with_the_reported_latency() {
 	for retroactive_grace in [0.0, 30.0] {
 		let suppression = effect_with(
 			EffectKind::NoiseSuppression,
-			&[("mix", 0.0), ("retroactive_grace", retroactive_grace)],
+			&[("mix_percent", 0.0), ("retroactive_grace_ms", retroactive_grace)],
 		);
 		let signal = noise(0.5, 0.5);
 
@@ -154,7 +154,7 @@ fn every_block_size_gives_the_same_output() {
 fn voice_threshold_silences_noise_after_the_grace_period() {
 	let suppression = effect_with(
 		EffectKind::NoiseSuppression,
-		&[("voice_threshold", 99.0), ("grace_period", 0.0)],
+		&[("voice_threshold_percent", 99.0), ("grace_period_ms", 0.0)],
 	);
 
 	let output = process(&suppression, &noise(0.05, 2.0));
@@ -185,7 +185,7 @@ fn low_latency_gives_the_same_sound_10_ms_earlier() {
 fn low_latency_needs_blocks_of_whole_frames() {
 	let low_latency = effect_with(
 		EffectKind::NoiseSuppression,
-		&[("low_latency", 1.0), ("retroactive_grace", 30.0)],
+		&[("low_latency", 1.0), ("retroactive_grace_ms", 30.0)],
 	);
 
 	for (block_size, latency) in [(480, 1920), (960, 1920), (512, 2400), (240, 2400)] {
@@ -202,7 +202,7 @@ fn low_latency_needs_blocks_of_whole_frames() {
 fn low_latency_dry_mix_is_the_input_with_the_reported_latency() {
 	let suppression = effect_with(
 		EffectKind::NoiseSuppression,
-		&[("mix", 0.0), ("low_latency", 1.0)],
+		&[("mix_percent", 0.0), ("low_latency", 1.0)],
 	);
 	let signal = noise(0.5, 0.48);
 

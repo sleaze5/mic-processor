@@ -57,6 +57,14 @@ pub const fn band_parameter(band: usize, parameter: BandParameter) -> usize {
 	band * PARAMETERS_PER_BAND + parameter as usize
 }
 
+/// Whether the parameter at `index` belongs to a band that is not in the list, so
+/// that its value does not matter. `is_on` reads a switch by its index.
+pub fn is_in_unused_band(index: usize, is_on: impl Fn(usize) -> bool) -> bool {
+	let band = index / PARAMETERS_PER_BAND;
+	let is_used = band_parameter(band, BandParameter::IsUsed);
+	index < OUTPUT_GAIN && index != is_used && !is_on(is_used)
+}
+
 const DEFAULT_BANDS: [(usize, f32); 4] =
 	[(LOW_SHELF, 100.0), (PEAKING, 300.0), (PEAKING, 2500.0), (HIGH_SHELF, 8000.0)];
 
@@ -67,7 +75,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		description: "Removes rumble and handling noise below 80 Hz.",
 		values: &[
 			("band_1_type", 3.0),
-			("band_1_frequency", 80.0),
+			("band_1_frequency_hz", 80.0),
 			("band_1_slope", 1.0),
 		],
 	},
@@ -76,27 +84,27 @@ pub(super) const PRESETS: &[Preset] = &[
 		description: "Removes rumble, lowers boxy sound at 300 Hz, and adds presence.",
 		values: &[
 			("band_1_type", 3.0),
-			("band_1_frequency", 80.0),
+			("band_1_frequency_hz", 80.0),
 			("band_1_slope", 1.0),
-			("band_2_gain", -3.0),
+			("band_2_gain_db", -3.0),
 			("band_2_q", 1.0),
-			("band_3_frequency", 3000.0),
-			("band_3_gain", 3.0),
+			("band_3_frequency_hz", 3000.0),
+			("band_3_gain_db", 3.0),
 			("band_3_q", 1.0),
-			("band_4_frequency", 10_000.0),
-			("band_4_gain", 2.0),
+			("band_4_frequency_hz", 10_000.0),
+			("band_4_gain_db", 2.0),
 		],
 	},
 	Preset {
 		name: "Warm",
 		description: "Adds body below 150 Hz and softens harsh highs.",
 		values: &[
-			("band_1_frequency", 150.0),
-			("band_1_gain", 3.0),
-			("band_3_frequency", 3000.0),
-			("band_3_gain", -1.5),
+			("band_1_frequency_hz", 150.0),
+			("band_1_gain_db", 3.0),
+			("band_3_frequency_hz", 3000.0),
+			("band_3_gain_db", -1.5),
 			("band_3_q", 1.0),
-			("band_4_gain", -3.0),
+			("band_4_gain_db", -3.0),
 		],
 	},
 	Preset {
@@ -104,16 +112,16 @@ pub(super) const PRESETS: &[Preset] = &[
 		description: "A full and forward voice, without rumble.",
 		values: &[
 			("band_1_type", 3.0),
-			("band_1_frequency", 90.0),
+			("band_1_frequency_hz", 90.0),
 			("band_1_slope", 1.0),
-			("band_2_frequency", 200.0),
-			("band_2_gain", 2.0),
+			("band_2_frequency_hz", 200.0),
+			("band_2_gain_db", 2.0),
 			("band_2_q", 0.9),
-			("band_3_frequency", 4000.0),
-			("band_3_gain", 3.0),
+			("band_3_frequency_hz", 4000.0),
+			("band_3_gain_db", 3.0),
 			("band_3_q", 1.2),
-			("band_4_frequency", 10_000.0),
-			("band_4_gain", 1.5),
+			("band_4_frequency_hz", 10_000.0),
+			("band_4_gain_db", 1.5),
 		],
 	},
 ];
@@ -122,7 +130,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters: Vec<Parameter> =
 		(0..MAX_BANDS).flat_map(band_parameters).collect();
 	parameters.push(Parameter::number(
-		"output_gain",
+		"output_gain_db",
 		"Output gain",
 		Unit::Decibels,
 		(-30.0, 30.0),
@@ -146,7 +154,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			.described("The shape of the band.")
 			.describing_options(BAND_TYPE_DESCRIPTIONS),
 		Parameter::number(
-			key("frequency"),
+			key("frequency_hz"),
 			"Frequency",
 			Unit::Hertz,
 			(20.0, 20_000.0),
@@ -157,7 +165,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 		.described(
 			"The center of a peaking, notch, or band-pass band, the middle of a shelf, or the corner of a pass filter.",
 		),
-		Parameter::number(key("gain"), "Gain", Unit::Decibels, (-30.0, 30.0), 0.0)
+		Parameter::number(key("gain_db"), "Gain", Unit::Decibels, (-30.0, 30.0), 0.0)
 			.described(
 				"Peaking and shelves only. How much the band raises or lowers its range. A band at 0 dB costs no processing.",
 			),
@@ -169,7 +177,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			.described(
 				"The width as a quality factor. A higher value makes the band narrower: Q 1.414 spans about 1 octave, and Q 4.3 about 1/3 octave. For a pass filter, 0.707 is flat, and a higher value adds a resonant peak at the frequency.",
 			),
-		Parameter::number(key("octaves"), "Bandwidth", Unit::Octaves, (0.03, 8.0), 1.9)
+		Parameter::number(key("bandwidth_octaves"), "Bandwidth", Unit::Octaves, (0.03, 8.0), 1.9)
 			.logarithmic()
 			.with_decimals(3)
 			.described("The width in octaves. 1 octave spans from 0.71 to 1.41 times the frequency. A higher value makes the band wider."),

@@ -1,11 +1,11 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::PROCESSING_SAMPLE_RATE;
 
 const RNNOISE_FRAME_SAMPLES: usize = 480;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "usize", into = "usize")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(into = "usize")]
 pub struct BlockSize(usize);
 
 impl BlockSize {
@@ -24,6 +24,16 @@ impl BlockSize {
 
 	pub const fn sample_count(self) -> usize {
 		self.0
+	}
+
+	pub fn nearest(samples: f64) -> Self {
+		Self::OPTIONS
+			.into_iter()
+			.min_by(|a, b| {
+				let distance = |option: Self| (option.0 as f64 - samples).abs();
+				distance(*a).total_cmp(&distance(*b))
+			})
+			.unwrap_or_default()
 	}
 
 	pub fn duration_milliseconds(self) -> f64 {
@@ -45,6 +55,12 @@ impl TryFrom<usize> for BlockSize {
 			.into_iter()
 			.find(|option| option.0 == samples)
 			.ok_or_else(|| format!("{samples} samples is not a block size option"))
+	}
+}
+
+impl<'de> Deserialize<'de> for BlockSize {
+	fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+		f64::deserialize(deserializer).map(Self::nearest)
 	}
 }
 

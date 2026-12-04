@@ -230,7 +230,7 @@ impl Parameter {
 				format!("{value:.decimal_count$}")
 			},
 			ParameterKind::Choice(options) => {
-				options.get(to_index(value)).copied().unwrap_or_default().to_owned()
+				options.get(option_index(value)).copied().unwrap_or_default().to_owned()
 			},
 			ParameterKind::Switch => if value >= 0.5 { "On" } else { "Off" }.to_owned(),
 		}
@@ -298,7 +298,7 @@ impl ParameterValues {
 	}
 
 	pub fn choice(&self, index: usize) -> usize {
-		to_index(self.get(index))
+		option_index(self.get(index))
 	}
 
 	pub fn set(&self, index: usize, value: f32) {
@@ -329,6 +329,6 @@ impl ParameterValues {
 	clippy::cast_sign_loss,
 	reason = "Validation keeps an option index small and not negative."
 )]
-fn to_index(value: f32) -> usize {
+pub fn option_index(value: f32) -> usize {
 	value.round() as usize
 }

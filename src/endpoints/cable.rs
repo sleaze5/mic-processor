@@ -4,7 +4,9 @@ use super::{Endpoint, EndpointDirection, EndpointId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cable {
+	#[serde(rename = "output_device_id")]
 	pub output: EndpointId,
+	#[serde(rename = "virtual_microphone_id")]
 	pub virtual_microphone: Option<EndpointId>,
 }
 

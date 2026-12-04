@@ -77,13 +77,97 @@ fn version_1_gate_keeps_its_closing_level() {
 
 	// Version 1 closed the gate 4 dB below the threshold.
 	assert_eq!(
-		profile.effects[0].parameters["hysteresis"].to_bits(),
+		profile.effects[0].parameters["hysteresis_db"].to_bits(),
 		(-4.0_f32).to_bits()
 	);
 	assert_eq!(
-		profile.effects[0].parameters["threshold"].to_bits(),
+		profile.effects[0].parameters["threshold_dbfs"].to_bits(),
 		(-32.0_f32).to_bits()
 	);
+}
+
+#[test]
+fn loaded_effect_has_every_parameter_in_its_range() {
+	let directory = TestDirectory::new("normalized");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 4, "effects": [
+			{ "kind": "noise_suppression", "parameters": { "grace_period_ms": 99999, "low_latency": true } }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	let defaults =
+		ProfileEffect::new(&EffectState::new(EffectKind::NoiseSuppression), false);
+	let effect = &profile.effects[0];
+	assert_eq!(effect.parameters.len(), defaults.parameters.len());
+	assert!(effect.parameters["grace_period_ms"] < 99999.0);
+	assert_eq!(effect.parameters["low_latency"], 1.0);
+	assert_eq!(effect.parameters["mix_percent"], defaults.parameters["mix_percent"]);
+}
+
+#[test]
+fn saved_profile_stores_every_parameter_with_its_type() {
+	let directory = TestDirectory::new("stored-types");
+	let library = ProfileLibrary::in_directory(directory.path());
+
+	library.save("Gate", &profile_with(EffectKind::NoiseGate)).unwrap();
+
+	let saved: serde_json::Value =
+		serde_json::from_str(&fs::read_to_string(directory.file("Gate.json")).unwrap())
+			.unwrap();
+	let parameters = &saved["effects"][0]["parameters"];
+	let defaults = ProfileEffect::new(&EffectState::new(EffectKind::NoiseGate), false);
+	assert_eq!(saved["version"], 4);
+	assert_eq!(parameters.as_object().unwrap().len(), defaults.parameters.len());
+	assert_eq!(parameters["mode"], 0);
+	assert!(parameters["threshold_dbfs"].is_f64());
+	assert_eq!(saved["channel_mix"], serde_json::Value::Null);
+}
+
+#[test]
+fn version_3_effect_keeps_its_values_under_the_keys_with_units() {
+	let directory = TestDirectory::new("version-3");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 3, "channel_mix": null, "effects": [
+			{ "kind": "noise_suppression", "parameters": { "grace_period": 300, "low_latency": 1.0 } },
+			{ "kind": "parametric_eq", "parameters": { "band_7_gain": 4.5, "band_7_octaves": 2, "output_gain": -2 } }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	let (suppression, equalizer) = (&profile.effects[0], &profile.effects[1]);
+	assert_eq!(suppression.parameters["grace_period_ms"], 300.0);
+	assert_eq!(suppression.parameters["low_latency"], 1.0);
+	assert_eq!(equalizer.parameters["band_7_gain_db"], 4.5);
+	assert_eq!(equalizer.parameters["band_7_bandwidth_octaves"], 2.0);
+	assert_eq!(equalizer.parameters["output_gain_db"], -2.0);
+}
+
+#[test]
+fn unused_eq_band_keeps_only_its_switch() {
+	let directory = TestDirectory::new("unused-band");
+	let library = ProfileLibrary::in_directory(directory.path());
+
+	library.save("EQ", &profile_with(EffectKind::ParametricEq)).unwrap();
+
+	let saved: serde_json::Value =
+		serde_json::from_str(&fs::read_to_string(directory.file("EQ.json")).unwrap())
+			.unwrap();
+	let parameters = saved["effects"][0]["parameters"].as_object().unwrap();
+	assert_eq!(parameters["band_10_is_used"], false);
+	assert!(!parameters.contains_key("band_10_frequency_hz"));
+	assert_eq!(parameters["band_1_is_used"], true);
+	assert!(parameters.contains_key("band_1_frequency_hz"));
+	assert!(parameters.contains_key("output_gain_db"));
+	assert_eq!(library.load("EQ"), profile_with(EffectKind::ParametricEq));
 }
 
 fn profile_with(kind: EffectKind) -> Profile {

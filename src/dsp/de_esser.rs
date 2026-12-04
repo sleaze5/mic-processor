@@ -9,10 +9,10 @@ use super::{
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
-		Parameter::number("threshold", "Threshold", Unit::Decibels, (-30.0, 0.0), -12.0)
+		Parameter::number("threshold_db", "Threshold", Unit::Decibels, (-30.0, 0.0), -12.0)
 			.in_group("Curve")
 			.described("How close the sound above the frequency may come to the level of the whole signal before the de-esser acts. A vowel is usually 20 to 30 dB below, and an \"s\" 0 to 10 dB below. Each dB above the threshold is lowered by 1 dB, up to Range. A lower threshold catches softer sibilance."),
-		Parameter::number("range", "Range", Unit::Decibels, (0.0, 24.0), 8.0)
+		Parameter::number("range_db", "Range", Unit::Decibels, (0.0, 24.0), 8.0)
 			.in_group("Curve")
 			.described("The most that the de-esser lowers the sibilance. Above 10 dB, an \"s\" can start to sound like a lisp."),
 		Parameter::choice("mode", "Mode", &["Split band", "Wideband"], 0)
@@ -22,12 +22,12 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 				"Lowers only the sound above the frequency, with a high shelf, so that the voice keeps its body. The cut is half of the reduction at the frequency and full above it.",
 				"Lowers the whole signal during sibilance, like a compressor that only hears the sibilance. It sounds more natural on dull voices but dips the whole voice.",
 			]),
-		Parameter::number("release", "Release", Unit::Milliseconds, (10.0, 500.0), 60.0)
+		Parameter::number("release_ms", "Release", Unit::Milliseconds, (10.0, 500.0), 60.0)
 			.logarithmic()
 			.with_decimals(0)
 			.in_group("Timing")
 			.described("How fast the reduction returns after the sibilance. After this time, 63% of the reduction is gone. The detector averages 5 ms and the reduction starts within 0.5 ms of it, so the de-esser adds no latency."),
-		Parameter::number("frequency", "Frequency", Unit::Hertz, (2000.0, 16_000.0), 6000.0)
+		Parameter::number("frequency_hz", "Frequency", Unit::Hertz, (2000.0, 16_000.0), 6000.0)
 			.logarithmic()
 			.with_decimals(0)
 			.in_group("Detection")
@@ -46,7 +46,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Gentle",
 		description: "Softens only the sharpest sibilance.",
-		values: &[("threshold", -9.0), ("range", 4.0)],
+		values: &[("threshold_db", -9.0), ("range_db", 4.0)],
 	},
 	Preset {
 		name: "Voice",
@@ -56,12 +56,12 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Strong",
 		description: "Tames a harsh microphone or a voice with strong sibilance.",
-		values: &[("threshold", -16.0), ("range", 12.0)],
+		values: &[("threshold_db", -16.0), ("range_db", 12.0)],
 	},
 	Preset {
 		name: "Low voice",
 		description: "Sibilance of a deep voice starts lower.",
-		values: &[("frequency", 4500.0)],
+		values: &[("frequency_hz", 4500.0)],
 	},
 ];
 

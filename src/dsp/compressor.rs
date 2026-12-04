@@ -13,7 +13,7 @@ use super::{
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters = vec![
 		Parameter::number(
-			"threshold",
+			"threshold_dbfs",
 			"Threshold",
 			Unit::DecibelsFullScale,
 			(-60.0, 0.0),
@@ -25,15 +25,15 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			.logarithmic()
 			.in_group("Curve")
 			.described("How many dB above the threshold go in for each dB that comes out. At 4:1, a level 8 dB above the threshold comes out 2 dB above it. At 20:1 and higher, it acts like a limiter."),
-		Parameter::number("knee", "Knee", Unit::Decibels, (0.0, 24.0), 6.0)
+		Parameter::number("knee_db", "Knee", Unit::Decibels, (0.0, 24.0), 6.0)
 			.in_group("Curve")
 			.described("The width of the soft start, centered on the threshold. At 6 dB, compression starts 3 dB below the threshold and reaches the full ratio 3 dB above it. At 0 dB, it starts at once."),
-		Parameter::number("attack", "Attack", Unit::Milliseconds, (0.1, 500.0), 5.0)
+		Parameter::number("attack_ms", "Attack", Unit::Milliseconds, (0.1, 500.0), 5.0)
 			.logarithmic()
 			.in_group("Timing")
 			.described("How fast compression increases. After this time, 63% of the gain reduction applies. A longer attack lets the start of words through, which keeps them clear."),
 		Parameter::number(
-			"release",
+			"release_ms",
 			"Release",
 			Unit::Milliseconds,
 			(5.0, 5000.0),
@@ -51,7 +51,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	];
 	parameters.extend(detector_parameters());
 	parameters.extend([
-		Parameter::number("makeup", "Makeup gain", Unit::Decibels, (-20.0, 40.0), 0.0)
+		Parameter::number("makeup_gain_db", "Makeup gain", Unit::Decibels, (-20.0, 40.0), 0.0)
 			.in_group("Output")
 			.described("Multiplies the compressed signal, to bring back the level that compression took."),
 		Parameter::switch("automatic_makeup", "Automatic makeup", false)
@@ -79,13 +79,13 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Gentle leveling",
 		description: "Evens out the level of a voice with little audible compression.",
 		values: &[
-			("threshold", -24.0),
+			("threshold_dbfs", -24.0),
 			("ratio", 2.0),
-			("knee", 12.0),
-			("attack", 20.0),
-			("release", 250.0),
+			("knee_db", 12.0),
+			("attack_ms", 20.0),
+			("release_ms", 250.0),
 			("detector", 1.0),
-			("rms_window", 30.0),
+			("rms_window_ms", 30.0),
 			("automatic_makeup", 1.0),
 		],
 	},
@@ -93,39 +93,39 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Voice",
 		description: "Controls a speaking voice and ignores rumble below 80 Hz.",
 		values: &[
-			("threshold", -20.0),
+			("threshold_dbfs", -20.0),
 			("ratio", 4.0),
-			("knee", 6.0),
-			("attack", 5.0),
-			("release", 120.0),
+			("knee_db", 6.0),
+			("attack_ms", 5.0),
+			("release_ms", 120.0),
 			("automatic_release", 1.0),
-			("detector_high_pass", 80.0),
-			("makeup", 4.0),
+			("detector_high_pass_hz", 80.0),
+			("makeup_gain_db", 4.0),
 		],
 	},
 	Preset {
 		name: "Broadcast",
 		description: "Keeps a voice dense and forward, as on the radio.",
 		values: &[
-			("threshold", -26.0),
+			("threshold_dbfs", -26.0),
 			("ratio", 6.0),
-			("knee", 6.0),
-			("attack", 3.0),
-			("release", 80.0),
+			("knee_db", 6.0),
+			("attack_ms", 3.0),
+			("release_ms", 80.0),
 			("automatic_release", 1.0),
-			("detector_high_pass", 100.0),
-			("makeup", 8.0),
+			("detector_high_pass_hz", 100.0),
+			("makeup_gain_db", 8.0),
 		],
 	},
 	Preset {
 		name: "Peak control",
 		description: "Lowers only short, loud peaks, such as laughs and shouts.",
 		values: &[
-			("threshold", -12.0),
+			("threshold_dbfs", -12.0),
 			("ratio", 10.0),
-			("knee", 2.0),
-			("attack", 0.5),
-			("release", 50.0),
+			("knee_db", 2.0),
+			("attack_ms", 0.5),
+			("release_ms", 50.0),
 		],
 	},
 ];

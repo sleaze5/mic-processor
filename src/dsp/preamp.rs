@@ -6,7 +6,7 @@ use super::{Effect, Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_g
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
-		Parameter::number("gain", "Gain", Unit::Decibels, (-60.0, 40.0), 0.0)
+		Parameter::number("gain_db", "Gain", Unit::Decibels, (-60.0, 40.0), 0.0)
 			.described("Multiplies the signal before the next effect. +6 dB doubles the amplitude, and -6 dB halves it. A change ramps over 20 ms, so that it never clicks."),
 		Parameter::switch("invert_polarity", "Invert polarity", false)
 			.described("Multiplies every sample by -1, which turns the waveform upside down. Alone it sounds the same. It matters only when the output is mixed with another recording of the same source."),

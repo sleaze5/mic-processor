@@ -52,7 +52,10 @@ The settings and the profiles are the persisted formats.
 - Every persisted format stores a format version. The module that owns the format owns its version constant and an array of migrations. The compiler checks the length of the array against the version.
 - To change a format, increase its version and add one migration for the previous version.
 - A migration transforms the JSON object of one version into the JSON object of the next version.
-- Replace a field with its default when the field has the wrong type or an invalid value. Keep the other fields.
+- Name each key so that it says what the value is without the code, and end it with the unit where the value has one, in the symbol of the unit: `grace_period_ms`, `threshold_dbfs`, `frequency_hz`, `boost_time_s`, and `mix_percent`. Spell out the rest, as `block_size_samples` and `input_device_id` do.
+- Store a switch as a boolean, a choice as the index of its option, and a number as a number.
+- When the app reads a file, give a missing field its default, and move a value outside its range to the nearest valid value. Replace a field with its default when the field has the wrong type or no valid value is near. Keep the other fields.
+- Write every field, also when it has its default value, so that a file always shows every option. An EQ band that is not in the list is the one exception: it keeps only its `band_<number>_is_used` switch, because its other values do not matter.
 - If a file cannot be read, is not valid JSON, has no version, or has a newer version, move it to `<name>.bak` and start from the defaults.
 - Write a file atomically: write a temporary file, flush it, and rename it over the original.
 

@@ -10,7 +10,7 @@ use super::{
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
 		Parameter::number(
-			"maximum_attenuation",
+			"maximum_attenuation_db",
 			"Maximum attenuation",
 			Unit::Decibels,
 			(0.0, 100.0),
@@ -24,7 +24,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			.changing_latency()
 			.outside_presets(),
 		Parameter::number(
-			"grace_period",
+			"grace_period_ms",
 			"Grace period",
 			Unit::Milliseconds,
 			(0.0, 1000.0),
@@ -34,7 +34,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.in_group("Timing")
 		.described("With a voice threshold only. How long sound still passes after the last 10 ms that count as voice, so that the ends of words are not cut."),
 		Parameter::number(
-			"retroactive_grace",
+			"retroactive_grace_ms",
 			"Retroactive grace",
 			Unit::Milliseconds,
 			(0.0, 100.0),
@@ -45,7 +45,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.described("With a voice threshold only. How long sound passes before the first 10 ms that count as voice, so that the starts of words are not cut. It adds the same latency, in steps of 10 ms.")
 		.changing_latency(),
 		Parameter::number(
-			"voice_threshold",
+			"voice_threshold_percent",
 			"Voice threshold",
 			Unit::Percent,
 			(0.0, 99.0),
@@ -54,7 +54,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.with_decimals(0)
 		.in_group("Detection")
 		.described("RNNoise rates each 10 ms from 0 to 100% as voice. Sound rated below this value is silenced after the grace periods. At 0, nothing is silenced, and only the noise removal applies."),
-		Parameter::number("mix", "Mix", Unit::Percent, (0.0, 100.0), 100.0)
+		Parameter::number("mix_percent", "Mix", Unit::Percent, (0.0, 100.0), 100.0)
 			.with_decimals(0)
 			.in_group("Output")
 			.described("The share of the suppressed signal in the output. The rest is the unprocessed signal, aligned in time."),
@@ -71,7 +71,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Natural",
 		description: "Lowers the noise by up to 20 dB, so that the voice keeps its character.",
-		values: &[("maximum_attenuation", 20.0)],
+		values: &[("maximum_attenuation_db", 20.0)],
 	},
 	Preset {
 		name: "Strong",
@@ -82,9 +82,9 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Voice only",
 		description: "Also silences sound that is probably no voice, such as typing. It adds 20 ms of latency.",
 		values: &[
-			("voice_threshold", 60.0),
-			("grace_period", 250.0),
-			("retroactive_grace", 20.0),
+			("voice_threshold_percent", 60.0),
+			("grace_period_ms", 250.0),
+			("retroactive_grace_ms", 20.0),
 		],
 	},
 ];

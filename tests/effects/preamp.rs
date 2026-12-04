@@ -8,7 +8,7 @@ use crate::measurement::{
 #[test]
 fn gain_changes_the_level_by_its_decibels() {
 	for gain in [-60.0, -6.0, 0.0, 12.0, 40.0] {
-		let preamp = effect_with(EffectKind::Preamp, &[("gain", gain)]);
+		let preamp = effect_with(EffectKind::Preamp, &[("gain_db", gain)]);
 
 		let output = process(&preamp, &sine(1000.0, 0.1, 1.0));
 
@@ -30,13 +30,13 @@ fn inverted_polarity_negates_every_sample() {
 
 #[test]
 fn gain_change_ramps_over_20_ms() {
-	let preamp = effect_with(EffectKind::Preamp, &[("gain", 0.0)]);
+	let preamp = effect_with(EffectKind::Preamp, &[("gain_db", 0.0)]);
 	let mut effect = preamp.create_effect();
 	effect.prepare(BLOCK_SIZE);
 	let mut output = Vec::new();
 	for block_index in 0..6 {
 		if block_index == 2 {
-			set(&preamp, "gain", -60.0);
+			set(&preamp, "gain_db", -60.0);
 		}
 		let mut block = vec![1.0; BLOCK_SIZE];
 		effect.process(&mut block);

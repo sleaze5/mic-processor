@@ -76,7 +76,11 @@ fn true_peaks_stay_below_the_ceiling() {
 	for (ceiling, release, lookahead) in [(-1.0, 100.0, 5.0), (-6.0, 1.0, 1.0)] {
 		let limiter = effect_with(
 			EffectKind::TruePeakLimiter,
-			&[("ceiling", ceiling), ("release", release), ("lookahead", lookahead)],
+			&[
+				("ceiling_dbtp", ceiling),
+				("release_ms", release),
+				("lookahead_ms", lookahead),
+			],
 		);
 
 		let output = process(&limiter, &dense_multitone(0.3, 0.3));
@@ -93,7 +97,8 @@ fn true_peaks_stay_below_the_ceiling() {
 fn high_tone_between_the_samples_stays_below_the_ceiling() {
 	// A 12 kHz tone sampled at 45 degrees misses its peaks by 3 dB.
 	for frequency in [11_999.0, 15_000.0, 19_000.0] {
-		let limiter = effect_with(EffectKind::TruePeakLimiter, &[("ceiling", -3.0)]);
+		let limiter =
+			effect_with(EffectKind::TruePeakLimiter, &[("ceiling_dbtp", -3.0)]);
 
 		let output = process(&limiter, &sine(frequency, 1.2, 0.5));
 
@@ -107,7 +112,7 @@ fn high_tone_between_the_samples_stays_below_the_ceiling() {
 
 #[test]
 fn signal_below_the_ceiling_passes_with_only_the_latency() {
-	let limiter = effect_with(EffectKind::TruePeakLimiter, &[("ceiling", -1.0)]);
+	let limiter = effect_with(EffectKind::TruePeakLimiter, &[("ceiling_dbtp", -1.0)]);
 	let signal = sine(997.0, 0.8, 0.2);
 
 	let output = process(&limiter, &signal);
@@ -125,7 +130,7 @@ fn signal_below_the_ceiling_passes_with_only_the_latency() {
 fn input_gain_raises_the_signal_into_the_ceiling() {
 	let limiter = effect_with(
 		EffectKind::TruePeakLimiter,
-		&[("input_gain", 12.0), ("ceiling", -2.0), ("release", 1000.0)],
+		&[("input_gain_db", 12.0), ("ceiling_dbtp", -2.0), ("release_ms", 1000.0)],
 	);
 
 	let output = process(&limiter, &sine(1000.0, 0.5, 1.0));
@@ -139,7 +144,7 @@ fn input_gain_raises_the_signal_into_the_ceiling() {
 fn automatic_release_keeps_the_ceiling() {
 	let limiter = effect_with(
 		EffectKind::TruePeakLimiter,
-		&[("ceiling", -1.0), ("release", 5.0), ("automatic_release", 1.0)],
+		&[("ceiling_dbtp", -1.0), ("release_ms", 5.0), ("automatic_release", 1.0)],
 	);
 
 	let output = process(&limiter, &dense_multitone(0.3, 0.3));
@@ -154,8 +159,8 @@ fn automatic_release_holds_longer_after_long_limiting() {
 		let limiter = effect_with(
 			EffectKind::TruePeakLimiter,
 			&[
-				("ceiling", -6.0),
-				("release", 50.0),
+				("ceiling_dbtp", -6.0),
+				("release_ms", 50.0),
 				("automatic_release", automatic_release),
 			],
 		);

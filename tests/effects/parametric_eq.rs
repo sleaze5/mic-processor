@@ -37,8 +37,8 @@ fn peaking_band_reaches_its_gain_at_its_frequency() {
 	for (frequency, gain) in [(50.0, 12.0), (1000.0, -18.0), (15_000.0, 30.0)] {
 		let equalizer = one_band(&[
 			("type", PEAKING),
-			("frequency", frequency),
-			("gain", gain),
+			("frequency_hz", frequency),
+			("gain_db", gain),
 			("q", 2.0),
 		]);
 
@@ -56,7 +56,7 @@ fn shelves_reach_their_gain_on_their_side_and_half_of_it_at_their_frequency() {
 		[(LOW_SHELF, 30.0, 18_000.0), (HIGH_SHELF, 20_000.0, 60.0)]
 	{
 		let equalizer =
-			one_band(&[("type", shelf), ("frequency", 1000.0), ("gain", 12.0)]);
+			one_band(&[("type", shelf), ("frequency_hz", 1000.0), ("gain_db", 12.0)]);
 
 		assert_decibels(measured_decibels(&equalizer, inside), 12.0, 0.05);
 		assert_decibels(measured_decibels(&equalizer, 1000.0), 6.0, 0.02);
@@ -73,7 +73,7 @@ fn pass_filters_follow_the_butterworth_response_of_their_slope() {
 	{
 		let equalizer = one_band(&[
 			("type", filter),
-			("frequency", 1000.0),
+			("frequency_hz", 1000.0),
 			("slope", f32::from(slope)),
 		]);
 		let order = 2 * (i32::from(slope) + 1);
@@ -92,7 +92,7 @@ fn pass_filters_follow_the_butterworth_response_of_their_slope() {
 
 #[test]
 fn notch_removes_its_frequency_and_passes_the_rest() {
-	let equalizer = one_band(&[("type", NOTCH), ("frequency", 1000.0), ("q", 4.0)]);
+	let equalizer = one_band(&[("type", NOTCH), ("frequency_hz", 1000.0), ("q", 4.0)]);
 
 	assert!(measured_decibels(&equalizer, 1000.0) < -80.0);
 	assert_decibels(measured_decibels(&equalizer, 100.0), 0.0, 0.05);
@@ -104,9 +104,9 @@ fn bandwidth_in_octaves_spans_the_half_power_points() {
 	// A 1-octave band around 1 kHz has edges at 707 Hz and 1414 Hz, warped under 1%.
 	let equalizer = one_band(&[
 		("type", BAND_PASS),
-		("frequency", 1000.0),
+		("frequency_hz", 1000.0),
 		("bandwidth_unit", 1.0),
-		("octaves", 1.0),
+		("bandwidth_octaves", 1.0),
 	]);
 
 	assert_decibels(measured_decibels(&equalizer, 1000.0), 0.0, 0.02);
@@ -117,11 +117,12 @@ fn bandwidth_in_octaves_spans_the_half_power_points() {
 #[test]
 fn changing_the_bandwidth_unit_keeps_the_response() {
 	for (frequency, q) in [(60.0, 0.5), (1000.0, 1.414), (12_000.0, 6.0)] {
-		let shape = [("type", PEAKING), ("frequency", frequency), ("gain", 12.0)];
+		let shape = [("type", PEAKING), ("frequency_hz", frequency), ("gain_db", 12.0)];
 		let in_q = one_band(&[&shape[..], &[("q", q)]].concat());
 		let octaves = q_to_octaves(q, frequency);
 		let in_octaves = one_band(
-			&[&shape[..], &[("bandwidth_unit", 1.0), ("octaves", octaves)]].concat(),
+			&[&shape[..], &[("bandwidth_unit", 1.0), ("bandwidth_octaves", octaves)]]
+				.concat(),
 		);
 
 		assert!((octaves_to_q(octaves, frequency) - q).abs() < q * 1e-5);
@@ -140,18 +141,18 @@ fn response_of_the_editor_is_the_response_of_the_audio() {
 	let equalizer = effect_with(
 		EffectKind::ParametricEq,
 		&[
-			("band_1_gain", 6.0),
-			("band_2_gain", -9.0),
-			("band_3_gain", 4.0),
-			("band_4_gain", -6.0),
+			("band_1_gain_db", 6.0),
+			("band_2_gain_db", -9.0),
+			("band_3_gain_db", 4.0),
+			("band_4_gain_db", -6.0),
 			("band_5_is_used", 1.0),
 			("band_5_type", HIGH_PASS),
-			("band_5_frequency", 80.0),
+			("band_5_frequency_hz", 80.0),
 			("band_5_slope", 2.0),
 			("band_6_is_used", 1.0),
 			("band_6_is_on", 0.0),
-			("band_6_gain", 30.0),
-			("output_gain", -3.0),
+			("band_6_gain_db", 30.0),
+			("output_gain_db", -3.0),
 		],
 	);
 
@@ -168,15 +169,15 @@ fn response_of_the_editor_is_the_response_of_the_audio() {
 fn changes_while_audio_runs_never_click() {
 	type Change = (&'static str, f32);
 	let changes: [&[Change]; 5] = [
-		&[("gain", 24.0)],
-		&[("frequency", 8000.0)],
+		&[("gain_db", 24.0)],
+		&[("frequency_hz", 8000.0)],
 		&[("type", HIGH_PASS), ("slope", 3.0)],
 		&[("is_on", 0.0)],
 		&[("is_used", 0.0)],
 	];
 	for change in changes {
 		let equalizer =
-			one_band(&[("type", PEAKING), ("frequency", 200.0), ("gain", -12.0)]);
+			one_band(&[("type", PEAKING), ("frequency_hz", 200.0), ("gain_db", -12.0)]);
 		let mut effect = equalizer.create_effect();
 		effect.prepare(BLOCK_SIZE);
 		let mut output = sine(200.0, 0.1, 0.5);
@@ -205,14 +206,14 @@ fn bands_at_0_db_pass_every_sample_unchanged() {
 
 #[test]
 fn band_that_leaves_and_returns_to_0_db_never_clicks() {
-	let equalizer = one_band(&[("type", PEAKING), ("frequency", 200.0)]);
+	let equalizer = one_band(&[("type", PEAKING), ("frequency_hz", 200.0)]);
 	let mut effect = equalizer.create_effect();
 	effect.prepare(BLOCK_SIZE);
 	let mut output = sine(200.0, 0.1, 1.0);
 	for (index, block) in output.chunks_mut(BLOCK_SIZE).enumerate() {
 		match index {
-			20 => set(&equalizer, "band_1_gain", 24.0),
-			50 => set(&equalizer, "band_1_gain", 0.0),
+			20 => set(&equalizer, "band_1_gain_db", 24.0),
+			50 => set(&equalizer, "band_1_gain_db", 0.0),
 			_ => {},
 		}
 		effect.process(block);

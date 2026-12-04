@@ -38,7 +38,7 @@ pub(super) fn detector_parameters() -> [Parameter; 4] {
 			.described("The level that the effect compares with its threshold.")
 			.describing_options(DETECTOR_DESCRIPTIONS),
 		Parameter::number(
-			"rms_window",
+			"rms_window_ms",
 			"RMS window",
 			Unit::Milliseconds,
 			(1.0, 300.0),
@@ -49,13 +49,13 @@ pub(super) fn detector_parameters() -> [Parameter; 4] {
 		.in_group("Detection")
 		.described("RMS only. How long the power average takes to follow: after this time, it moved 63% of the way. A short window follows fast, and a long one is smoother."),
 		filter(
-			"detector_high_pass",
+			"detector_high_pass_hz",
 			"High pass",
 			LOWEST_HERTZ,
 			"Only the detector hears the signal through this high pass of 12 dB per octave, so rumble and plosives do not trigger it. The output keeps the full signal. At 20 Hz, it is off.",
 		),
 		filter(
-			"detector_low_pass",
+			"detector_low_pass_hz",
 			"Low pass",
 			HIGHEST_HERTZ,
 			"Only the detector hears the signal through this low pass of 12 dB per octave, so hiss and sibilance do not trigger it. The output keeps the full signal. At 20000 Hz, it is off.",
@@ -65,7 +65,7 @@ pub(super) fn detector_parameters() -> [Parameter; 4] {
 
 pub(super) fn lookahead_parameter(minimum: f32, default: f32) -> Parameter {
 	let range = (minimum, MAX_LOOKAHEAD_MILLISECONDS);
-	Parameter::number("lookahead", "Lookahead", Unit::Milliseconds, range, default)
+	Parameter::number("lookahead_ms", "Lookahead", Unit::Milliseconds, range, default)
 		.in_group("Timing")
 		.described("The detector hears the signal this long before the output, so that the gain changes before a loud start arrives. It adds the same latency.")
 		.changing_latency()
@@ -79,13 +79,13 @@ pub(super) fn level_parameters() -> [Parameter; 2] {
 	};
 	[
 		level(
-			"wet",
+			"wet_db",
 			"Wet",
 			0.0,
 			"The level of the processed signal in the output. At -60 dB, it is silent.",
 		),
 		level(
-			"dry",
+			"dry_db",
 			"Dry",
 			SILENT_DECIBELS,
 			"The level of the unprocessed signal, delayed by the lookahead, that is added to the output. At -60 dB, it is silent. Raise it for parallel processing, which keeps the quiet details.",

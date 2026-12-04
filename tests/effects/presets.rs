@@ -33,7 +33,7 @@ fn a_changed_value_is_no_longer_the_preset() {
 	let voice = &EffectKind::Compressor.presets()[1];
 	state.apply_preset(voice);
 
-	set(&state, "threshold", -21.0);
+	set(&state, "threshold_dbfs", -21.0);
 
 	assert_eq!(state.applied_preset(), None);
 }

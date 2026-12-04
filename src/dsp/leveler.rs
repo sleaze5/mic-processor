@@ -9,7 +9,7 @@ use super::{
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
 		Parameter::number(
-			"target",
+			"target_lufs",
 			"Target loudness",
 			Unit::LoudnessUnitsFullScale,
 			(-36.0, -10.0),
@@ -18,7 +18,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.in_group("Level")
 		.described("The loudness that the leveler steers the voice toward. It measures the loudness over the last 400 ms of voice, without the pauses, as ITU-R BS.1770 describes, which weights the frequencies like the ear. -20 LUFS suits a voice before a compressor, and streams often end near -14 to -16 LUFS."),
 		Parameter::number(
-			"maximum_boost",
+			"maximum_boost_db",
 			"Maximum boost",
 			Unit::Decibels,
 			(0.0, 24.0),
@@ -26,19 +26,19 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.in_group("Level")
 		.described("The most that the leveler raises the voice. A lower value keeps it from raising the room noise of a quiet voice."),
-		Parameter::number("maximum_cut", "Maximum cut", Unit::Decibels, (0.0, 24.0), 12.0)
+		Parameter::number("maximum_cut_db", "Maximum cut", Unit::Decibels, (0.0, 24.0), 12.0)
 			.in_group("Level")
 			.described("The most that the leveler lowers the voice."),
-		Parameter::number("boost_time", "Boost time", Unit::Seconds, (0.5, 20.0), 3.0)
+		Parameter::number("boost_time_s", "Boost time", Unit::Seconds, (0.5, 20.0), 3.0)
 			.logarithmic()
 			.in_group("Timing")
 			.described("How fast the gain rises toward the target. After this time, it moved 63% of the way. A long time sounds natural, and a short time follows a voice that moves away from the microphone faster."),
-		Parameter::number("cut_time", "Cut time", Unit::Seconds, (0.2, 20.0), 1.0)
+		Parameter::number("cut_time_s", "Cut time", Unit::Seconds, (0.2, 20.0), 1.0)
 			.logarithmic()
 			.in_group("Timing")
 			.described("How fast the gain falls toward the target. After this time, it moved 63% of the way. It is usually shorter than Boost time, so that a loud voice does not stay loud for long. The compressor and the limiter after the leveler catch short peaks."),
 		Parameter::number(
-			"freeze_below",
+			"freeze_below_lufs",
 			"Freeze below",
 			Unit::LoudnessUnitsFullScale,
 			(-70.0, -20.0),
@@ -60,7 +60,11 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Gentle",
 		description: "Evens out the distance to the microphone over several seconds.",
-		values: &[("boost_time", 6.0), ("cut_time", 2.0), ("maximum_boost", 9.0)],
+		values: &[
+			("boost_time_s", 6.0),
+			("cut_time_s", 2.0),
+			("maximum_boost_db", 9.0),
+		],
 	},
 	Preset {
 		name: "Voice",
@@ -70,7 +74,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Fast",
 		description: "Follows a voice that moves a lot. It can sound like pumping.",
-		values: &[("boost_time", 1.0), ("cut_time", 0.4)],
+		values: &[("boost_time_s", 1.0), ("cut_time_s", 0.4)],
 	},
 ];
 

@@ -11,7 +11,7 @@ use super::{
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
 		Parameter::number(
-			"input_gain",
+			"input_gain_db",
 			"Input gain",
 			Unit::Decibels,
 			(-24.0, 36.0),
@@ -20,7 +20,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.in_group("Level")
 		.described("Multiplies the signal before the limiter. A higher gain pushes more peaks into the ceiling, which makes the voice louder and denser."),
 		Parameter::number(
-			"ceiling",
+			"ceiling_dbtp",
 			"Ceiling",
 			Unit::DecibelsTruePeak,
 			(-30.0, 0.0),
@@ -29,7 +29,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.in_group("Level")
 		.described("The highest level that the output reaches, including the peaks between samples, which the limiter finds at 8 points per sample as ITU-R BS.1770 describes. A later resampler of Windows can still make new peaks slightly above it, so -1 dBTP leaves room."),
 		Parameter::number(
-			"release",
+			"release_ms",
 			"Release",
 			Unit::Milliseconds,
 			(1.0, 5000.0),
@@ -63,15 +63,19 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Loud and clear",
 		description: "Raises the voice by 6 dB into the ceiling.",
-		values: &[("input_gain", 6.0), ("release", 60.0), ("automatic_release", 1.0)],
+		values: &[
+			("input_gain_db", 6.0),
+			("release_ms", 60.0),
+			("automatic_release", 1.0),
+		],
 	},
 	Preset {
 		name: "Streaming",
 		description: "Raises the voice by 3 dB, and keeps 2 dB below full scale for encoders.",
 		values: &[
-			("input_gain", 3.0),
-			("ceiling", -2.0),
-			("release", 150.0),
+			("input_gain_db", 3.0),
+			("ceiling_dbtp", -2.0),
+			("release_ms", 150.0),
 			("automatic_release", 1.0),
 		],
 	},

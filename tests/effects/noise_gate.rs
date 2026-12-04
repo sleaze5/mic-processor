@@ -15,7 +15,8 @@ fn level_at(output: &[f32], seconds: f64) -> f64 {
 
 #[test]
 fn gate_lowers_quiet_sound_by_its_range_and_passes_loud_sound() {
-	let parameters = [("threshold", -40.0), ("range", 30.0), ("hysteresis", 0.0)];
+	let parameters =
+		[("threshold_dbfs", -40.0), ("range_db", 30.0), ("hysteresis_db", 0.0)];
 
 	let quiet = gated(&parameters, &[(-41.0, 3.0)]);
 	let loud = gated(&parameters, &[(-39.0, 3.0)]);
@@ -28,10 +29,10 @@ fn gate_lowers_quiet_sound_by_its_range_and_passes_loud_sound() {
 fn expander_lowers_quiet_sound_in_proportion_up_to_its_range() {
 	let parameters = [
 		("mode", 1.0),
-		("threshold", -40.0),
+		("threshold_dbfs", -40.0),
 		("ratio", 3.0),
-		("range", 30.0),
-		("hysteresis", 0.0),
+		("range_db", 30.0),
+		("hysteresis_db", 0.0),
 	];
 	for (input, expected) in
 		[(-40.0, -40.0), (-45.0, -55.0), (-50.0, -70.0), (-70.0, -100.0)]
@@ -44,8 +45,12 @@ fn expander_lowers_quiet_sound_in_proportion_up_to_its_range() {
 
 #[test]
 fn hysteresis_keeps_an_open_gate_open_below_the_threshold() {
-	let parameters =
-		[("threshold", -40.0), ("hysteresis", -6.0), ("hold", 0.0), ("range", 30.0)];
+	let parameters = [
+		("threshold_dbfs", -40.0),
+		("hysteresis_db", -6.0),
+		("hold_ms", 0.0),
+		("range_db", 30.0),
+	];
 
 	// -44 dBFS lies between the -46 dBFS closing level and the threshold.
 	let opened_before = gated(&parameters, &[(-30.0, 1.0), (-44.0, 3.0)]);
@@ -58,11 +63,11 @@ fn hysteresis_keeps_an_open_gate_open_below_the_threshold() {
 #[test]
 fn hold_keeps_the_gate_open_for_its_time() {
 	let parameters = [
-		("threshold", -40.0),
-		("hysteresis", 0.0),
-		("hold", 500.0),
-		("release", 5.0),
-		("range", 60.0),
+		("threshold_dbfs", -40.0),
+		("hysteresis_db", 0.0),
+		("hold_ms", 500.0),
+		("release_ms", 5.0),
+		("range_db", 60.0),
 	];
 
 	let output = gated(&parameters, &[(0.0, 0.5), (-60.0, 2.0)]);
@@ -77,10 +82,10 @@ fn lookahead_passes_the_first_peak() {
 	let first_peak = |lookahead| {
 		let output = gated(
 			&[
-				("threshold", -40.0),
-				("range", 60.0),
-				("attack", 1.0),
-				("lookahead", lookahead),
+				("threshold_dbfs", -40.0),
+				("range_db", 60.0),
+				("attack_ms", 1.0),
+				("lookahead_ms", lookahead),
 			],
 			&[(-80.0, 1.0), (0.0, 0.1)],
 		);
@@ -95,8 +100,12 @@ fn lookahead_passes_the_first_peak() {
 #[test]
 fn transfer_curve_is_the_response_of_the_audio() {
 	for mode in [0.0, 1.0] {
-		let parameters =
-			[("mode", mode), ("threshold", -40.0), ("ratio", 2.5), ("range", 30.0)];
+		let parameters = [
+			("mode", mode),
+			("threshold_dbfs", -40.0),
+			("ratio", 2.5),
+			("range_db", 30.0),
+		];
 		let gate = effect_with(EffectKind::NoiseGate, &parameters);
 		for input in [-70.0, -50.0, -41.0, -39.0, -10.0] {
 			let curve = gate.transfer_decibels(input).expect("it has a curve");
@@ -111,11 +120,11 @@ fn transfer_curve_is_the_response_of_the_audio() {
 fn detector_filters_decide_what_opens_the_gate_and_never_color_the_output() {
 	// 100 Hz and 10 kHz lie 3 octaves, or 36 dB, outside the filters.
 	let parameters = [
-		("threshold", -30.0),
-		("range", 60.0),
-		("hysteresis", 0.0),
-		("detector_high_pass", 800.0),
-		("detector_low_pass", 1250.0),
+		("threshold_dbfs", -30.0),
+		("range_db", 60.0),
+		("hysteresis_db", 0.0),
+		("detector_high_pass_hz", 800.0),
+		("detector_low_pass_hz", 1250.0),
 	];
 	for (frequency, expected) in [(100.0, -70.0), (1000.0, -10.0), (10_000.0, -70.0)] {
 		let gate = effect_with(EffectKind::NoiseGate, &parameters);

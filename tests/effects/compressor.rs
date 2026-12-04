@@ -13,7 +13,7 @@ fn steady_output_decibels(parameters: &[(&str, f32)], input_decibels: f64) -> f6
 
 #[test]
 fn steady_levels_follow_the_threshold_and_the_ratio() {
-	let hard_knee = [("threshold", -20.0), ("ratio", 4.0), ("knee", 0.0)];
+	let hard_knee = [("threshold_dbfs", -20.0), ("ratio", 4.0), ("knee_db", 0.0)];
 	for (input, expected) in [
 		(-40.0, -40.0),
 		(-20.0, -20.0),
@@ -29,7 +29,7 @@ fn steady_levels_follow_the_threshold_and_the_ratio() {
 #[test]
 fn knee_compresses_a_quarter_of_the_slope_at_the_threshold() {
 	// At the threshold, slope * knee / 8 = 0.75 * 12 / 8 dB.
-	let soft_knee = [("threshold", -20.0), ("ratio", 4.0), ("knee", 12.0)];
+	let soft_knee = [("threshold_dbfs", -20.0), ("ratio", 4.0), ("knee_db", 12.0)];
 
 	assert_decibels(steady_output_decibels(&soft_knee, -20.0), -21.125, 0.02);
 	assert_decibels(steady_output_decibels(&soft_knee, -26.0), -26.0, 0.02);
@@ -38,14 +38,14 @@ fn knee_compresses_a_quarter_of_the_slope_at_the_threshold() {
 
 #[test]
 fn makeup_wet_and_dry_set_the_output_level() {
-	let base = [("threshold", -20.0), ("ratio", 4.0), ("knee", 0.0)];
+	let base = [("threshold_dbfs", -20.0), ("ratio", 4.0), ("knee_db", 0.0)];
 	for (extra, expected) in [
-		(&[("makeup", 6.0)][..], -11.0),
+		(&[("makeup_gain_db", 6.0)][..], -11.0),
 		// Half of the 15 dB that full scale loses.
 		(&[("automatic_makeup", 1.0)], -9.5),
-		(&[("wet", -60.0), ("dry", -3.0)], -11.0),
+		(&[("wet_db", -60.0), ("dry_db", -3.0)], -11.0),
 		// The amplitudes of -17 dB and -8 dB summed.
-		(&[("dry", 0.0)], -5.366),
+		(&[("dry_db", 0.0)], -5.366),
 	] {
 		let parameters = [&base[..], extra].concat();
 
@@ -56,11 +56,11 @@ fn makeup_wet_and_dry_set_the_output_level() {
 #[test]
 fn attack_and_release_reach_63_percent_in_their_time() {
 	let parameters = [
-		("threshold", -20.0),
+		("threshold_dbfs", -20.0),
 		("ratio", 2.0),
-		("knee", 0.0),
-		("attack", 50.0),
-		("release", 200.0),
+		("knee_db", 0.0),
+		("attack_ms", 50.0),
+		("release_ms", 200.0),
 	];
 	let compressor = effect_with(EffectKind::Compressor, &parameters);
 	// The loud part is reduced by 10 dB.
@@ -79,9 +79,9 @@ fn automatic_release_holds_longer_after_a_long_passage() {
 		let compressor = effect_with(
 			EffectKind::Compressor,
 			&[
-				("threshold", -20.0),
-				("knee", 0.0),
-				("release", 50.0),
+				("threshold_dbfs", -20.0),
+				("knee_db", 0.0),
+				("release_ms", 50.0),
 				("automatic_release", automatic_release),
 			],
 		);
@@ -100,12 +100,12 @@ fn rms_detector_reads_a_sine_3_db_below_its_peak() {
 		let compressor = effect_with(
 			EffectKind::Compressor,
 			&[
-				("threshold", -20.0),
+				("threshold_dbfs", -20.0),
 				("ratio", 100.0),
-				("knee", 0.0),
+				("knee_db", 0.0),
 				("detector", detector),
-				("rms_window", 100.0),
-				("release", 1000.0),
+				("rms_window_ms", 100.0),
+				("release_ms", 1000.0),
 			],
 		);
 		process(&compressor, &crate::measurement::sine(1000.0, 1.0, 3.0));
@@ -123,11 +123,11 @@ fn lookahead_delays_the_signal_and_catches_the_first_peak() {
 		let compressor = effect_with(
 			EffectKind::Compressor,
 			&[
-				("threshold", -20.0),
+				("threshold_dbfs", -20.0),
 				("ratio", 100.0),
-				("knee", 0.0),
-				("attack", 1.0),
-				("lookahead", lookahead),
+				("knee_db", 0.0),
+				("attack_ms", 1.0),
+				("lookahead_ms", lookahead),
 			],
 		);
 		let output = process(&compressor, &steps(&[(-60.0, 0.5), (0.0, 0.5)]));
@@ -146,7 +146,7 @@ fn lookahead_delays_the_signal_and_catches_the_first_peak() {
 
 #[test]
 fn transfer_curve_is_the_response_of_the_audio() {
-	let parameters = [("threshold", -30.0), ("ratio", 3.0), ("knee", 10.0)];
+	let parameters = [("threshold_dbfs", -30.0), ("ratio", 3.0), ("knee_db", 10.0)];
 	let compressor = effect_with(EffectKind::Compressor, &parameters);
 	for input in [-50.0, -33.0, -30.0, -27.0, -10.0] {
 		let curve = compressor.transfer_decibels(input).expect("it has a curve");
@@ -162,12 +162,12 @@ fn detector_high_pass_keeps_rumble_from_compressing() {
 		let compressor = effect_with(
 			EffectKind::Compressor,
 			&[
-				("threshold", -20.0),
+				("threshold_dbfs", -20.0),
 				("ratio", 100.0),
-				("knee", 0.0),
+				("knee_db", 0.0),
 				("detector", 1.0),
-				("rms_window", 300.0),
-				("detector_high_pass", high_pass),
+				("rms_window_ms", 300.0),
+				("detector_high_pass_hz", high_pass),
 			],
 		);
 		process(&compressor, &crate::measurement::sine(50.0, 1.0, 3.0));

@@ -21,7 +21,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 				"What happens below the threshold. Gate lowers the sound by Range. Expander lowers it by Ratio, up to Range, which sounds more natural.",
 			),
 		Parameter::number(
-			"threshold",
+			"threshold_dbfs",
 			"Threshold",
 			Unit::DecibelsFullScale,
 			(-90.0, 0.0),
@@ -30,7 +30,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		.in_group("Curve")
 		.described("The gate opens when the detected level reaches this level. Set it between the level of the room noise and the quietest parts of the voice."),
 		Parameter::number(
-			"hysteresis",
+			"hysteresis_db",
 			"Hysteresis",
 			Unit::Decibels,
 			(-24.0, 0.0),
@@ -45,18 +45,18 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			.active_when("mode", EXPANDER)
 			.in_group("Curve")
 			.described("Expander only. Each dB below the threshold comes out this many dB below it. At 3:1, a level 10 dB below the threshold comes out 30 dB below it, so it is lowered by 20 dB."),
-		Parameter::number("range", "Range", Unit::Decibels, (0.0, 90.0), 40.0)
+		Parameter::number("range_db", "Range", Unit::Decibels, (0.0, 90.0), 40.0)
 			.in_group("Curve")
 			.described("The most that the gate lowers the sound. A gate with 40 dB lowers closed sound by 40 dB. A smaller range keeps some room sound, which sounds more natural."),
-		Parameter::number("attack", "Attack", Unit::Milliseconds, (0.1, 200.0), 2.0)
+		Parameter::number("attack_ms", "Attack", Unit::Milliseconds, (0.1, 200.0), 2.0)
 			.logarithmic()
 			.in_group("Timing")
 			.described("How fast the gate opens. After this time, 63% of the attenuation is gone. A short attack keeps the start of words. Below 1 ms, it can click on low sounds."),
-		Parameter::number("hold", "Hold", Unit::Milliseconds, (0.0, 2000.0), 100.0)
+		Parameter::number("hold_ms", "Hold", Unit::Milliseconds, (0.0, 2000.0), 100.0)
 			.in_group("Timing")
 			.described("How long the gate stays open after the level falls below the closing level, so that it does not close between syllables."),
 		Parameter::number(
-			"release",
+			"release_ms",
 			"Release",
 			Unit::Milliseconds,
 			(5.0, 5000.0),
@@ -91,37 +91,37 @@ pub(super) const PRESETS: &[Preset] = &[
 		description: "Lowers quiet room sound by up to 12 dB between words.",
 		values: &[
 			("mode", 1.0),
-			("threshold", -55.0),
+			("threshold_dbfs", -55.0),
 			("ratio", 2.0),
-			("range", 12.0),
-			("attack", 2.0),
-			("hold", 100.0),
-			("release", 250.0),
+			("range_db", 12.0),
+			("attack_ms", 2.0),
+			("hold_ms", 100.0),
+			("release_ms", 250.0),
 		],
 	},
 	Preset {
 		name: "Room noise",
 		description: "Closes on steady room noise, such as a fan, and ignores rumble.",
 		values: &[
-			("threshold", -45.0),
-			("hysteresis", -6.0),
-			("range", 24.0),
-			("attack", 1.0),
-			("hold", 150.0),
-			("release", 200.0),
-			("detector_high_pass", 100.0),
+			("threshold_dbfs", -45.0),
+			("hysteresis_db", -6.0),
+			("range_db", 24.0),
+			("attack_ms", 1.0),
+			("hold_ms", 150.0),
+			("release_ms", 200.0),
+			("detector_high_pass_hz", 100.0),
 		],
 	},
 	Preset {
 		name: "Hard gate",
 		description: "Silences everything between words. Speak close to the microphone.",
 		values: &[
-			("threshold", -40.0),
-			("hysteresis", -4.0),
-			("range", 80.0),
-			("attack", 0.5),
-			("hold", 80.0),
-			("release", 80.0),
+			("threshold_dbfs", -40.0),
+			("hysteresis_db", -4.0),
+			("range_db", 80.0),
+			("attack_ms", 0.5),
+			("hold_ms", 80.0),
+			("release_ms", 80.0),
 		],
 	},
 ];

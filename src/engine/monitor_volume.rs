@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "f32", into = "f32")]
+#[serde(from = "f32", into = "f32")]
 pub struct MonitorVolume(f32);
 
 impl MonitorVolume {
@@ -24,15 +24,9 @@ impl MonitorVolume {
 	}
 }
 
-impl TryFrom<f32> for MonitorVolume {
-	type Error = String;
-
-	fn try_from(decibels: f32) -> Result<Self, Self::Error> {
-		if (Self::LOWEST_DECIBELS..=Self::HIGHEST_DECIBELS).contains(&decibels) {
-			Ok(Self(decibels))
-		} else {
-			Err(format!("{decibels} dB is outside the monitoring volume"))
-		}
+impl From<f32> for MonitorVolume {
+	fn from(decibels: f32) -> Self {
+		Self::nearest(decibels)
 	}
 }
 

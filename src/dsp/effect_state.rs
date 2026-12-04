@@ -87,7 +87,7 @@ impl EffectKind {
 		}
 	}
 
-	fn parameters(self) -> &'static [Parameter] {
+	pub fn parameters(self) -> &'static [Parameter] {
 		match self {
 			Self::Preamp => &preamp::PARAMETERS,
 			Self::Compressor => &compressor::PARAMETERS,

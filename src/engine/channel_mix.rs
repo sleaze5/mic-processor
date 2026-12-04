@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 const RAMPS_PER_SECOND: u32 = 50;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "Vec<f32>", into = "Vec<f32>")]
+#[serde(from = "Vec<f32>", into = "Vec<f32>")]
 pub struct ChannelMix {
 	weights: Vec<f32>,
 }
@@ -33,6 +33,17 @@ impl ChannelMix {
 			Some(channel_index) => Err(InvalidChannelWeight { channel_index }),
 			None => Ok(Self { weights }),
 		}
+	}
+
+	/// Clamps each weight into its range. An invalid weight becomes 0.
+	pub fn nearest(weights: Vec<f32>) -> Self {
+		let weights = weights
+			.into_iter()
+			.map(|weight| {
+				if weight.is_nan() { 0.0 } else { weight.clamp(0.0, Self::MAX_WEIGHT) }
+			})
+			.collect();
+		Self { weights }
 	}
 
 	pub fn weights(&self) -> &[f32] {
@@ -143,11 +154,9 @@ impl ChannelMixer {
 	}
 }
 
-impl TryFrom<Vec<f32>> for ChannelMix {
-	type Error = InvalidChannelWeight;
-
-	fn try_from(weights: Vec<f32>) -> Result<Self, Self::Error> {
-		Self::from_weights(weights)
+impl From<Vec<f32>> for ChannelMix {
+	fn from(weights: Vec<f32>) -> Self {
+		Self::nearest(weights)
 	}
 }
 

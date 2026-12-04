@@ -35,7 +35,7 @@ fn export_names_its_format_and_versions() {
 	assert_eq!(exported["format"], "mic-processor-profiles");
 	assert_eq!(exported["version"], 1);
 	assert_eq!(exported["profiles"][0]["name"], "Stream");
-	assert_eq!(exported["profiles"][0]["version"], 3);
+	assert_eq!(exported["profiles"][0]["version"], 4);
 	assert_eq!(exported["profiles"][0]["effects"][0]["kind"], "preamp");
 }
 
@@ -52,7 +52,7 @@ fn older_profiles_inside_an_export_are_migrated() {
 
 	let parsed = parse_profiles(text, None).unwrap();
 
-	assert_eq!(parsed[0].profile.effects[0].parameters["hysteresis"], -6.0);
+	assert_eq!(parsed[0].profile.effects[0].parameters["hysteresis_db"], -6.0);
 	assert_eq!(parsed[0].profile.channel_mix, None);
 }
 

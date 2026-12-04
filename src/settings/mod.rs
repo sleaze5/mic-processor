@@ -14,7 +14,7 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 9;
+const SETTINGS_VERSION: u32 = 10;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -24,34 +24,58 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_default_while_running,
 	add_output_mute,
 	add_mute_shortcut,
+	rename_keys,
 ];
+
+/// The key before version 10 and the key after it.
+const RENAMED_KEYS: [(&str, &str); 8] = [
+	("input", "input_device_id"),
+	("cable", "output_cable"),
+	("block_size", "block_size_samples"),
+	("monitor", "monitor_device_id"),
+	("profile", "profile_name"),
+	("monitor_volume", "monitor_volume_db"),
+	("keeps_full_volume", "keeps_virtual_microphone_at_full_volume"),
+	("is_default_while_running", "is_virtual_microphone_default_while_running"),
+];
+const RENAMED_CABLE_KEYS: [(&str, &str); 2] =
+	[("output", "output_device_id"), ("virtual_microphone", "virtual_microphone_id")];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(deserialize_with = "deserialize_or_default", rename = "input_device_id")]
 	pub input: Option<EndpointId>,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub capture_mode: CaptureMode,
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(deserialize_with = "deserialize_or_default", rename = "output_cable")]
 	pub cable: Option<Cable>,
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "block_size_samples"
+	)]
 	pub block_size: BlockSize,
 	/// Only versions before 3 stored it here.
 	#[serde(deserialize_with = "deserialize_or_default", skip_serializing)]
 	pub channel_mix: Option<ChannelMix>,
 	/// `None` follows the default playback device.
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(deserialize_with = "deserialize_or_default", rename = "monitor_device_id")]
 	pub monitor: Option<EndpointId>,
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(deserialize_with = "deserialize_or_default", rename = "profile_name")]
 	pub profile: Option<String>,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub signal_view: SignalView,
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(deserialize_with = "deserialize_or_default", rename = "monitor_volume_db")]
 	pub monitor_volume: MonitorVolume,
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "keeps_virtual_microphone_at_full_volume"
+	)]
 	pub keeps_full_volume: bool,
-	#[serde(deserialize_with = "deserialize_or_default")]
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "is_virtual_microphone_default_while_running"
+	)]
 	pub is_default_while_running: bool,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub is_output_muted: bool,
@@ -130,4 +154,20 @@ fn add_full_volume(mut document: Map<String, Value>) -> Map<String, Value> {
 fn add_monitor_volume(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("monitor_volume".to_owned(), Value::from(0.0));
 	document
+}
+
+fn rename_keys(mut document: Map<String, Value>) -> Map<String, Value> {
+	rename(&mut document, &RENAMED_KEYS);
+	if let Some(Value::Object(cable)) = document.get_mut("output_cable") {
+		rename(cable, &RENAMED_CABLE_KEYS);
+	}
+	document
+}
+
+fn rename(document: &mut Map<String, Value>, renamed_keys: &[(&str, &str)]) {
+	for (old, new) in renamed_keys {
+		if let Some(value) = document.remove(*old) {
+			document.insert((*new).to_owned(), value);
+		}
+	}
 }

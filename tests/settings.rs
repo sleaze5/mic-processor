@@ -75,20 +75,20 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 9,
-			"input": "{0.0.1.00000000}.{microphone}",
+			"version": 10,
+			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
-			"cable": {
-				"output": "{0.0.0.00000000}.{cable-input}",
-				"virtual_microphone": "{0.0.1.00000000}.{cable-output}",
+			"output_cable": {
+				"output_device_id": "{0.0.0.00000000}.{cable-input}",
+				"virtual_microphone_id": "{0.0.1.00000000}.{cable-output}",
 			},
-			"block_size": 960,
-			"monitor": "{0.0.0.00000000}.{headphones}",
-			"profile": "Stream",
+			"block_size_samples": 960,
+			"monitor_device_id": "{0.0.0.00000000}.{headphones}",
+			"profile_name": "Stream",
 			"signal_view": "spectrum",
-			"monitor_volume": -12.5,
-			"keeps_full_volume": true,
-			"is_default_while_running": true,
+			"monitor_volume_db": -12.5,
+			"keeps_virtual_microphone_at_full_volume": true,
+			"is_virtual_microphone_default_while_running": true,
 			"is_output_muted": true,
 			"mute_shortcut": "Ctrl+Shift+M",
 		})
@@ -119,19 +119,84 @@ fn version_1_file_keeps_its_settings_and_its_channel_mix() {
 }
 
 #[test]
-fn invalid_field_gets_its_default_and_keeps_the_others() {
-	let directory = TestDirectory::new("invalid-field");
+fn value_outside_its_range_gets_the_nearest_valid_value() {
+	let directory = TestDirectory::new("out-of-range");
 	fs::write(
 		directory.file("settings.json"),
-		r#"{ "version": 1, "capture_mode": "exclusive", "block_size": 1000, "channel_mix": [50, 150] }"#,
+		r#"{ "version": 1, "capture_mode": "exclusive", "block_size": 1000, "channel_mix": [50, 150, -5] }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(settings.block_size, BlockSize::try_from(1024).unwrap());
+	assert_eq!(
+		settings.channel_mix,
+		Some(ChannelMix::from_weights(vec![50.0, 100.0, 0.0]).unwrap())
+	);
+	assert_eq!(settings.capture_mode, CaptureMode::Exclusive);
+}
+
+#[test]
+fn field_of_the_wrong_type_gets_its_default_and_keeps_the_others() {
+	let directory = TestDirectory::new("wrong-type");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 10, "capture_mode": "exclusive", "block_size_samples": "large", "is_output_muted": 1 }"#,
 	)
 	.unwrap();
 
 	let settings = SettingsFile::in_directory(directory.path()).load();
 
 	assert_eq!(settings.block_size, BlockSize::default());
-	assert_eq!(settings.channel_mix, None);
+	assert!(!settings.is_output_muted);
 	assert_eq!(settings.capture_mode, CaptureMode::Exclusive);
+}
+
+#[test]
+fn saved_file_has_every_field_also_at_its_default() {
+	let directory = TestDirectory::new("defaults");
+
+	SettingsFile::in_directory(directory.path()).save(&Settings::default()).unwrap();
+
+	let saved: serde_json::Value = serde_json::from_str(
+		&fs::read_to_string(directory.file("settings.json")).unwrap(),
+	)
+	.unwrap();
+	assert_eq!(saved.as_object().unwrap().len(), 13, "{saved}");
+	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
+	assert_eq!(saved["block_size_samples"], 480);
+	assert_eq!(saved["is_output_muted"], false);
+}
+
+#[test]
+fn version_9_file_keeps_its_settings_under_the_new_keys() {
+	let directory = TestDirectory::new("version-9");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 9, "input": "microphone", "cable": { "output": "cable-input", "virtual_microphone": "cable-output" }, "block_size": 960, "monitor": "headphones", "profile": "Stream", "monitor_volume": -6.0, "keeps_full_volume": true, "is_default_while_running": true }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(
+		settings,
+		Settings {
+			input: Some(EndpointId::new("microphone")),
+			cable: Some(Cable {
+				output: EndpointId::new("cable-input"),
+				virtual_microphone: Some(EndpointId::new("cable-output")),
+			}),
+			block_size: BlockSize::try_from(960).unwrap(),
+			monitor: Some(EndpointId::new("headphones")),
+			profile: Some("Stream".to_owned()),
+			monitor_volume: MonitorVolume::nearest(-6.0),
+			keeps_full_volume: true,
+			is_default_while_running: true,
+			..Settings::default()
+		}
+	);
 }
 
 #[test]
@@ -177,7 +242,7 @@ fn version_3_file_shows_the_waveform() {
 }
 
 #[test]
-fn monitor_volume_outside_its_range_gets_the_default() {
+fn monitor_volume_outside_its_range_gets_the_nearest_volume() {
 	let directory = TestDirectory::new("monitor-volume");
 	fs::write(
 		directory.file("settings.json"),
@@ -187,6 +252,6 @@ fn monitor_volume_outside_its_range_gets_the_default() {
 
 	let settings = SettingsFile::in_directory(directory.path()).load();
 
-	assert_eq!(settings.monitor_volume, MonitorVolume::default());
+	assert_eq!(settings.monitor_volume, MonitorVolume::nearest(0.0));
 	assert_eq!(settings.block_size, BlockSize::try_from(960).unwrap());
 }
