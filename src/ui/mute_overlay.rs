@@ -8,9 +8,12 @@ use gpui::{
 use super::{icons, native_handle, theme, windows_text_scale};
 
 const SHOWN_FOR: Duration = Duration::from_millis(1200);
+/// A change while the overlay shows hides it this long first, so that the change
+/// is visible and the new state is drawn before it shows.
+const REPLACE_GAP: Duration = Duration::from_millis(80);
 
-/// Shows the new mute state in the middle of the screen, above games in a window
-/// or borderless.
+/// Shows the new mute state centered, three quarters down the screen, above games
+/// in a window or borderless.
 pub fn show(
 	previous: Option<WindowHandle<MuteOverlay>>,
 	is_muted: bool,
@@ -66,10 +69,22 @@ impl MuteOverlay {
 		let rem_size = window.rem_size();
 		let width = f32::from(theme::MUTE_OVERLAY_WIDTH.to_pixels(rem_size).ceil());
 		let height = f32::from(theme::MUTE_OVERLAY_HEIGHT.to_pixels(rem_size).ceil());
-		handle.show_overlay(width as i16, height as i16);
+		let was_visible = handle.is_visible();
+		if was_visible {
+			handle.hide();
+		}
 		self.shown_count = self.shown_count.wrapping_add(1);
 		let shown_count = self.shown_count;
 		cx.spawn(async move |this, cx| {
+			if was_visible {
+				cx.background_executor().timer(REPLACE_GAP).await;
+				let is_latest =
+					this.read_with(cx, |overlay, _| overlay.shown_count == shown_count);
+				if !is_latest.unwrap_or(false) {
+					return;
+				}
+			}
+			handle.show_overlay(width as i16, height as i16);
 			cx.background_executor().timer(SHOWN_FOR).await;
 			let is_latest =
 				this.read_with(cx, |overlay, _| overlay.shown_count == shown_count);
@@ -84,9 +99,9 @@ impl MuteOverlay {
 impl Render for MuteOverlay {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
 		let (glyph, color, text) = if self.is_muted {
-			(icons::MICROPHONE_OFF, theme::warning(), "Output muted")
+			(icons::MICROPHONE_OFF, theme::warning(), "Muted")
 		} else {
-			(icons::MICROPHONE, theme::text(), "Output unmuted")
+			(icons::MICROPHONE, theme::text(), "Unmuted")
 		};
 		div()
 			.size_full()

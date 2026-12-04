@@ -7,7 +7,7 @@ use mic_processor::engine::{
 };
 use mic_processor::settings::SignalView;
 
-use super::controls::{muted_text, segmented, text_tooltip};
+use super::controls::{Tone, badge, muted_text, segmented, text_tooltip};
 use super::formats::rate_and_channels;
 use super::meter::{decibel_text, level_bar, level_scale};
 use super::spectrum::spectrum_view;
@@ -100,10 +100,23 @@ impl MainWindow {
 					.px_3()
 					.py_3()
 					.child(main_row)
-					.child(match self.controller.engine() {
-						Some(engine) => self.render_route_facts(engine),
-						None => muted_text("The route is not running."),
-					}),
+					.child(
+						div()
+							.flex()
+							.items_center()
+							.gap_3()
+							.when(self.controller.is_output_muted(), |row| {
+								row.child(badge("Muted", Tone::Warning))
+							})
+							.child(
+								match self.controller.engine() {
+									Some(engine) => self.render_route_facts(engine),
+									None => muted_text("The route is not running."),
+								}
+								.flex_1()
+								.min_w_0(),
+							),
+					),
 			)
 	}
 

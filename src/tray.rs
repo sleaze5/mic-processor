@@ -83,7 +83,8 @@ impl WindowHandle {
 		let width = layout.scaled(logical_width.into()).min(area.right - area.left);
 		let height = layout.scaled(logical_height.into()).min(area.bottom - area.top);
 		let x = area.left + (area.right - area.left - width) / 2;
-		let y = area.top + (area.bottom - area.top - height) / 2;
+		let y = (area.top + (area.bottom - area.top) * 3 / 4 - height / 2)
+			.min(area.bottom - height);
 		// SAFETY: A stale handle only fails.
 		unsafe {
 			let style = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);

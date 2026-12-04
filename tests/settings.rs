@@ -40,6 +40,8 @@ fn customized_settings() -> Settings {
 			)
 			.unwrap(),
 		),
+		volumes_before_mute: [(EndpointId::new("{0.0.1.00000000}.{microphone}"), 80.0)]
+			.into(),
 	}
 }
 
@@ -75,7 +77,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 10,
+			"version": 11,
 			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"output_cable": {
@@ -91,6 +93,7 @@ fn saved_file_has_the_versioned_format() {
 			"is_virtual_microphone_default_while_running": true,
 			"is_output_muted": true,
 			"mute_shortcut": "Ctrl+Shift+M",
+			"volumes_before_mute_percent": { "{0.0.1.00000000}.{microphone}": 80.0 },
 		})
 	);
 }
@@ -163,7 +166,7 @@ fn saved_file_has_every_field_also_at_its_default() {
 		&fs::read_to_string(directory.file("settings.json")).unwrap(),
 	)
 	.unwrap();
-	assert_eq!(saved.as_object().unwrap().len(), 13, "{saved}");
+	assert_eq!(saved.as_object().unwrap().len(), 14, "{saved}");
 	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
 	assert_eq!(saved["block_size_samples"], 480);
 	assert_eq!(saved["is_output_muted"], false);
@@ -254,4 +257,22 @@ fn monitor_volume_outside_its_range_gets_the_nearest_volume() {
 
 	assert_eq!(settings.monitor_volume, MonitorVolume::nearest(0.0));
 	assert_eq!(settings.block_size, BlockSize::try_from(960).unwrap());
+}
+
+#[test]
+fn volume_before_mute_outside_its_range_gets_the_nearest_volume() {
+	let directory = TestDirectory::new("volumes-before-mute");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 11, "volumes_before_mute_percent": { "microphone": 150, "cable": -3, "monitor": "loud" } }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(
+		settings.volumes_before_mute,
+		[(EndpointId::new("cable"), 0.0), (EndpointId::new("microphone"), 100.0)]
+			.into()
+	);
 }

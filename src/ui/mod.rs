@@ -223,6 +223,7 @@ struct MainWindow {
 	is_diagnostics_open: bool,
 	// Temporary: finds why the chain card narrows when Diagnostics opens.
 	measured_card_widths: Rc<RefCell<String>>,
+	measured_chain_widths: Rc<RefCell<String>>,
 	logged_card_widths: String,
 	icon_font: SharedString,
 	tray: Option<Tray>,
@@ -309,6 +310,7 @@ impl MainWindow {
 			dragged_band: None,
 			is_diagnostics_open: false,
 			measured_card_widths: Rc::default(),
+			measured_chain_widths: Rc::default(),
 			logged_card_widths: String::new(),
 			icon_font: icon_font.into(),
 			tray,
@@ -322,7 +324,11 @@ impl MainWindow {
 	}
 
 	fn log_card_widths(&mut self) {
-		let measured = self.measured_card_widths.borrow().clone();
+		let measured = format!(
+			"{} chain parts {}",
+			self.measured_card_widths.borrow(),
+			self.measured_chain_widths.borrow()
+		);
 		if measured.is_empty() || measured == self.logged_card_widths {
 			return;
 		}

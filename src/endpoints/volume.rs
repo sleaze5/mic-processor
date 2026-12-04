@@ -8,7 +8,7 @@ use windows::Win32::Media::Audio::Endpoints::{
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::core::{BOOL, GUID};
 
-use volume_changes::{LoweredVolumeFlag, UnmutedFlag};
+use volume_changes::{LoweredVolumeFlag, UnsilencedFlag};
 
 use super::enumeration::create_enumerator;
 use super::{EndpointId, EndpointListError};
@@ -63,20 +63,25 @@ impl FullVolumeKeeper {
 	}
 }
 
+/// Keeps an endpoint muted and at zero volume while it lives.
 pub struct MuteKeeper {
 	endpoint: EndpointId,
 	volume: IAudioEndpointVolume,
 	callback: IAudioEndpointVolumeCallback,
-	is_unmuted: Arc<AtomicBool>,
+	is_unsilenced: Arc<AtomicBool>,
 	last_check: Instant,
+	volume_before: f32,
 }
 
 impl MuteKeeper {
 	pub fn start(endpoint: &EndpointId) -> Result<Self, EndpointListError> {
 		let volume = activate_volume(endpoint)?;
-		let is_unmuted = Arc::new(AtomicBool::new(false));
+		// SAFETY: The interface is valid in this scope.
+		let volume_before = unsafe { volume.GetMasterVolumeLevelScalar() }
+			.map_err(wasapi::WasapiError::from)?;
+		let is_unsilenced = Arc::new(AtomicBool::new(false));
 		let callback: IAudioEndpointVolumeCallback =
-			UnmutedFlag(Arc::clone(&is_unmuted)).into();
+			UnsilencedFlag(Arc::clone(&is_unsilenced)).into();
 		// SAFETY: The volume holds the callback until drop unregisters it.
 		unsafe { volume.RegisterControlChangeNotify(&callback) }
 			.map_err(wasapi::WasapiError::from)?;
@@ -84,10 +89,11 @@ impl MuteKeeper {
 			endpoint: endpoint.clone(),
 			volume,
 			callback,
-			is_unmuted,
+			is_unsilenced,
 			last_check: Instant::now(),
+			volume_before,
 		};
-		keeper.mute()?;
+		keeper.silence()?;
 		Ok(keeper)
 	}
 
@@ -95,21 +101,35 @@ impl MuteKeeper {
 		&self.endpoint
 	}
 
-	/// Returns whether another app had unmuted the endpoint.
+	/// The volume scalar from 0 to 1 that the endpoint had before the keeper started.
+	pub fn volume_before(&self) -> f32 {
+		self.volume_before
+	}
+
+	/// Returns whether another app had unmuted the endpoint or raised its volume.
 	pub fn follow_changes(&mut self) -> bool {
 		let is_check_due = self.last_check.elapsed() >= MUTE_CHECK_INTERVAL;
-		if !self.is_unmuted.swap(false, Relaxed) && !is_check_due {
+		if !self.is_unsilenced.swap(false, Relaxed) && !is_check_due {
 			return false;
 		}
 		self.last_check = Instant::now();
 		// SAFETY: The interface is valid while `self` lives.
-		let is_muted = unsafe { self.volume.GetMute() }.is_ok_and(BOOL::as_bool);
-		// A failure leaves it unmuted until the next check.
-		!is_muted && self.mute().is_ok()
+		let is_silent = unsafe {
+			self.volume.GetMute().is_ok_and(BOOL::as_bool)
+				&& self
+					.volume
+					.GetMasterVolumeLevelScalar()
+					.is_ok_and(|level| level <= 0.0)
+		};
+		// A failure leaves it audible until the next check.
+		!is_silent && self.silence().is_ok()
 	}
 
-	fn mute(&self) -> Result<(), EndpointListError> {
+	fn silence(&self) -> Result<(), EndpointListError> {
 		// SAFETY: The interface is valid while `self` lives.
+		unsafe { self.volume.SetMasterVolumeLevelScalar(0.0, &APP_CONTEXT) }
+			.map_err(wasapi::WasapiError::from)?;
+		// SAFETY: As above.
 		unsafe { self.volume.SetMute(true, &APP_CONTEXT) }
 			.map_err(wasapi::WasapiError::from)?;
 		Ok(())
@@ -124,13 +144,20 @@ impl Drop for MuteKeeper {
 	}
 }
 
-pub fn set_endpoint_muted(
+/// Sets the volume scalar from 0 to 1, when one is given, and unmutes the endpoint.
+pub fn unmute_endpoint(
 	endpoint: &EndpointId,
-	is_muted: bool,
+	volume_scalar: Option<f32>,
 ) -> Result<(), EndpointListError> {
 	let volume = activate_volume(endpoint)?;
-	// SAFETY: The interface is valid in this scope.
-	unsafe { volume.SetMute(is_muted, &APP_CONTEXT) }
+	if let Some(volume_scalar) = volume_scalar {
+		let volume_scalar = volume_scalar.clamp(0.0, 1.0);
+		// SAFETY: The interface is valid in this scope.
+		unsafe { volume.SetMasterVolumeLevelScalar(volume_scalar, &APP_CONTEXT) }
+			.map_err(wasapi::WasapiError::from)?;
+	}
+	// SAFETY: As above.
+	unsafe { volume.SetMute(false, &APP_CONTEXT) }
 		.map_err(wasapi::WasapiError::from)?;
 	Ok(())
 }
@@ -195,9 +222,9 @@ mod volume_changes {
 	}
 
 	#[implement(IAudioEndpointVolumeCallback)]
-	pub(super) struct UnmutedFlag(pub Arc<AtomicBool>);
+	pub(super) struct UnsilencedFlag(pub Arc<AtomicBool>);
 
-	impl IAudioEndpointVolumeCallback_Impl for UnmutedFlag_Impl {
+	impl IAudioEndpointVolumeCallback_Impl for UnsilencedFlag_Impl {
 		fn OnNotify(
 			&self,
 			notification: *mut AUDIO_VOLUME_NOTIFICATION_DATA,
@@ -205,7 +232,7 @@ mod volume_changes {
 			// SAFETY: Windows passes valid data for the duration of the call.
 			if let Some(notification) = unsafe { notification.as_ref() }
 				&& notification.guidEventContext != APP_CONTEXT
-				&& !notification.bMuted.as_bool()
+				&& (!notification.bMuted.as_bool() || notification.fMasterVolume > 0.0)
 			{
 				self.0.store(true, Relaxed);
 			}

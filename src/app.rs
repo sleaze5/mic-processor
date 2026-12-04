@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
+
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	DefaultMicrophones, FullVolumeKeeper, MuteKeeper, set_endpoint_muted,
+	DefaultMicrophones, FullVolumeKeeper, MuteKeeper, unmute_endpoint,
 	read_default_microphones, restore_default_microphones, MonitorBlocker,
 	RouteBlocker, RouteSelection, find_default_capture_endpoint,
 	read_default_microphone_roles, find_default_render_endpoint, find_vb_audio_cables,
@@ -241,38 +243,69 @@ impl RouteController {
 		self.apply_windows_mute(is_muted);
 	}
 
-	/// While muted, each endpoint stays muted even when another app unmutes it.
+	/// While muted, the input device, the output device, and the virtual microphone
+	/// stay muted at zero volume, also when another app changes them. Unmuting
+	/// restores the volume that each had.
 	fn apply_windows_mute(&mut self, is_muted: bool) {
-		let endpoints: Vec<EndpointId> = self
-			.settings
-			.cable
-			.iter()
-			.flat_map(|cable| {
-				[Some(cable.output.clone()), cable.virtual_microphone.clone()]
-			})
-			.flatten()
-			.collect();
-		let mut failed = Vec::new();
-		if is_muted {
-			self.mute_keepers.retain(|keeper| endpoints.contains(keeper.endpoint()));
-			for endpoint in &endpoints {
-				if self.mute_keepers.iter().any(|keeper| keeper.endpoint() == endpoint)
-				{
-					continue;
-				}
-				match MuteKeeper::start(endpoint) {
-					Ok(keeper) => self.mute_keepers.push(keeper),
-					Err(error) => failed.push((endpoint.clone(), error)),
-				}
-			}
+		let endpoints: Vec<EndpointId> = if is_muted {
+			self.settings
+				.input
+				.iter()
+				.cloned()
+				.chain(
+					self.settings
+						.cable
+						.iter()
+						.flat_map(|cable| {
+							[
+								Some(cable.output.clone()),
+								cable.virtual_microphone.clone(),
+							]
+						})
+						.flatten(),
+				)
+				.collect()
 		} else {
-			self.mute_keepers.clear();
-			for endpoint in &endpoints {
-				if let Err(error) = set_endpoint_muted(endpoint, false) {
-					failed.push((endpoint.clone(), error));
-				}
+			Vec::new()
+		};
+		let mut failed = Vec::new();
+		let (kept, released): (Vec<MuteKeeper>, Vec<MuteKeeper>) =
+			std::mem::take(&mut self.mute_keepers)
+				.into_iter()
+				.partition(|keeper| endpoints.contains(keeper.endpoint()));
+		self.mute_keepers = kept;
+		let mut released: BTreeSet<EndpointId> =
+			released.iter().map(|keeper| keeper.endpoint().clone()).collect();
+		if !is_muted {
+			released.extend(self.settings.volumes_before_mute.keys().cloned());
+		}
+		for endpoint in released {
+			let volume_percent = self.settings.volumes_before_mute.remove(&endpoint);
+			if let Err(error) = unmute_endpoint(
+				&endpoint,
+				volume_percent.map(|percent| percent / 100.0),
+			) {
+				failed.push((endpoint, error));
 			}
 		}
+		for endpoint in &endpoints {
+			if self.mute_keepers.iter().any(|keeper| keeper.endpoint() == endpoint) {
+				continue;
+			}
+			match MuteKeeper::start(endpoint) {
+				Ok(keeper) => {
+					// A volume from before a restart while muted stays.
+					self.settings
+						.volumes_before_mute
+						.entry(endpoint.clone())
+						.or_insert(keeper.volume_before() * 100.0);
+					self.mute_keepers.push(keeper);
+				},
+				Err(error) => failed.push((endpoint.clone(), error)),
+			}
+		}
+		self.save_settings();
+		self.apply_full_volume();
 		if failed.is_empty() {
 			return;
 		}
@@ -323,7 +356,9 @@ impl RouteController {
 			.cable
 			.as_ref()
 			.and_then(|cable| cable.virtual_microphone.clone())
-			.filter(|_| self.settings.keeps_full_volume);
+			.filter(|_| {
+				self.settings.keeps_full_volume && !self.settings.is_output_muted
+			});
 		if self.full_volume_keeper.as_ref().map(FullVolumeKeeper::endpoint)
 			== virtual_microphone.as_ref()
 		{

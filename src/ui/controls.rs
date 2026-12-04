@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
@@ -42,6 +42,20 @@ impl Panel {
 			background,
 			has_content: false,
 		}
+	}
+}
+
+impl Panel {
+	/// Temporary: measures the content children to find why the chain card narrows.
+	pub fn measure_children(mut self, measured: Rc<RefCell<String>>) -> Self {
+		self.content = self.content.on_children_prepainted(move |bounds, _, _| {
+			let widths: Vec<String> = bounds
+				.iter()
+				.map(|child| format!("{:.0}", f32::from(child.size.width)))
+				.collect();
+			*measured.borrow_mut() = widths.join(" ");
+		});
+		self
 	}
 }
 

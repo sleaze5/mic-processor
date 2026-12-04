@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use gpui::{Context, Window, div, prelude::*};
 use mic_processor::engine::PROCESSING_SAMPLE_RATE;
 
@@ -63,5 +65,6 @@ impl MainWindow {
 			.child(channel_mix)
 			.child(body)
 			.child(add_effect)
+			.measure_children(Rc::clone(&self.measured_chain_widths))
 	}
 }

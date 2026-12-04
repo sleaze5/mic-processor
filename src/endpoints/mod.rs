@@ -20,11 +20,11 @@ pub use enumeration::{
 };
 pub use monitor_selection::{MonitorBlocker, select_monitor};
 pub use route_selection::{RouteBlocker, RouteSelection, select_route};
-pub use volume::{FullVolumeKeeper, MuteKeeper, set_endpoint_muted};
+pub use volume::{FullVolumeKeeper, MuteKeeper, unmute_endpoint};
 pub use watcher::EndpointWatcher;
 
 // Windows keeps it across restarts and reconnection, unlike the name.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct EndpointId(String);
 

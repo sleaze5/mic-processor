@@ -1,9 +1,10 @@
 mod shortcut;
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::endpoints::{Cable, EndpointId};
@@ -14,7 +15,7 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 10;
+const SETTINGS_VERSION: u32 = 11;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -25,6 +26,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_output_mute,
 	add_mute_shortcut,
 	rename_keys,
+	add_volumes_before_mute,
 ];
 
 /// The key before version 10 and the key after it.
@@ -81,6 +83,13 @@ pub struct Settings {
 	pub is_output_muted: bool,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub mute_shortcut: Option<Shortcut>,
+	/// The volume of each device that the mute set to zero, so that unmuting
+	/// restores it also after a restart.
+	#[serde(
+		deserialize_with = "deserialize_volumes",
+		rename = "volumes_before_mute_percent"
+	)]
+	pub volumes_before_mute: BTreeMap<EndpointId, f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,4 +179,23 @@ fn rename(document: &mut Map<String, Value>, renamed_keys: &[(&str, &str)]) {
 			document.insert((*new).to_owned(), value);
 		}
 	}
+}
+
+fn add_volumes_before_mute(mut document: Map<String, Value>) -> Map<String, Value> {
+	document
+		.insert("volumes_before_mute_percent".to_owned(), Value::Object(Map::new()));
+	document
+}
+
+fn deserialize_volumes<'de, D: Deserializer<'de>>(
+	deserializer: D,
+) -> Result<BTreeMap<EndpointId, f32>, D::Error> {
+	let volumes: BTreeMap<EndpointId, Value> = deserialize_or_default(deserializer)?;
+	Ok(volumes
+		.into_iter()
+		.filter_map(|(endpoint, volume)| {
+			let percent = f32::deserialize(volume).ok()?;
+			Some((endpoint, percent.clamp(0.0, 100.0)))
+		})
+		.collect())
 }
