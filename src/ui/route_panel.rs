@@ -1,9 +1,9 @@
 use gpui::{Context, Div, Stateful, Window, div, prelude::*};
 
 use super::controls::{
-	Panel, Tone, badge, button, card, card_header, group_grid, switch, text_tooltip,
+	Panel, Tone, badge, button, card, card_header, group_panel, switch, text_tooltip,
 };
-use super::{MainWindow, icons};
+use super::{MainWindow, icons, theme};
 use crate::app::RouteController;
 
 impl MainWindow {
@@ -20,13 +20,30 @@ impl MainWindow {
 				row.child(badge("Fell back to Shared", Tone::Warning))
 			})
 			.child(self.render_mute(cx));
-		let groups = vec![
-			("Devices", self.render_devices(window, cx)),
-			("Capture", self.render_capture(window, cx)),
-			("Mute and volume in Windows", self.render_volume(cx)),
-		];
-		card(card_header(&self.icon_font, icons::MICROPHONE, "Route", trailing))
-			.child(group_grid(groups, window))
+		let devices = ("Devices", self.render_devices(window, cx));
+		let capture = ("Capture", self.render_capture(window, cx));
+		let volume = ("Mute and volume in Windows", self.render_volume(cx));
+		let column_width = theme::GROUP_MIN_WIDTH.to_pixels(window.rem_size());
+		let fits = |column_count: f32| {
+			window.viewport_size().width >= column_width * column_count
+		};
+		// Devices is the tallest group, so the other two share a column beside it.
+		let columns = if fits(3.0) {
+			vec![vec![devices], vec![capture], vec![volume]]
+		} else if fits(2.0) {
+			vec![vec![devices], vec![capture, volume]]
+		} else {
+			vec![vec![devices, capture, volume]]
+		};
+		card(card_header(&self.icon_font, icons::MICROPHONE, "Route", trailing)).child(
+			div().flex().gap_2().children(columns.into_iter().map(|groups| {
+				div().flex().flex_col().flex_1().min_w_0().gap_2().children(
+					groups
+						.into_iter()
+						.map(|(title, rows)| group_panel(title).child(rows)),
+				)
+			})),
+		)
 	}
 
 	fn render_mute(&self, cx: &mut Context<Self>) -> impl IntoElement {

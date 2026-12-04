@@ -223,8 +223,10 @@ impl MainWindow {
 			.child(
 				div()
 					.flex()
+					.flex_wrap()
 					.items_center()
-					.gap_3()
+					.gap_x_3()
+					.gap_y_1()
 					.when(dropout_count > 0, |row| {
 						row.child(
 							div()

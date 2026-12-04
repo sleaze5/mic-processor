@@ -29,7 +29,7 @@ impl MainWindow {
 					.flex()
 					.flex_col()
 					.gap_1()
-					.child(segmented(
+					.child(div().flex().child(segmented(
 						"capture-mode",
 						&CAPTURE_MODE_LABELS,
 						CAPTURE_MODES.iter().position(|mode| *mode == requested_mode),
@@ -38,7 +38,7 @@ impl MainWindow {
 							cx.notify();
 						},
 						cx,
-					))
+					)))
 					.child(muted_text(capture_mode_description(requested_mode))),
 			))
 			.when(has_fallen_back, |group| {

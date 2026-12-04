@@ -83,6 +83,9 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 	let label = |text: &'static str| {
 		div()
 			.absolute()
+			.px_0p5()
+			.rounded_sm()
+			.bg(theme::plot_label_background())
 			.text_size(theme::METER_LABEL_SIZE)
 			.line_height(theme::METER_LABEL_SIZE)
 			.text_color(theme::text_muted())

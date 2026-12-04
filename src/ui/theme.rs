@@ -74,6 +74,11 @@ pub fn window_background() -> Rgba {
 	rgb(0x0f_10_12)
 }
 
+/// Keeps the labels of a plot legible above its waveforms and spectra.
+pub fn plot_label_background() -> Rgba {
+	rgba(0x0f_10_12_b8)
+}
+
 pub fn chrome() -> Rgba {
 	rgb(0x0b_0c_0e)
 }

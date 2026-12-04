@@ -282,30 +282,24 @@ pub(super) fn endpoint_option(endpoint: &Endpoint) -> SelectOption {
 	}
 }
 
-/// The period of the running stream, and the endpoint ID, which the tooltip shows
-/// whole.
+/// The period of the running stream. Its tooltip shows the endpoint ID.
 fn device_facts(
 	id: &'static str,
 	period: Option<String>,
 	endpoint: Option<&EndpointId>,
 ) -> impl IntoElement {
 	let endpoint_text = endpoint.map(|endpoint| endpoint.as_str().to_owned());
-	div()
-		.id(id)
-		.flex()
-		.gap_3()
-		.text_xs()
-		.font_family(theme::MONOSPACE_FONT)
-		.text_color(theme::text_faint())
-		.children(
-			period.map(|period| div().flex_none().child(format!("Period {period}"))),
-		)
-		.children(
-			endpoint_text.clone().map(|text| div().min_w_0().truncate().child(text)),
-		)
-		.when_some(endpoint_text, |facts, text| {
-			facts.tooltip(text_tooltip(format!("Endpoint ID {text}")))
-		})
+	div().flex().children(period.map(|period| {
+		div()
+			.id(id)
+			.text_xs()
+			.font_family(theme::MONOSPACE_FONT)
+			.text_color(theme::text_faint())
+			.when_some(endpoint_text, |facts, text| {
+				facts.tooltip(text_tooltip(format!("Endpoint ID {text}")))
+			})
+			.child(format!("Period {period}"))
+	}))
 }
 
 fn partial_roles_text(roles: mic_processor::endpoints::DefaultRoles) -> String {

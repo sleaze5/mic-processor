@@ -1,4 +1,5 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -13,6 +14,30 @@ use super::{icons, theme};
 
 const POINTER_LAYER_PRIORITY: usize = 1;
 const MENU_PRIORITY: usize = 2;
+
+thread_local! {
+	/// The width of each select trigger in the last frame, so that its menu opens at
+	/// least as wide.
+	static TRIGGER_WIDTHS: RefCell<HashMap<SharedString, Pixels>> =
+		RefCell::new(HashMap::new());
+}
+
+fn remember_trigger_width(id: &SharedString, child_bounds: &[Bounds<Pixels>]) {
+	if let Some(trigger) = child_bounds.first() {
+		TRIGGER_WIDTHS.with_borrow_mut(|widths| {
+			widths.insert(id.clone(), trigger.size.width);
+		});
+	}
+}
+
+fn menu_widths(id: &SharedString, window: &Window) -> (Pixels, Pixels) {
+	let trigger_width = TRIGGER_WIDTHS
+		.with_borrow(|widths| widths.get(id).copied())
+		.unwrap_or_default();
+	let rem_size = window.rem_size();
+	let min_width = trigger_width.max(theme::MENU_MIN_WIDTH.to_pixels(rem_size));
+	(min_width, theme::MENU_MAX_WIDTH.to_pixels(rem_size).max(min_width))
+}
 
 pub fn icon(icon_font: &SharedString, glyph: &'static str, color: Rgba) -> Div {
 	div()
@@ -508,13 +533,21 @@ pub fn select<V: 'static>(
 			on_event(view, SelectEvent::Open(first_highlighted), window, cx);
 		}
 	}));
-	let mut container = div().flex().min_w_0().child(trigger).map(|container| {
-		if setup.should_open_upward {
-			container.flex_col_reverse()
-		} else {
-			container.flex_col()
-		}
-	});
+	let trigger_id = setup.id.clone();
+	let mut container = div()
+		.flex()
+		.min_w_0()
+		.child(trigger)
+		.map(|container| {
+			if setup.should_open_upward {
+				container.flex_col_reverse()
+			} else {
+				container.flex_col()
+			}
+		})
+		.on_children_prepainted(move |bounds, _, _| {
+			remember_trigger_width(&trigger_id, &bounds);
+		});
 	if let Some(open_menu) = setup.open_menu {
 		let dismiss_layer = pointer_layer(window).on_mouse_down(
 			MouseButton::Left,
@@ -527,7 +560,10 @@ pub fn select<V: 'static>(
 		);
 		let menu_anchor =
 			if setup.should_open_upward { Corner::BottomLeft } else { Corner::TopLeft };
+		let (min_width, max_width) = menu_widths(&setup.id, window);
 		let menu = MenuSetup {
+			min_width,
+			max_width,
 			id: setup.id,
 			options: setup.options,
 			empty_text: setup.empty_text,
@@ -579,6 +615,8 @@ fn select_label(label: SharedString, detail: Option<SharedString>) -> Div {
 
 struct MenuSetup {
 	id: SharedString,
+	min_width: Pixels,
+	max_width: Pixels,
 	options: Vec<SelectOption>,
 	empty_text: &'static str,
 	selected_index: Option<usize>,
@@ -611,8 +649,8 @@ where
 		.track_focus(&focus)
 		.track_scroll(&scroll)
 		.my_1()
-		.min_w(theme::MENU_MIN_WIDTH)
-		.max_w(theme::MENU_MAX_WIDTH)
+		.min_w(setup.min_width)
+		.max_w(setup.max_width)
 		.max_h(theme::MENU_MAX_HEIGHT)
 		.overflow_y_scroll()
 		.p_1()

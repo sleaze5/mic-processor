@@ -168,7 +168,7 @@ impl MainWindow {
 				}),
 			))
 			.child(self.render_effect_reset(view, cx))
-			.children((index > 0).then(|| {
+			.child(button_slot((index > 0).then(|| {
 				icon_button(
 					key.element_id("move-up"),
 					&self.icon_font,
@@ -179,8 +179,8 @@ impl MainWindow {
 					main_window.controller.move_effect(key, index - 1);
 					cx.notify();
 				}))
-			}))
-			.children((!view.is_last).then(|| {
+			})))
+			.child(button_slot((!view.is_last).then(|| {
 				icon_button(
 					key.element_id("move-down"),
 					&self.icon_font,
@@ -191,7 +191,7 @@ impl MainWindow {
 					main_window.controller.move_effect(key, index + 1);
 					cx.notify();
 				}))
-			}))
+			})))
 			.child(
 				icon_button(
 					key.element_id("remove"),
@@ -444,4 +444,10 @@ fn summary(state: &EffectState) -> String {
 			.collect()
 	};
 	preset.into_iter().chain(value_texts).collect::<Vec<_>>().join(" · ")
+}
+
+/// The space stays when the button is missing, so that the buttons of every effect
+/// line up.
+fn button_slot(button: Option<Control>) -> Div {
+	div().size(theme::CONTROL_HEIGHT).flex_none().children(button)
 }
