@@ -997,7 +997,7 @@ impl RouteController {
 		self.notice = Some(text);
 	}
 
-	fn log(&mut self, message: &str, fields: &[(&str, &dyn std::fmt::Display)]) {
+	pub fn log(&mut self, message: &str, fields: &[(&str, &dyn std::fmt::Display)]) {
 		if let Some(log) = &mut self.log {
 			log.write(message, fields);
 		}

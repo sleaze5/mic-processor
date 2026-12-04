@@ -25,7 +25,7 @@ mod transfer_curve;
 mod tray_menu;
 mod waveform;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -219,6 +219,9 @@ struct MainWindow {
 	profile_form: Option<ProfileForm>,
 	dragged_band: Option<BandId>,
 	is_diagnostics_open: bool,
+	// Temporary: finds why the chain card narrows when Diagnostics opens.
+	measured_card_widths: Rc<RefCell<String>>,
+	logged_card_widths: String,
 	icon_font: SharedString,
 	tray: Option<Tray>,
 	shortcut_recorder: ShortcutRecorder,
@@ -302,6 +305,8 @@ impl MainWindow {
 			profile_form: None,
 			dragged_band: None,
 			is_diagnostics_open: false,
+			measured_card_widths: Rc::default(),
+			logged_card_widths: String::new(),
 			icon_font: icon_font.into(),
 			tray,
 			shortcut_recorder: ShortcutRecorder::new(cx.focus_handle()),
@@ -310,6 +315,19 @@ impl MainWindow {
 		};
 		main_window.register_mute_shortcut();
 		main_window
+	}
+
+	fn log_card_widths(&mut self) {
+		let measured = self.measured_card_widths.borrow().clone();
+		if measured.is_empty() || measured == self.logged_card_widths {
+			return;
+		}
+		let is_open = self.is_diagnostics_open;
+		self.controller.log(
+			"card widths",
+			&[("widths", &measured), ("diagnostics_open", &is_open)],
+		);
+		self.logged_card_widths = measured;
 	}
 
 	fn start_refresh(
@@ -338,6 +356,7 @@ impl MainWindow {
 						main_window.controller.set_output_muted(!is_muted);
 						cx.notify();
 					}
+					main_window.log_card_widths();
 					main_window.usage.follow(main_window.controller.engine());
 					let is_shown =
 						main_window_handle.is_none_or(WindowHandle::is_shown);
@@ -543,6 +562,26 @@ impl Render for MainWindow {
 									.flex_col()
 									.gap_3()
 									.p_3()
+									.on_children_prepainted({
+										let measured =
+											Rc::clone(&self.measured_card_widths);
+										move |bounds, window, _| {
+											let widths: Vec<String> = bounds
+												.iter()
+												.map(|card| {
+													format!(
+														"{:.0}",
+														f32::from(card.size.width)
+													)
+												})
+												.collect();
+											*measured.borrow_mut() = format!(
+												"window {:.0} cards {}",
+												f32::from(window.viewport_size().width),
+												widths.join(" ")
+											);
+										}
+									})
 									.children(self.render_route_notice(cx))
 									.children(self.render_action_notice(cx))
 									.child(
