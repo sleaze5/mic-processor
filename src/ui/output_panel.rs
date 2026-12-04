@@ -29,6 +29,7 @@ impl MainWindow {
 			self.controller.default_microphone().is_some() && !roles.is_every_role();
 		card(card_header(&self.icon_font, icons::SPEAKERS, "Output", self.render_mute(cx)))
 			.child(self.render_output_picker(window, cx))
+			.child(self.render_mute_shortcut(cx))
 			.when(has_virtual_microphone, |card| {
 				card.child(
 					div()

@@ -11,6 +11,7 @@ mod input_panel;
 mod keyboard;
 mod meter;
 mod monitoring_panel;
+mod mute_shortcut;
 mod output_panel;
 mod parameter_controls;
 mod profile_panel;
@@ -43,6 +44,7 @@ use crate::startup;
 use crate::app::{RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
 use crate::tray::{Tray, WindowHandle};
+use mute_shortcut::ShortcutRecorder;
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
 use equalizer_editor::BandId;
@@ -219,6 +221,7 @@ struct MainWindow {
 	is_diagnostics_open: bool,
 	icon_font: SharedString,
 	tray: Option<Tray>,
+	shortcut_recorder: ShortcutRecorder,
 	_refresh: Task<()>,
 	_tab_navigation: Subscription,
 }
@@ -275,7 +278,7 @@ impl MainWindow {
 			}
 			cx.global_mut::<KeyboardNavigation>().show_focus();
 		});
-		Self {
+		let mut main_window = Self {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 2],
 			waveform: WaveformHistory::new(),
@@ -301,9 +304,12 @@ impl MainWindow {
 			is_diagnostics_open: false,
 			icon_font: icon_font.into(),
 			tray,
+			shortcut_recorder: ShortcutRecorder::new(cx.focus_handle()),
 			_refresh: refresh,
 			_tab_navigation: tab_navigation,
-		}
+		};
+		main_window.register_mute_shortcut();
+		main_window
 	}
 
 	fn start_refresh(
@@ -322,6 +328,15 @@ impl MainWindow {
 					}
 					if main_window.tray.as_ref().is_some_and(Tray::take_resume) {
 						main_window.controller.follow_resume();
+					}
+					let presses = main_window
+						.tray
+						.as_ref()
+						.map_or(0, Tray::take_mute_shortcut_presses);
+					if presses % 2 == 1 {
+						let is_muted = main_window.controller.is_output_muted();
+						main_window.controller.set_output_muted(!is_muted);
+						cx.notify();
 					}
 					main_window.usage.follow(main_window.controller.engine());
 					let is_shown =

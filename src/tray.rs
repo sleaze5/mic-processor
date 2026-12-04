@@ -1,11 +1,12 @@
 use std::cell::RefCell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
 use mic_processor::metadata;
+use mic_processor::settings::Shortcut;
 use windows::Win32::Foundation::{
 	ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
@@ -15,6 +16,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+	HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+};
 use windows::Win32::UI::Shell::{
 	NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION,
 	NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
@@ -24,11 +28,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 	FindWindowW, GWL_STYLE, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
 	HICON, HWND_TOPMOST, IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW,
 	MSG, PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, RegisterClassW,
-	RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW,
-	SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow,
-	SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, USER_DEFAULT_SCREEN_DPI,
-	WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_POWERBROADCAST, WM_USER, WNDCLASSW,
-	WS_OVERLAPPED, WS_POPUP,
+	RegisterWindowMessageW, SendMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE,
+	SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW,
+	SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
+	USER_DEFAULT_SCREEN_DPI, WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_HOTKEY,
+	WM_POWERBROADCAST, WM_USER, WNDCLASSW, WS_OVERLAPPED, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -40,6 +44,8 @@ const ICON_MESSAGE: u32 = WM_APP + 1;
 const OPEN_MESSAGE: u32 = WM_APP + 2;
 const EXIT_MESSAGE: u32 = WM_APP + 3;
 const SHOW_MENU_MESSAGE: u32 = WM_APP + 4;
+const SET_MUTE_SHORTCUT_MESSAGE: u32 = WM_APP + 5;
+const MUTE_SHORTCUT_ID: i32 = 1;
 /// A Shell constant that the `windows` crate lacks.
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// A starting instance has no tray window yet.
@@ -85,6 +91,7 @@ struct Requests {
 	is_menu_requested: AtomicBool,
 	is_exit_requested: AtomicBool,
 	has_resumed: AtomicBool,
+	mute_shortcut_presses: AtomicU32,
 }
 
 pub struct Tray {
@@ -113,6 +120,28 @@ impl Tray {
 
 	pub fn take_resume(&self) -> bool {
 		self.requests.has_resumed.swap(false, Relaxed)
+	}
+
+	pub fn take_mute_shortcut_presses(&self) -> u32 {
+		self.requests.mute_shortcut_presses.swap(0, Relaxed)
+	}
+
+	/// `false` when another app holds the shortcut.
+	pub fn set_mute_shortcut(&self, shortcut: Option<&Shortcut>) -> bool {
+		let (modifiers, virtual_key) = shortcut.map_or((0, 0), |shortcut| {
+			(shortcut.modifier_flags(), shortcut.virtual_key())
+		});
+		// RegisterHotKey works only on the thread of the window.
+		// SAFETY: The values are plain, and a stale handle only fails.
+		let result = unsafe {
+			SendMessageW(
+				self.window.hwnd(),
+				SET_MUTE_SHORTCUT_MESSAGE,
+				Some(WPARAM(modifiers as usize)),
+				Some(LPARAM(isize::from(virtual_key.cast_signed()))),
+			)
+		};
+		result.0 != 0
 	}
 
 	pub fn take_menu_request(&self) -> bool {
@@ -223,6 +252,28 @@ fn run_tray_thread(
 	}
 }
 
+fn set_mute_shortcut(
+	tray_window: HWND,
+	modifiers: WPARAM,
+	virtual_key: LPARAM,
+) -> bool {
+	// SAFETY: The window belongs to this thread. Unregistering a missing shortcut only fails.
+	unsafe {
+		let _ = UnregisterHotKey(Some(tray_window), MUTE_SHORTCUT_ID);
+		if virtual_key.0 == 0 {
+			return true;
+		}
+		RegisterHotKey(
+			Some(tray_window),
+			MUTE_SHORTCUT_ID,
+			HOT_KEY_MODIFIERS(u32::try_from(modifiers.0).unwrap_or_default())
+				| MOD_NOREPEAT,
+			u32::try_from(virtual_key.0).unwrap_or_default(),
+		)
+		.is_ok()
+	}
+}
+
 /// A message-only window would miss the restart of Explorer.
 fn create_tray_window() -> windows::core::Result<HWND> {
 	// SAFETY: The class lives with the process, and the window belongs to this thread.
@@ -296,6 +347,17 @@ extern "system" fn follow_message(
 			}
 			// SAFETY: The arguments are those that Windows passed.
 			unsafe { DefWindowProcW(tray_window, message, wparam, lparam) }
+		},
+		(SET_MUTE_SHORTCUT_MESSAGE, _) => {
+			LRESULT(isize::from(set_mute_shortcut(tray_window, wparam, lparam)))
+		},
+		(WM_HOTKEY, _) => {
+			STATE.with_borrow(|state| {
+				if let Some(state) = state {
+					state.requests.mute_shortcut_presses.fetch_add(1, Relaxed);
+				}
+			});
+			LRESULT(0)
 		},
 		(SHOW_MENU_MESSAGE, _) => {
 			let anchor = STATE.with_borrow(|state| {

@@ -4,7 +4,9 @@ use std::fs;
 
 use mic_processor::endpoints::{Cable, EndpointId};
 use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
-use mic_processor::settings::{Settings, SettingsFile, SignalView};
+use mic_processor::settings::{
+	Settings, SettingsFile, Shortcut, ShortcutModifiers, SignalView,
+};
 
 use common::TestDirectory;
 
@@ -27,6 +29,17 @@ fn customized_settings() -> Settings {
 		keeps_full_volume: true,
 		is_default_while_running: true,
 		is_output_muted: true,
+		mute_shortcut: Some(
+			Shortcut::new(
+				ShortcutModifiers {
+					control: true,
+					shift: true,
+					..ShortcutModifiers::default()
+				},
+				"m",
+			)
+			.unwrap(),
+		),
 	}
 }
 
@@ -62,7 +75,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 8,
+			"version": 9,
 			"input": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"cable": {
@@ -77,6 +90,7 @@ fn saved_file_has_the_versioned_format() {
 			"keeps_full_volume": true,
 			"is_default_while_running": true,
 			"is_output_muted": true,
+			"mute_shortcut": "Ctrl+Shift+M",
 		})
 	);
 }
@@ -159,6 +173,7 @@ fn version_3_file_shows_the_waveform() {
 	assert!(!settings.keeps_full_volume);
 	assert!(!settings.is_default_while_running);
 	assert!(!settings.is_output_muted);
+	assert_eq!(settings.mute_shortcut, None);
 }
 
 #[test]

@@ -56,14 +56,7 @@ fn apply_lint_fixes() -> Result {
 }
 
 fn check() -> Result {
-	run_clippy(&[
-		"--workspace",
-		"--all-targets",
-		"--locked",
-		"--",
-		"-D",
-		"warnings",
-	])
+	run_clippy(&["--workspace", "--all-targets", "--locked", "--", "-D", "warnings"])
 }
 
 fn format(is_check_only: bool) -> Result {

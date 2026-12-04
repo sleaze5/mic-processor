@@ -1,3 +1,5 @@
+mod shortcut;
+
 use std::io;
 use std::path::PathBuf;
 
@@ -6,11 +8,13 @@ use serde_json::{Map, Value};
 
 use crate::endpoints::{Cable, EndpointId};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
+pub use shortcut::{Shortcut, ShortcutError, ShortcutModifiers};
+
 use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 8;
+const SETTINGS_VERSION: u32 = 9;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -19,6 +23,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_full_volume,
 	add_default_while_running,
 	add_output_mute,
+	add_mute_shortcut,
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -50,6 +55,8 @@ pub struct Settings {
 	pub is_default_while_running: bool,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub is_output_muted: bool,
+	#[serde(deserialize_with = "deserialize_or_default")]
+	pub mute_shortcut: Option<Shortcut>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +109,11 @@ fn add_signal_view(mut document: Map<String, Value>) -> Map<String, Value> {
 
 fn add_default_while_running(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("is_default_while_running".to_owned(), Value::from(false));
+	document
+}
+
+fn add_mute_shortcut(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("mute_shortcut".to_owned(), Value::Null);
 	document
 }
 

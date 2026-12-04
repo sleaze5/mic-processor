@@ -16,7 +16,7 @@ use mic_processor::profiles::{
 	DEFAULT_PROFILE_NAME, ImportReport, NamedProfile, Profile, ProfileError,
 	ProfileLibrary, export_profiles, parse_profiles,
 };
-use mic_processor::settings::{Settings, SettingsFile, SignalView};
+use mic_processor::settings::{Settings, SettingsFile, Shortcut, SignalView};
 
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
 use crate::startup;
@@ -263,6 +263,11 @@ impl RouteController {
 				failed.join(" and ")
 			));
 		}
+	}
+
+	pub fn set_mute_shortcut(&mut self, shortcut: Option<Shortcut>) {
+		self.settings.mute_shortcut = shortcut;
+		self.save_settings();
 	}
 
 	pub fn set_keeps_full_volume(&mut self, is_on: bool) {

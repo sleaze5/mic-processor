@@ -58,7 +58,7 @@ The settings and the profiles are the persisted formats.
 
 ### Settings
 
-Settings hold the app options: devices, capture mode, block size, the view of the signal dock, startup, monitoring, and Windows endpoint management.
+Settings hold the app options: devices, capture mode, block size, the view of the signal dock, startup, monitoring, the output mute and its shortcut, and Windows endpoint management.
 
 ### Profiles
 
