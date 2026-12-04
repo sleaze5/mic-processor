@@ -7,8 +7,8 @@ use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::dsp::parametric_eq::is_in_unused_band;
-use crate::dsp::{EffectKind, EffectState, ParameterKind, option_index};
+use crate::dsp::parametric_eq::{MAX_BANDS, OUTPUT_GAIN, PARAMETERS_PER_BAND, band_key};
+use crate::dsp::{EffectKind, EffectState, Parameter, ParameterKind, option_index};
 use crate::engine::ChannelMix;
 use crate::storage::{Migration, deserialize_or_default};
 
@@ -17,9 +17,17 @@ pub use library::{
 };
 pub use transfer::{ImportError, NamedProfile, export_profiles, parse_profiles};
 
-const PROFILE_VERSION: u32 = 4;
-const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] =
-	[negate_gate_hysteresis, add_channel_mix, add_parameter_units];
+const PROFILE_VERSION: u32 = 5;
+const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
+	negate_gate_hysteresis,
+	add_channel_mix,
+	add_parameter_units,
+	nest_equalizer_bands,
+];
+const IS_USED: &str = "is_used";
+/// Before version 5, a band without its switch had the default, which used the
+/// first 4 bands.
+const DEFAULT_BAND_COUNT_BEFORE_VERSION_5: usize = 4;
 
 /// The effect, the key before version 4, and the key with its unit. An EQ band
 /// key starts with `band_<number>_` before the name in this table.
@@ -76,18 +84,20 @@ const KEYS_WITH_UNITS: [(&str, &str, &str); 47] = [
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
-	#[serde(deserialize_with = "deserialize_valid_effects")]
-	pub effects: Vec<ProfileEffect>,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub channel_mix: Option<ChannelMix>,
+	#[serde(rename = "effects_chain", deserialize_with = "deserialize_valid_effects")]
+	pub effects: Vec<ProfileEffect>,
 }
 
+/// An EQ band is stored in the `bands` list, without the prefix of its key. A band
+/// that is not in the list is not used.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(from = "StoredEffect")]
 pub struct ProfileEffect {
 	pub kind: EffectKind,
-	#[serde(default, deserialize_with = "deserialize_or_default")]
 	pub is_bypassed: bool,
-	#[serde(default, deserialize_with = "deserialize_valid_numbers")]
+	/// Each key of the effect with its value, also for every EQ band.
 	pub parameters: BTreeMap<String, f32>,
 }
 
@@ -113,62 +123,140 @@ impl ProfileEffect {
 		state
 	}
 
-	/// Clamps each value into its range, and adds the missing parameters with their
-	/// defaults.
-	fn normalized(&self) -> Self {
-		Self::new(&self.to_state(), self.is_bypassed)
+	fn stored_parameters(
+		&self,
+		indices: std::ops::Range<usize>,
+		prefix: &str,
+	) -> StoredMap<'_> {
+		let definitions = &self.kind.parameters()[indices];
+		StoredMap(
+			definitions
+				.iter()
+				.filter_map(|parameter| {
+					let name = parameter.key.strip_prefix(prefix)?;
+					let value = *self.parameters.get(&parameter.key)?;
+					(name != IS_USED || prefix.is_empty())
+						.then(|| (name, StoredValue::new(parameter, value)))
+				})
+				.collect(),
+		)
 	}
 }
 
-/// A switch is stored as a boolean, and a choice as the index of its option.
+#[derive(Deserialize)]
+struct StoredEffect {
+	kind: EffectKind,
+	#[serde(default, deserialize_with = "deserialize_or_default")]
+	is_bypassed: bool,
+	#[serde(default, deserialize_with = "deserialize_or_default")]
+	parameters: Map<String, Value>,
+	/// Without the list, the EQ keeps its default bands.
+	#[serde(default, deserialize_with = "deserialize_or_default")]
+	bands: Option<Vec<Value>>,
+}
+
+/// Clamps each value into its range, and adds the missing parameters with their
+/// defaults.
+impl From<StoredEffect> for ProfileEffect {
+	fn from(stored: StoredEffect) -> Self {
+		let mut values = stored.parameters;
+		if stored.kind == EffectKind::ParametricEq
+			&& let Some(bands) = stored.bands
+		{
+			for band in 0..MAX_BANDS {
+				let fields = bands.get(band).and_then(Value::as_object);
+				values.insert(band_key(band, IS_USED), Value::Bool(fields.is_some()));
+				for (name, value) in fields.into_iter().flatten() {
+					values.insert(band_key(band, name), value.clone());
+				}
+			}
+		}
+		let definitions = stored.kind.parameters();
+		let parameters = values
+			.into_iter()
+			.filter_map(|(key, value)| {
+				let parameter =
+					definitions.iter().find(|parameter| parameter.key == key)?;
+				Some((key, read_value(parameter, value)?))
+			})
+			.collect();
+		let effect =
+			Self { kind: stored.kind, is_bypassed: stored.is_bypassed, parameters };
+		Self::new(&effect.to_state(), effect.is_bypassed)
+	}
+}
+
+fn read_value(parameter: &Parameter, value: Value) -> Option<f32> {
+	match value {
+		Value::Bool(is_on) => Some(f32::from(is_on)),
+		Value::String(option) => {
+			let index = parameter.option_keys.iter().position(|key| *key == option)?;
+			Some(index as f32)
+		},
+		value => f32::deserialize(value).ok(),
+	}
+}
+
+/// A switch is stored as a boolean, a choice as the key of its option, and a
+/// number with the decimals of its control.
 #[derive(Serialize)]
 #[serde(untagged)]
 enum StoredValue {
 	Switch(bool),
-	Choice(usize),
+	Choice(&'static str),
 	Number(f32),
 }
 
-/// Writes the parameters in the order of the effect. An EQ band that is not in the
-/// list keeps only its switch.
+impl StoredValue {
+	fn new(parameter: &Parameter, value: f32) -> Self {
+		match parameter.kind {
+			ParameterKind::Switch => Self::Switch(value >= 0.5),
+			ParameterKind::Choice(_) => parameter
+				.option_keys
+				.get(option_index(value))
+				.map_or(Self::Number(value), |key| Self::Choice(key)),
+			ParameterKind::Number { .. } => Self::Number(value),
+		}
+	}
+}
+
+/// Writes the parameters in the order of the effect.
 impl Serialize for ProfileEffect {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-		let definitions = self.kind.parameters();
-		let is_on = |index: usize| {
-			self.parameters
-				.get(&definitions[index].key)
-				.is_some_and(|value| *value >= 0.5)
-		};
-		let parameters: Vec<(&str, StoredValue)> = definitions
-			.iter()
-			.enumerate()
-			.filter(|(index, _)| {
-				self.kind != EffectKind::ParametricEq
-					|| !is_in_unused_band(*index, is_on)
-			})
-			.filter_map(|(_, parameter)| {
-				let value = *self.parameters.get(&parameter.key)?;
-				let stored = match parameter.kind {
-					ParameterKind::Switch => StoredValue::Switch(value >= 0.5),
-					ParameterKind::Choice(_) => {
-						StoredValue::Choice(option_index(value))
-					},
-					ParameterKind::Number { .. } => StoredValue::Number(value),
-				};
-				Some((parameter.key.as_str(), stored))
-			})
-			.collect();
-		let mut effect = serializer.serialize_struct("ProfileEffect", 3)?;
+		let is_equalizer = self.kind == EffectKind::ParametricEq;
+		let parameter_count = self.kind.parameters().len();
+		let first_parameter = if is_equalizer { OUTPUT_GAIN } else { 0 };
+		let mut effect = serializer.serialize_struct("ProfileEffect", 4)?;
 		effect.serialize_field("kind", &self.kind)?;
 		effect.serialize_field("is_bypassed", &self.is_bypassed)?;
-		effect.serialize_field("parameters", &OrderedMap(parameters))?;
+		effect.serialize_field(
+			"parameters",
+			&self.stored_parameters(first_parameter..parameter_count, ""),
+		)?;
+		if is_equalizer {
+			let bands: Vec<StoredMap> = (0..MAX_BANDS)
+				.filter(|band| {
+					self.parameters
+						.get(&band_key(*band, IS_USED))
+						.is_some_and(|value| *value >= 0.5)
+				})
+				.map(|band| {
+					let first = band * PARAMETERS_PER_BAND;
+					self.stored_parameters(
+						first..first + PARAMETERS_PER_BAND,
+						&band_key(band, ""),
+					)
+				})
+				.collect();
+			effect.serialize_field("bands", &bands)?;
+		}
 		effect.end()
 	}
 }
 
-struct OrderedMap<'a>(Vec<(&'a str, StoredValue)>);
+struct StoredMap<'a>(Vec<(&'a str, StoredValue)>);
 
-impl Serialize for OrderedMap<'_> {
+impl Serialize for StoredMap<'_> {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 		serializer.collect_map(self.0.iter().map(|(key, value)| (key, value)))
 	}
@@ -181,23 +269,6 @@ fn deserialize_valid_effects<'de, D: Deserializer<'de>>(
 	Ok(effects
 		.into_iter()
 		.filter_map(|effect| ProfileEffect::deserialize(effect).ok())
-		.map(|effect| effect.normalized())
-		.collect())
-}
-
-fn deserialize_valid_numbers<'de, D: Deserializer<'de>>(
-	deserializer: D,
-) -> Result<BTreeMap<String, f32>, D::Error> {
-	let values: BTreeMap<String, Value> = deserialize_or_default(deserializer)?;
-	Ok(values
-		.into_iter()
-		.filter_map(|(key, value)| {
-			let number = match value {
-				Value::Bool(is_on) => f32::from(is_on),
-				value => f32::deserialize(value).ok()?,
-			};
-			Some((key, number))
-		})
 		.collect())
 }
 
@@ -251,4 +322,52 @@ fn key_with_unit(kind: &str, key: &str) -> String {
 		.iter()
 		.find(|(effect, old, _)| *effect == kind && *old == name)
 		.map_or_else(|| key.to_owned(), |(_, _, new)| format!("{band_prefix}{new}"))
+}
+
+/// Version 5 named the chain `effects_chain`, and moved each used EQ band from
+/// `band_<number>_<name>` keys into the `bands` list.
+fn nest_equalizer_bands(mut document: Map<String, Value>) -> Map<String, Value> {
+	if let Some(effects) = document.remove("effects") {
+		document.insert("effects_chain".to_owned(), effects);
+	}
+	let effects = document.get_mut("effects_chain").and_then(Value::as_array_mut);
+	for effect in effects.into_iter().flatten() {
+		if effect.get("kind").and_then(Value::as_str) != Some("parametric_eq") {
+			continue;
+		}
+		let Some(parameters) =
+			effect.get_mut("parameters").and_then(Value::as_object_mut)
+		else {
+			continue;
+		};
+		let mut bands = Vec::new();
+		for band in 0..MAX_BANDS {
+			let prefix = band_key(band, "");
+			let fields: Map<String, Value> = parameters
+				.keys()
+				.filter(|key| key.starts_with(&prefix))
+				.cloned()
+				.collect::<Vec<_>>()
+				.into_iter()
+				.filter_map(|key| {
+					let value = parameters.remove(&key)?;
+					Some((key[prefix.len()..].to_owned(), value))
+				})
+				.collect();
+			let is_used = match fields.get(IS_USED) {
+				Some(Value::Bool(is_used)) => *is_used,
+				Some(value) => value.as_f64().is_some_and(|value| value >= 0.5),
+				None => band < DEFAULT_BAND_COUNT_BEFORE_VERSION_5,
+			};
+			if is_used {
+				bands.push(Value::Object(
+					fields.into_iter().filter(|(name, _)| name != IS_USED).collect(),
+				));
+			}
+		}
+		if let Some(effect) = effect.as_object_mut() {
+			effect.insert("bands".to_owned(), Value::Array(bands));
+		}
+	}
+	document
 }

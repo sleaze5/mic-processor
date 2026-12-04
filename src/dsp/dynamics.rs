@@ -9,6 +9,7 @@ const SILENT_DECIBELS: f32 = -60.0;
 const FLOOR_LEVEL: f32 = 1e-6;
 
 pub(super) const DETECTORS: &[&str] = &["Peak", "RMS"];
+const DETECTOR_KEYS: &[&str] = &["peak", "rms"];
 const DETECTOR_DESCRIPTIONS: &[&str] = &[
 	"Follows each peak, and falls to 37% in 10 ms. It reacts to consonants and plosives.",
 	"Follows the average power over the RMS window, which is close to loudness. It reacts less to short peaks.",
@@ -33,7 +34,7 @@ pub(super) fn detector_parameters() -> [Parameter; 4] {
 			.described(description)
 	};
 	[
-		Parameter::choice("detector", "Detector", DETECTORS, 0)
+		Parameter::choice("detector", "Detector", DETECTORS, DETECTOR_KEYS, 0)
 			.in_group("Detection")
 			.described("The level that the effect compares with its threshold.")
 			.describing_options(DETECTOR_DESCRIPTIONS),

@@ -75,3 +75,29 @@ fn every_parameter_and_option_is_described() {
 		}
 	}
 }
+
+#[test]
+fn defaults_have_the_decimals_of_their_controls_and_choices_name_each_option() {
+	for kind in EffectKind::ALL {
+		let state = EffectState::new(kind);
+		for (index, parameter) in state.values().parameters().iter().enumerate() {
+			state.values().set(index, parameter.default);
+			assert_eq!(
+				state.values().get(index).to_bits(),
+				parameter.default.to_bits(),
+				"{}: {}",
+				kind.name(),
+				parameter.key
+			);
+			if let ParameterKind::Choice(options) = parameter.kind {
+				assert_eq!(
+					parameter.option_keys.len(),
+					options.len(),
+					"{}: {}",
+					kind.name(),
+					parameter.key
+				);
+			}
+		}
+	}
+}

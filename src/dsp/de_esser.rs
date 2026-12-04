@@ -15,7 +15,13 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		Parameter::number("range_db", "Range", Unit::Decibels, (0.0, 24.0), 8.0)
 			.in_group("Curve")
 			.described("The most that the de-esser lowers the sibilance. Above 10 dB, an \"s\" can start to sound like a lisp."),
-		Parameter::choice("mode", "Mode", &["Split band", "Wideband"], 0)
+		Parameter::choice(
+			"mode",
+			"Mode",
+			&["Split band", "Wideband"],
+			&["split_band", "wideband"],
+			0,
+		)
 			.in_group("Curve")
 			.described("What the de-esser lowers.")
 			.describing_options(&[

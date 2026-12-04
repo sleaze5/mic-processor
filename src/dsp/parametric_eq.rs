@@ -29,9 +29,22 @@ const LOW_SHELF: usize = 1;
 const HIGH_SHELF: usize = 2;
 /// The octaves option of the bandwidth unit.
 pub const OCTAVES: usize = 1;
+const BAND_TYPE_KEYS: &[&str] = &[
+	"peaking",
+	"low_shelf",
+	"high_shelf",
+	"high_pass",
+	"low_pass",
+	"notch",
+	"band_pass",
+];
 const SLOPES: &[&str] = &["12 dB", "24 dB", "36 dB", "48 dB"];
+const SLOPE_KEYS: &[&str] =
+	&["12_db_per_octave", "24_db_per_octave", "36_db_per_octave", "48_db_per_octave"];
 const MAX_STAGES: usize = 4;
 const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
+/// The Butterworth Q at the 3 decimals of the control.
+const DEFAULT_Q: f32 = 0.707;
 const COEFFICIENT_UPDATE_INTERVAL_SAMPLES: usize = 32;
 // 63% of the way in 10 ms.
 const SMOOTHING_PER_UPDATE: f32 = 0.0645;
@@ -50,19 +63,16 @@ pub enum BandParameter {
 	Slope,
 }
 
-const PARAMETERS_PER_BAND: usize = 9;
+pub const PARAMETERS_PER_BAND: usize = 9;
 pub const OUTPUT_GAIN: usize = MAX_BANDS * PARAMETERS_PER_BAND;
 
 pub const fn band_parameter(band: usize, parameter: BandParameter) -> usize {
 	band * PARAMETERS_PER_BAND + parameter as usize
 }
 
-/// Whether the parameter at `index` belongs to a band that is not in the list, so
-/// that its value does not matter. `is_on` reads a switch by its index.
-pub fn is_in_unused_band(index: usize, is_on: impl Fn(usize) -> bool) -> bool {
-	let band = index / PARAMETERS_PER_BAND;
-	let is_used = band_parameter(band, BandParameter::IsUsed);
-	index < OUTPUT_GAIN && index != is_used && !is_on(is_used)
+/// The key of a band parameter: `band_<number>_<name>`, counted from 1.
+pub fn band_key(band: usize, name: &str) -> String {
+	format!("band_{}_{name}", band + 1)
 }
 
 const DEFAULT_BANDS: [(usize, f32); 4] =
@@ -141,7 +151,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 });
 
 fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
-	let key = |name: &str| format!("band_{}_{name}", band + 1);
+	let key = |name: &str| band_key(band, name);
 	let (band_type, frequency) =
 		DEFAULT_BANDS.get(band).copied().unwrap_or((PEAKING, 1000.0));
 	[
@@ -150,7 +160,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 		Parameter::switch(key("is_on"), "On", true).described(
 			"Turns the band off without losing its values. A band that is off costs no processing.",
 		),
-		Parameter::choice(key("type"), "Type", BAND_TYPES, band_type)
+		Parameter::choice(key("type"), "Type", BAND_TYPES, BAND_TYPE_KEYS, band_type)
 			.described("The shape of the band.")
 			.describing_options(BAND_TYPE_DESCRIPTIONS),
 		Parameter::number(
@@ -169,9 +179,15 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			.described(
 				"Peaking and shelves only. How much the band raises or lowers its range. A band at 0 dB costs no processing.",
 			),
-		Parameter::choice(key("bandwidth_unit"), "Bandwidth in", &["Q", "Octaves"], 0)
+		Parameter::choice(
+			key("bandwidth_unit"),
+			"Bandwidth in",
+			&["Q", "Octaves"],
+			&["q", "octaves"],
+			0,
+		)
 			.described("Whether the width is set as Q or in octaves. A change keeps the response."),
-		Parameter::number(key("q"), "Q", Unit::None, (0.1, 40.0), BUTTERWORTH_Q)
+		Parameter::number(key("q"), "Q", Unit::None, (0.1, 40.0), DEFAULT_Q)
 			.logarithmic()
 			.with_decimals(3)
 			.described(
@@ -181,7 +197,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			.logarithmic()
 			.with_decimals(3)
 			.described("The width in octaves. 1 octave spans from 0.71 to 1.41 times the frequency. A higher value makes the band wider."),
-		Parameter::choice(key("slope"), "Slope per octave", SLOPES, 0).described(
+		Parameter::choice(key("slope"), "Slope per octave", SLOPES, SLOPE_KEYS, 0).described(
 			"Pass filters only. How steeply the filter removes sound past the frequency, as a Butterworth filter: 12 dB is gentle, and 48 dB is steep.",
 		),
 	]

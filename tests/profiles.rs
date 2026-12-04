@@ -119,13 +119,16 @@ fn saved_profile_stores_every_parameter_with_its_type() {
 	let saved: serde_json::Value =
 		serde_json::from_str(&fs::read_to_string(directory.file("Gate.json")).unwrap())
 			.unwrap();
-	let parameters = &saved["effects"][0]["parameters"];
+	let parameters = &saved["effects_chain"][0]["parameters"];
 	let defaults = ProfileEffect::new(&EffectState::new(EffectKind::NoiseGate), false);
-	assert_eq!(saved["version"], 4);
 	assert_eq!(parameters.as_object().unwrap().len(), defaults.parameters.len());
-	assert_eq!(parameters["mode"], 0);
+	assert_eq!(parameters["mode"], "gate");
+	assert_eq!(parameters["detector"], "peak");
 	assert!(parameters["threshold_dbfs"].is_f64());
-	assert_eq!(saved["channel_mix"], serde_json::Value::Null);
+	let text = fs::read_to_string(directory.file("Gate.json")).unwrap();
+	let order = ["\"version\": 5", "\"channel_mix\": null", "\"effects_chain\""]
+		.map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")));
+	assert!(order.is_sorted(), "{text}");
 }
 
 #[test]
@@ -135,7 +138,7 @@ fn version_3_effect_keeps_its_values_under_the_keys_with_units() {
 		directory.file("Default.json"),
 		r#"{ "version": 3, "channel_mix": null, "effects": [
 			{ "kind": "noise_suppression", "parameters": { "grace_period": 300, "low_latency": 1.0 } },
-			{ "kind": "parametric_eq", "parameters": { "band_7_gain": 4.5, "band_7_octaves": 2, "output_gain": -2 } }
+			{ "kind": "parametric_eq", "parameters": { "band_2_gain": 4.5, "band_2_octaves": 2, "output_gain": -2 } }
 		] }"#,
 	)
 	.unwrap();
@@ -146,14 +149,14 @@ fn version_3_effect_keeps_its_values_under_the_keys_with_units() {
 	let (suppression, equalizer) = (&profile.effects[0], &profile.effects[1]);
 	assert_eq!(suppression.parameters["grace_period_ms"], 300.0);
 	assert_eq!(suppression.parameters["low_latency"], 1.0);
-	assert_eq!(equalizer.parameters["band_7_gain_db"], 4.5);
-	assert_eq!(equalizer.parameters["band_7_bandwidth_octaves"], 2.0);
+	assert_eq!(equalizer.parameters["band_2_gain_db"], 4.5);
+	assert_eq!(equalizer.parameters["band_2_bandwidth_octaves"], 2.0);
 	assert_eq!(equalizer.parameters["output_gain_db"], -2.0);
 }
 
 #[test]
-fn unused_eq_band_keeps_only_its_switch() {
-	let directory = TestDirectory::new("unused-band");
+fn eq_stores_only_its_used_bands_in_a_list() {
+	let directory = TestDirectory::new("bands");
 	let library = ProfileLibrary::in_directory(directory.path());
 
 	library.save("EQ", &profile_with(EffectKind::ParametricEq)).unwrap();
@@ -161,13 +164,93 @@ fn unused_eq_band_keeps_only_its_switch() {
 	let saved: serde_json::Value =
 		serde_json::from_str(&fs::read_to_string(directory.file("EQ.json")).unwrap())
 			.unwrap();
-	let parameters = saved["effects"][0]["parameters"].as_object().unwrap();
-	assert_eq!(parameters["band_10_is_used"], false);
-	assert!(!parameters.contains_key("band_10_frequency_hz"));
-	assert_eq!(parameters["band_1_is_used"], true);
-	assert!(parameters.contains_key("band_1_frequency_hz"));
-	assert!(parameters.contains_key("output_gain_db"));
+	let equalizer = &saved["effects_chain"][0];
+	assert_eq!(equalizer["parameters"], serde_json::json!({ "output_gain_db": 0.0 }));
+	let bands = equalizer["bands"].as_array().unwrap();
+	assert_eq!(bands.len(), 4);
+	assert_eq!(
+		bands[0],
+		serde_json::json!({
+			"is_on": true,
+			"type": "low_shelf",
+			"frequency_hz": 100.0,
+			"gain_db": 0.0,
+			"bandwidth_unit": "q",
+			"q": 0.707,
+			"bandwidth_octaves": 1.9,
+			"slope": "12_db_per_octave",
+		})
+	);
 	assert_eq!(library.load("EQ"), profile_with(EffectKind::ParametricEq));
+}
+
+#[test]
+fn version_4_eq_moves_its_used_bands_into_the_list() {
+	let directory = TestDirectory::new("version-4-bands");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 4, "channel_mix": null, "effects": [
+			{ "kind": "parametric_eq", "parameters": {
+				"output_gain_db": -1.5,
+				"band_1_is_used": true, "band_1_type": 3, "band_1_frequency_hz": 60,
+				"band_2_is_used": false, "band_2_gain_db": 9,
+				"band_3_is_used": false, "band_4_is_used": 0,
+				"band_10_is_used": true, "band_10_gain_db": 4.5, "band_10_slope": 2
+			} }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	let parameters = &profile.effects[0].parameters;
+	assert_eq!(parameters["output_gain_db"], -1.5);
+	assert_eq!(parameters["band_1_is_used"], 1.0);
+	assert_eq!(parameters["band_1_type"], 3.0);
+	assert_eq!(parameters["band_1_frequency_hz"], 60.0);
+	assert_eq!(parameters["band_2_is_used"], 1.0);
+	assert_eq!(parameters["band_2_gain_db"], 4.5);
+	assert_eq!(parameters["band_2_slope"], 2.0);
+	assert_eq!(parameters["band_3_is_used"], 0.0);
+	assert_eq!(parameters["band_10_is_used"], 0.0);
+}
+
+#[test]
+fn unknown_option_gets_the_default_and_a_number_still_selects_an_option() {
+	let directory = TestDirectory::new("options");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 5, "effects_chain": [
+			{ "kind": "noise_gate", "parameters": { "mode": "expander", "detector": 1 } },
+			{ "kind": "noise_gate", "parameters": { "mode": "shout" } }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	assert_eq!(profile.effects[0].parameters["mode"], 1.0);
+	assert_eq!(profile.effects[0].parameters["detector"], 1.0);
+	assert_eq!(profile.effects[1].parameters["mode"], 0.0);
+}
+
+#[test]
+fn loaded_number_has_the_decimals_of_its_control() {
+	let directory = TestDirectory::new("decimals");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 5, "effects_chain": [
+			{ "kind": "noise_suppression", "parameters": { "grace_period_ms": 212.6 } }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	assert_eq!(profile.effects[0].parameters["grace_period_ms"], 213.0);
 }
 
 fn profile_with(kind: EffectKind) -> Profile {

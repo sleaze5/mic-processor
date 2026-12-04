@@ -60,6 +60,8 @@ pub struct Parameter {
 	pub group: &'static str,
 	pub description: &'static str,
 	pub option_descriptions: &'static [&'static str],
+	/// One for each option of a choice. Profiles store them, so they must stay stable.
+	pub option_keys: &'static [&'static str],
 	pub kind: ParameterKind,
 	pub default: f32,
 	pub active_when: Option<(&'static str, usize)>,
@@ -89,9 +91,13 @@ impl Parameter {
 		key: impl Into<String>,
 		label: &'static str,
 		options: &'static [&'static str],
+		option_keys: &'static [&'static str],
 		default: usize,
 	) -> Self {
-		Self::new(key, label, ParameterKind::Choice(options), default as f32)
+		let mut parameter =
+			Self::new(key, label, ParameterKind::Choice(options), default as f32);
+		parameter.option_keys = option_keys;
+		parameter
 	}
 
 	pub fn switch(
@@ -114,6 +120,7 @@ impl Parameter {
 			group: "",
 			description: "",
 			option_descriptions: &[],
+			option_keys: &[],
 			kind,
 			default,
 			active_when: None,
@@ -181,8 +188,8 @@ impl Parameter {
 			return None;
 		}
 		Some(match self.kind {
-			ParameterKind::Number { minimum, maximum, .. } => {
-				value.clamp(minimum, maximum)
+			ParameterKind::Number { minimum, maximum, decimal_count, .. } => {
+				round_to_decimals(value, decimal_count).clamp(minimum, maximum)
 			},
 			ParameterKind::Choice(options) => {
 				value.round().clamp(0.0, options.len().saturating_sub(1) as f32)
@@ -214,8 +221,7 @@ impl Parameter {
 					Scale::Linear => minimum + fraction * (maximum - minimum),
 					Scale::Logarithmic => minimum * (maximum / minimum).powf(fraction),
 				};
-				let step_count = 10_f32.powi(i32::try_from(decimal_count).unwrap_or(0));
-				((value * step_count).round() / step_count).clamp(minimum, maximum)
+				round_to_decimals(value, decimal_count).clamp(minimum, maximum)
 			},
 			ParameterKind::Choice(options) => {
 				(fraction * options.len().saturating_sub(1) as f32).round()
@@ -331,4 +337,10 @@ impl ParameterValues {
 )]
 pub fn option_index(value: f32) -> usize {
 	value.round() as usize
+}
+
+/// Profiles store a value with the decimals that its control shows.
+fn round_to_decimals(value: f32, decimal_count: usize) -> f32 {
+	let step_count = 10_f32.powi(i32::try_from(decimal_count).unwrap_or(0));
+	(value * step_count).round() / step_count
 }

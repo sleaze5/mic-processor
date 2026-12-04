@@ -130,7 +130,8 @@ fn changing_the_bandwidth_unit_keeps_the_response() {
 			assert_decibels(
 				f64::from(Response::of_effect(in_octaves.values()).decibels_at(probe)),
 				f64::from(Response::of_effect(in_q.values()).decibels_at(probe)),
-				0.001,
+				// The octaves keep the 3 decimals of their control.
+				0.01,
 			);
 		}
 	}

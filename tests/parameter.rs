@@ -14,7 +14,13 @@ static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.with_decimals(0),
-		Parameter::choice("mode", "Mode", &["Gate", "Expander"], 0),
+		Parameter::choice(
+			"mode",
+			"Mode",
+			&["Gate", "Expander"],
+			&["gate", "expander"],
+			0,
+		),
 		Parameter::switch("invert", "Invert", false),
 	]
 });
@@ -70,7 +76,13 @@ fn typed_texts_become_valid_values() {
 fn parameter_has_a_meaning_only_with_its_choice() {
 	static DEPENDENT: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		vec![
-			Parameter::choice("mode", "Mode", &["Gate", "Expander"], 0),
+			Parameter::choice(
+				"mode",
+				"Mode",
+				&["Gate", "Expander"],
+				&["gate", "expander"],
+				0,
+			),
 			Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
 				.active_when("mode", 1),
 		]

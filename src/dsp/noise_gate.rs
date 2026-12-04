@@ -11,7 +11,7 @@ use super::{
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters = vec![
-		Parameter::choice("mode", "Mode", &["Gate", "Expander"], 0)
+		Parameter::choice("mode", "Mode", &["Gate", "Expander"], &["gate", "expander"], 0)
 			.in_group("Curve")
 			.describing_options(&[
 				"Below the threshold, it lowers the sound by Range.",
