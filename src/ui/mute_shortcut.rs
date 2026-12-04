@@ -96,30 +96,28 @@ impl MainWindow {
 			.child(match &recorder.problem {
 				Some(problem) => toned_text(problem.clone(), Tone::Warning),
 				None => muted_text(
-					"Mutes or unmutes the output from any app, also while the window is hidden.",
+					"Mutes or unmutes the output from any app, also while the window is hidden. The key still reaches the app in front.",
 				),
 			})
 	}
 
-	/// Registers the saved shortcut, such as at start or after a recording.
+	/// Watches for the saved shortcut, such as at start or after a recording.
 	pub(super) fn register_mute_shortcut(&mut self) {
 		let shortcut = self.controller.settings().mute_shortcut.clone();
-		self.shortcut_recorder.problem = match (&self.tray, &shortcut) {
-			(_, None) => None,
-			(None, Some(_)) => Some(
-				"The shortcut needs the tray icon, which Windows refused.".to_owned(),
-			),
-			(Some(tray), Some(shortcut)) => (!tray.set_mute_shortcut(Some(shortcut)))
-				.then(|| {
-					format!("Another app uses {shortcut}. Record another shortcut.")
-				}),
-		};
+		if let Some(hook) = &self.shortcut_hook {
+			hook.set_mute_shortcut(shortcut.as_ref());
+		}
+		self.shortcut_recorder.problem =
+			(self.shortcut_hook.is_none() && shortcut.is_some()).then(|| {
+				"Windows refused to watch the keyboard. Restart the app to use the shortcut."
+					.to_owned()
+			});
 	}
 
 	fn start_recording_shortcut(&mut self, window: &mut Window) {
-		// The old shortcut would reach Windows instead of the window.
-		if let Some(tray) = &self.tray {
-			tray.set_mute_shortcut(None);
+		// The old shortcut would mute the output while it is recorded again.
+		if let Some(hook) = &self.shortcut_hook {
+			hook.set_mute_shortcut(None);
 		}
 		self.shortcut_recorder.is_recording = true;
 		self.shortcut_recorder.problem = None;
@@ -155,16 +153,8 @@ impl MainWindow {
 	}
 
 	fn save_mute_shortcut(&mut self, shortcut: Option<Shortcut>) {
-		let previous = self.controller.settings().mute_shortcut.clone();
 		self.controller.set_mute_shortcut(shortcut);
 		self.shortcut_recorder.is_recording = false;
 		self.register_mute_shortcut();
-		if self.shortcut_recorder.problem.is_some() {
-			// The refused shortcut gives way to the one that worked before.
-			let problem = self.shortcut_recorder.problem.take();
-			self.controller.set_mute_shortcut(previous);
-			self.register_mute_shortcut();
-			self.shortcut_recorder.problem = problem;
-		}
 	}
 }

@@ -11,6 +11,7 @@ mod input_panel;
 mod keyboard;
 mod meter;
 mod monitoring_panel;
+mod mute_overlay;
 mod mute_shortcut;
 mod output_panel;
 mod parameter_controls;
@@ -43,6 +44,7 @@ use windows::UI::ViewManagement::UISettings;
 use crate::startup;
 use crate::app::{RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
+use crate::shortcut_hook::ShortcutHook;
 use crate::tray::{Tray, WindowHandle};
 use mute_shortcut::ShortcutRecorder;
 use controls::{OpenMenu, SelectEvent};
@@ -224,6 +226,7 @@ struct MainWindow {
 	logged_card_widths: String,
 	icon_font: SharedString,
 	tray: Option<Tray>,
+	shortcut_hook: Option<ShortcutHook>,
 	shortcut_recorder: ShortcutRecorder,
 	_refresh: Task<()>,
 	_tab_navigation: Subscription,
@@ -309,6 +312,7 @@ impl MainWindow {
 			logged_card_widths: String::new(),
 			icon_font: icon_font.into(),
 			tray,
+			shortcut_hook: ShortcutHook::start(),
 			shortcut_recorder: ShortcutRecorder::new(cx.focus_handle()),
 			_refresh: refresh,
 			_tab_navigation: tab_navigation,
@@ -336,21 +340,23 @@ impl MainWindow {
 	) -> Task<()> {
 		cx.spawn(async move |this, cx| {
 			let mut tray_menu = None;
+			let mut mute_overlay = None;
+			let mut shown_mute = None;
 			loop {
 				cx.background_executor().timer(POLL_INTERVAL).await;
-				let is_menu_requested = this.update(cx, |main_window, cx| {
+				let requests = this.update(cx, |main_window, cx| {
 					if main_window.tray.as_ref().is_some_and(Tray::is_exit_requested) {
 						main_window.controller.shut_down();
 						cx.quit();
-						return false;
+						return None;
 					}
 					if main_window.tray.as_ref().is_some_and(Tray::take_resume) {
 						main_window.controller.follow_resume();
 					}
 					let presses = main_window
-						.tray
+						.shortcut_hook
 						.as_ref()
-						.map_or(0, Tray::take_mute_shortcut_presses);
+						.map_or(0, ShortcutHook::take_mute_presses);
 					if presses % 2 == 1 {
 						let is_muted = main_window.controller.is_output_muted();
 						main_window.controller.set_output_muted(!is_muted);
@@ -370,11 +376,26 @@ impl MainWindow {
 							cx.notify();
 						}
 					}
-					main_window.tray.as_ref().is_some_and(Tray::take_menu_request)
+					Some((
+						main_window.tray.as_ref().is_some_and(Tray::take_menu_request),
+						main_window.controller.is_output_muted(),
+						main_window.icon_font.clone(),
+					))
 				});
-				let Ok(is_menu_requested) = is_menu_requested else {
+				let Ok(Some((is_menu_requested, is_muted, icon_font))) = requests
+				else {
 					break;
 				};
+				// The mute state at start is not a change.
+				if shown_mute.replace(is_muted).is_some_and(|shown| shown != is_muted) {
+					let previous = mute_overlay.take();
+					mute_overlay = cx
+						.update(|cx| {
+							mute_overlay::show(previous, is_muted, icon_font, cx)
+						})
+						.ok()
+						.flatten();
+				}
 				// It reads the main window at once, so it opens outside its update.
 				if is_menu_requested && let Some(main_window) = this.upgrade() {
 					let previous = tray_menu.take();

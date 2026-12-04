@@ -8,8 +8,6 @@ const MOD_SHIFT: u32 = 0x4;
 const MOD_WIN: u32 = 0x8;
 const VK_F1: u16 = 0x70;
 const FUNCTION_KEY_COUNT: u16 = 24;
-// Windows reserves F12 for debuggers.
-const RESERVED_FUNCTION_KEY: u16 = 12;
 
 const NAMED_KEYS: [(&str, u16); 12] = [
 	("Space", 0x20),
@@ -38,6 +36,21 @@ pub struct ShortcutModifiers {
 	pub windows: bool,
 }
 
+impl ShortcutModifiers {
+	/// The `MOD_` flags of Windows, which pack the modifiers into one number.
+	pub fn flags(self) -> u32 {
+		[
+			(self.alt, MOD_ALT),
+			(self.control, MOD_CONTROL),
+			(self.shift, MOD_SHIFT),
+			(self.windows, MOD_WIN),
+		]
+		.into_iter()
+		.filter_map(|(is_held, flag)| is_held.then_some(flag))
+		.sum()
+	}
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Shortcut {
@@ -52,9 +65,6 @@ impl Shortcut {
 		let (key_name, virtual_key) = find_key(key).ok_or(ShortcutError::UnknownKey)?;
 		let is_function_key =
 			(VK_F1..VK_F1 + FUNCTION_KEY_COUNT).contains(&virtual_key);
-		if virtual_key == VK_F1 + RESERVED_FUNCTION_KEY - 1 {
-			return Err(ShortcutError::ReservedKey);
-		}
 		let has_command_modifier =
 			modifiers.control || modifiers.alt || modifiers.windows;
 		let is_free_alone = is_function_key || key_name == "Pause";
@@ -68,17 +78,8 @@ impl Shortcut {
 		self.virtual_key
 	}
 
-	/// The `MOD_` flags of `RegisterHotKey`.
-	pub fn modifier_flags(&self) -> u32 {
-		[
-			(self.modifiers.alt, MOD_ALT),
-			(self.modifiers.control, MOD_CONTROL),
-			(self.modifiers.shift, MOD_SHIFT),
-			(self.modifiers.windows, MOD_WIN),
-		]
-		.into_iter()
-		.filter_map(|(is_held, flag)| is_held.then_some(flag))
-		.sum()
+	pub fn modifiers(&self) -> ShortcutModifiers {
+		self.modifiers
 	}
 }
 
@@ -149,7 +150,6 @@ impl TryFrom<String> for Shortcut {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShortcutError {
 	UnknownKey,
-	ReservedKey,
 	NeedsModifier,
 }
 
@@ -159,9 +159,8 @@ impl fmt::Display for ShortcutError {
 			Self::UnknownKey => {
 				"Use a letter, a digit, F1 to F24, or a key such as Space, Home, or Pause."
 			},
-			Self::ReservedKey => "Windows reserves F12. Use another key.",
 			Self::NeedsModifier => {
-				"Add Ctrl, Alt, or Win, so that the key still types in other apps."
+				"Add Ctrl, Alt, or Win, so that typing does not mute the output."
 			},
 		})
 	}

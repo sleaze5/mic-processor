@@ -19,7 +19,8 @@ The simulation tests cover the engine. These checks cover what only Windows and 
 - [ ] Check Set as default microphone and Make it the default while the app runs on Windows 10 and Windows 11, with another microphone as the default before. `IPolicyConfig` is undocumented.
 - [ ] Check that Keep the virtual microphone at 100% raises the volume after a change in Sound settings, keeps the mute, and causes no loop.
 - [ ] Check Mute output: CABLE Output records silence, CABLE Input and the virtual microphone show as muted in Sound settings, monitoring still plays, the mute returns within a second after Sound settings or another app unmutes a device, and the mute stays after a restart.
-- [ ] Check the mute shortcut: it works while another app has the focus and while the window is hidden, a shortcut that another app holds shows its error, and the shortcut works again after a restart.
+- [ ] Check the mute shortcut: it works while another app or a game has the focus and while the window is hidden, the key still reaches that app, typing never stalls, and the shortcut works again after a restart.
+- [ ] Check the mute overlay: it shows in the middle of the screen of the app in front, over a game in a window or borderless, at the scale of each monitor, passes clicks through, never takes the focus, and hides after a moment.
 - [ ] Check Start with Windows: the app starts minimized to the tray after the sign-in, and the Run value follows a moved executable.
 
 ## 2. Latency and load

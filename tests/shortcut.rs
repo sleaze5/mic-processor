@@ -21,6 +21,7 @@ fn shortcut_reads_the_keys_of_the_ui_and_of_its_text() {
 			0x21,
 		),
 		(ShortcutModifiers::default(), "Pause", "Pause", 0x13),
+		(ShortcutModifiers::default(), "f12", "F12", 0x7B),
 	] {
 		let shortcut = Shortcut::new(modifiers, key).unwrap();
 
@@ -31,12 +32,12 @@ fn shortcut_reads_the_keys_of_the_ui_and_of_its_text() {
 }
 
 #[test]
-fn modifier_flags_match_register_hot_key() {
+fn modifier_flags_match_windows() {
 	let all =
 		ShortcutModifiers { control: true, alt: true, shift: true, windows: true };
 
-	assert_eq!(Shortcut::new(all, "a").unwrap().modifier_flags(), 0xF);
-	assert_eq!(Shortcut::new(CONTROL_SHIFT, "a").unwrap().modifier_flags(), 0x6);
+	assert_eq!(all.flags(), 0xF);
+	assert_eq!(Shortcut::new(CONTROL_SHIFT, "a").unwrap().modifiers().flags(), 0x6);
 }
 
 #[test]
@@ -45,7 +46,6 @@ fn shortcut_refuses_keys_that_other_apps_need() {
 	for (modifiers, key, error) in [
 		(ShortcutModifiers::default(), "m", ShortcutError::NeedsModifier),
 		(shift, "space", ShortcutError::NeedsModifier),
-		(CONTROL_SHIFT, "f12", ShortcutError::ReservedKey),
 		(CONTROL_SHIFT, "comma", ShortcutError::UnknownKey),
 		(CONTROL_SHIFT, "f25", ShortcutError::UnknownKey),
 	] {

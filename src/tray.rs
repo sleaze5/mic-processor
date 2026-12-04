@@ -1,38 +1,38 @@
 use std::cell::RefCell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
 use mic_processor::metadata;
-use mic_processor::settings::Shortcut;
 use windows::Win32::Foundation::{
-	ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
+	COLORREF, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT,
+	WPARAM,
 };
 use windows::Win32::Graphics::Gdi::{
-	GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+	GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
+	MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-	HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
-};
 use windows::Win32::UI::Shell::{
 	NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION,
 	NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
 	AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW,
-	FindWindowW, GWL_STYLE, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
-	HICON, HWND_TOPMOST, IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LoadImageW,
-	MSG, PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, RegisterClassW,
-	RegisterWindowMessageW, SendMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE,
-	SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW,
-	SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
-	USER_DEFAULT_SCREEN_DPI, WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_HOTKEY,
-	WM_POWERBROADCAST, WM_USER, WNDCLASSW, WS_OVERLAPPED, WS_POPUP,
+	FindWindowW, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetMessageW,
+	GetSystemMetrics, GetWindowLongPtrW, GetWindowThreadProcessId, HICON, HWND_TOPMOST,
+	IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED, LWA_ALPHA, LoadImageW, MSG,
+	PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, RegisterClassW,
+	RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_HIDE, SW_RESTORE, SW_SHOW,
+	SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow,
+	SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
+	USER_DEFAULT_SCREEN_DPI, WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU,
+	WM_POWERBROADCAST, WM_USER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+	WS_EX_TRANSPARENT, WS_OVERLAPPED, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -44,8 +44,6 @@ const ICON_MESSAGE: u32 = WM_APP + 1;
 const OPEN_MESSAGE: u32 = WM_APP + 2;
 const EXIT_MESSAGE: u32 = WM_APP + 3;
 const SHOW_MENU_MESSAGE: u32 = WM_APP + 4;
-const SET_MUTE_SHORTCUT_MESSAGE: u32 = WM_APP + 5;
-const MUTE_SHORTCUT_ID: i32 = 1;
 /// A Shell constant that the `windows` crate lacks.
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 /// A starting instance has no tray window yet.
@@ -71,6 +69,43 @@ impl WindowHandle {
 		self.is_visible() && !unsafe { IsIconic(self.hwnd()).as_bool() }
 	}
 
+	/// Shows the window in the middle of the screen of the foreground app, above it
+	/// and without the focus. Clicks pass through to the windows below.
+	pub fn show_overlay(self, logical_width: i16, logical_height: i16) {
+		// SAFETY: Without a foreground window, the primary monitor serves.
+		let monitor = unsafe {
+			MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY)
+		};
+		let Some(layout) = MonitorLayout::of(monitor) else {
+			return;
+		};
+		let area = layout.bounds;
+		let width = layout.scaled(logical_width.into()).min(area.right - area.left);
+		let height = layout.scaled(logical_height.into()).min(area.bottom - area.top);
+		let x = area.left + (area.right - area.left - width) / 2;
+		let y = area.top + (area.bottom - area.top - height) / 2;
+		// SAFETY: A stale handle only fails.
+		unsafe {
+			let style = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+			let click_through = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+			SetWindowLongPtrW(
+				self.hwnd(),
+				GWL_EXSTYLE,
+				style | isize::try_from(click_through.0).unwrap_or(0),
+			);
+			let _ = SetLayeredWindowAttributes(
+				self.hwnd(),
+				COLORREF(0),
+				u8::MAX,
+				LWA_ALPHA,
+			);
+		}
+		place_popup(
+			self,
+			RECT { left: x, top: y, right: x + width, bottom: y + height },
+		);
+	}
+
 	fn show(self) {
 		// SAFETY: A stale handle only fails. A refused foreground only flashes.
 		unsafe {
@@ -91,7 +126,6 @@ struct Requests {
 	is_menu_requested: AtomicBool,
 	is_exit_requested: AtomicBool,
 	has_resumed: AtomicBool,
-	mute_shortcut_presses: AtomicU32,
 }
 
 pub struct Tray {
@@ -120,28 +154,6 @@ impl Tray {
 
 	pub fn take_resume(&self) -> bool {
 		self.requests.has_resumed.swap(false, Relaxed)
-	}
-
-	pub fn take_mute_shortcut_presses(&self) -> u32 {
-		self.requests.mute_shortcut_presses.swap(0, Relaxed)
-	}
-
-	/// `false` when another app holds the shortcut.
-	pub fn set_mute_shortcut(&self, shortcut: Option<&Shortcut>) -> bool {
-		let (modifiers, virtual_key) = shortcut.map_or((0, 0), |shortcut| {
-			(shortcut.modifier_flags(), shortcut.virtual_key())
-		});
-		// RegisterHotKey works only on the thread of the window.
-		// SAFETY: The values are plain, and a stale handle only fails.
-		let result = unsafe {
-			SendMessageW(
-				self.window.hwnd(),
-				SET_MUTE_SHORTCUT_MESSAGE,
-				Some(WPARAM(modifiers as usize)),
-				Some(LPARAM(isize::from(virtual_key.cast_signed()))),
-			)
-		};
-		result.0 != 0
 	}
 
 	pub fn take_menu_request(&self) -> bool {
@@ -252,28 +264,6 @@ fn run_tray_thread(
 	}
 }
 
-fn set_mute_shortcut(
-	tray_window: HWND,
-	modifiers: WPARAM,
-	virtual_key: LPARAM,
-) -> bool {
-	// SAFETY: The window belongs to this thread. Unregistering a missing shortcut only fails.
-	unsafe {
-		let _ = UnregisterHotKey(Some(tray_window), MUTE_SHORTCUT_ID);
-		if virtual_key.0 == 0 {
-			return true;
-		}
-		RegisterHotKey(
-			Some(tray_window),
-			MUTE_SHORTCUT_ID,
-			HOT_KEY_MODIFIERS(u32::try_from(modifiers.0).unwrap_or_default())
-				| MOD_NOREPEAT,
-			u32::try_from(virtual_key.0).unwrap_or_default(),
-		)
-		.is_ok()
-	}
-}
-
 /// A message-only window would miss the restart of Explorer.
 fn create_tray_window() -> windows::core::Result<HWND> {
 	// SAFETY: The class lives with the process, and the window belongs to this thread.
@@ -348,17 +338,6 @@ extern "system" fn follow_message(
 			// SAFETY: The arguments are those that Windows passed.
 			unsafe { DefWindowProcW(tray_window, message, wparam, lparam) }
 		},
-		(SET_MUTE_SHORTCUT_MESSAGE, _) => {
-			LRESULT(isize::from(set_mute_shortcut(tray_window, wparam, lparam)))
-		},
-		(WM_HOTKEY, _) => {
-			STATE.with_borrow(|state| {
-				if let Some(state) = state {
-					state.requests.mute_shortcut_presses.fetch_add(1, Relaxed);
-				}
-			});
-			LRESULT(0)
-		},
 		(SHOW_MENU_MESSAGE, _) => {
 			let anchor = STATE.with_borrow(|state| {
 				state.as_ref().map_or_else(POINT::default, |state| state.menu_anchor)
@@ -398,55 +377,89 @@ fn show_menu(
 	logical_height: i32,
 	anchor: POINT,
 ) {
-	// SAFETY: A stale handle only fails, and the outputs outlive each call.
-	unsafe {
-		let monitor = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
+	// SAFETY: A point always has a nearest monitor.
+	let monitor = unsafe { MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST) };
+	let Some(layout) = MonitorLayout::of(monitor) else {
+		return;
+	};
+	let area = layout.work_area;
+	let width = layout.scaled(logical_width).min(area.right - area.left);
+	let height = layout.scaled(logical_height).min(area.bottom - area.top);
+	let x = anchor.x.clamp(area.left, area.right - width);
+	let y = (anchor.y - height).clamp(area.top, area.bottom - height);
+	place_popup(menu, RECT { left: x, top: y, right: x + width, bottom: y + height });
+	// SAFETY: A stale handle only fails. The menu closes when it loses the foreground.
+	let _ = unsafe { SetForegroundWindow(menu.hwnd()) };
+}
+
+struct MonitorLayout {
+	bounds: RECT,
+	work_area: RECT,
+	dpi: u32,
+}
+
+impl MonitorLayout {
+	fn of(monitor: HMONITOR) -> Option<Self> {
 		let mut monitor_info = MONITORINFO {
 			cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(0),
 			..MONITORINFO::default()
 		};
-		if !GetMonitorInfoW(monitor, &raw mut monitor_info).as_bool() {
-			return;
-		}
 		let (mut dpi, mut dpi_y) = (USER_DEFAULT_SCREEN_DPI, 0);
-		// On failure, the default DPI keeps the menu at 100%.
-		let _ =
-			GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut dpi_y);
-		let area = monitor_info.rcWork;
-		let scaled = |length: i32| {
-			length * dpi.cast_signed() / USER_DEFAULT_SCREEN_DPI.cast_signed()
-		};
-		let width = scaled(logical_width).min(area.right - area.left);
-		let height = scaled(logical_height).min(area.bottom - area.top);
-		let x = anchor.x.clamp(area.left, area.right - width);
-		let y = (anchor.y - height).clamp(area.top, area.bottom - height);
+		// SAFETY: The outputs outlive each call. A stale monitor only fails.
+		unsafe {
+			if !GetMonitorInfoW(monitor, &raw mut monitor_info).as_bool() {
+				return None;
+			}
+			// On failure, the default DPI keeps the size at 100%.
+			let _ = GetDpiForMonitor(
+				monitor,
+				MDT_EFFECTIVE_DPI,
+				&raw mut dpi,
+				&raw mut dpi_y,
+			);
+		}
+		Some(Self {
+			bounds: monitor_info.rcMonitor,
+			work_area: monitor_info.rcWork,
+			dpi,
+		})
+	}
+
+	fn scaled(&self, logical_length: i32) -> i32 {
+		logical_length * self.dpi.cast_signed() / USER_DEFAULT_SCREEN_DPI.cast_signed()
+	}
+}
+
+/// Places the window above all windows that are not topmost, without the focus.
+fn place_popup(window: WindowHandle, bounds: RECT) {
+	let (width, height) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+	// SAFETY: A stale handle only fails.
+	unsafe {
 		// GPUI gives every window a frame.
 		SetWindowLongPtrW(
-			menu.hwnd(),
+			window.hwnd(),
 			GWL_STYLE,
 			isize::try_from(WS_POPUP.0).unwrap_or(0),
 		);
 		// The first move applies the scale of the monitor, which changes the size.
 		let _ = SetWindowPos(
-			menu.hwnd(),
+			window.hwnd(),
 			Some(HWND_TOPMOST),
-			x,
-			y,
+			bounds.left,
+			bounds.top,
 			0,
 			0,
 			SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
 		);
 		let _ = SetWindowPos(
-			menu.hwnd(),
+			window.hwnd(),
 			Some(HWND_TOPMOST),
-			x,
-			y,
+			bounds.left,
+			bounds.top,
 			width,
 			height,
-			SWP_SHOWWINDOW,
+			SWP_SHOWWINDOW | SWP_NOACTIVATE,
 		);
-		// The menu closes when it loses the foreground.
-		let _ = SetForegroundWindow(menu.hwnd());
 	}
 }
 

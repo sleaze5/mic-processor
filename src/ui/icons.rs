@@ -2,6 +2,7 @@
 pub const FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 
 pub const MICROPHONE: &str = "\u{E720}";
+pub const MICROPHONE_OFF: &str = "\u{F781}";
 pub const SPEAKERS: &str = "\u{E7F5}";
 pub const PROFILE: &str = "\u{E8B7}";
 pub const HEADPHONES: &str = "\u{E7F6}";
