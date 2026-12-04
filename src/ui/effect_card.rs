@@ -1,5 +1,7 @@
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
-use mic_processor::dsp::{EffectKind, EffectLevels, EffectState, ParameterKind};
+use mic_processor::dsp::{
+	EffectKind, EffectLevels, EffectState, ParameterKind, noise_suppression,
+};
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
@@ -110,7 +112,7 @@ impl MainWindow {
 					.when(has_curve, |row| {
 						row.child(transfer_curve(view.state.clone(), levels.input.peak))
 					})
-					.child(render_effect_meters(levels, view.state.kind()).flex_1()),
+					.child(render_effect_meters(levels, &view.state).flex_1()),
 			)
 		})
 		.child(self.render_parameters(view, window, cx))
@@ -338,7 +340,8 @@ impl MainWindow {
 	}
 }
 
-fn render_effect_meters(levels: DisplayedEffect, kind: EffectKind) -> Div {
+fn render_effect_meters(levels: DisplayedEffect, state: &EffectState) -> Div {
+	let kind = state.kind();
 	let row = |label: &'static str, bar: Div| {
 		div()
 			.flex()
@@ -379,10 +382,18 @@ fn render_effect_meters(levels: DisplayedEffect, kind: EffectKind) -> Div {
 		.when(kind == EffectKind::NoiseSuppression, |meters| {
 			let text = format!("{:.0} %", levels.voice_probability * 100.0);
 			meters.child(
-				row("Voice", voice_bar(levels.voice_probability))
-					.child(meter_text(text)),
+				row(
+					"Voice",
+					voice_bar(levels.voice_probability, voice_threshold(state)),
+				)
+				.child(meter_text(text)),
 			)
 		})
+}
+
+/// The share from 0 to 1 that RNNoise must rate as voice for the sound to pass.
+fn voice_threshold(state: &EffectState) -> f32 {
+	state.values().get(noise_suppression::VOICE_THRESHOLD) / 100.0
 }
 
 fn meter_text(text: String) -> Div {

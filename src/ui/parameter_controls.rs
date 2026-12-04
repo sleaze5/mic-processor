@@ -9,7 +9,7 @@ use mic_processor::dsp::{EffectKind, Parameter, ParameterKind, Unit, noise_suppr
 
 use super::controls::{
 	SelectOption, SelectSetup, SliderSetup, Tone, group_panel, icon_button, segmented,
-	muted_text, select, slider, switch, toned_text, tooltip_surface,
+	muted_text, select, slider, switch, toned_text, tooltip_frame, tooltip_surface,
 };
 use super::effect_card::EffectView;
 use super::keyboard::Control;
@@ -41,19 +41,23 @@ impl Render for ParameterTooltip {
 				.collect(),
 			_ => Vec::new(),
 		};
-		tooltip_surface()
-			.flex()
-			.flex_col()
-			.gap_1()
-			.child(div().font_weight(gpui::FontWeight::MEDIUM).child(parameter.label))
-			.when(!parameter.description.is_empty(), |tooltip| {
-				tooltip.child(div().child(parameter.description))
-			})
-			.children(options)
-			.child(
-				muted_text(parameter_facts(parameter))
-					.font_family(theme::MONOSPACE_FONT),
-			)
+		tooltip_frame(
+			tooltip_surface()
+				.flex()
+				.flex_col()
+				.gap_1()
+				.child(
+					div().font_weight(gpui::FontWeight::MEDIUM).child(parameter.label),
+				)
+				.when(!parameter.description.is_empty(), |tooltip| {
+					tooltip.child(div().child(parameter.description))
+				})
+				.children(options)
+				.child(
+					muted_text(parameter_facts(parameter))
+						.font_family(theme::MONOSPACE_FONT),
+				),
+		)
 	}
 }
 

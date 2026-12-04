@@ -68,10 +68,27 @@ pub fn level_gain_bar(decibels: f32) -> Div {
 		)
 }
 
-pub fn voice_bar(probability: f32) -> Div {
-	div().relative().h(theme::METER_HEIGHT).bg(theme::meter_safe_dim()).child(
-		div().h_full().w(relative(probability.clamp(0.0, 1.0))).bg(theme::meter_safe()),
-	)
+/// Gray below the voice threshold, where RNNoise silences the sound, and green
+/// above it, where the sound counts as voice and passes.
+pub fn voice_bar(probability: f32, threshold: f32) -> Div {
+	let probability = probability.clamp(0.0, 1.0);
+	let threshold = threshold.clamp(0.0, 1.0);
+	let zone = |start: f32, end: f32, color| {
+		div()
+			.absolute()
+			.top_0()
+			.h_full()
+			.left(relative(start))
+			.w(relative((end - start).max(0.0)))
+			.bg(color)
+	};
+	div()
+		.relative()
+		.h(theme::METER_HEIGHT)
+		.child(zone(0.0, threshold, theme::control()))
+		.child(zone(threshold, 1.0, theme::meter_safe_dim()))
+		.child(zone(0.0, probability.min(threshold), theme::text_faint()))
+		.child(zone(threshold, probability, theme::meter_safe()))
 }
 
 pub fn level_scale() -> Div {

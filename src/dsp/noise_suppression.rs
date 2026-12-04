@@ -64,7 +64,7 @@ const MAXIMUM_ATTENUATION: usize = 0;
 pub const LOW_LATENCY: usize = 1;
 const GRACE_PERIOD: usize = 2;
 const RETROACTIVE_GRACE: usize = 3;
-const VOICE_THRESHOLD: usize = 4;
+pub const VOICE_THRESHOLD: usize = 4;
 const MIX: usize = 5;
 
 pub(super) const PRESETS: &[Preset] = &[

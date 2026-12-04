@@ -409,13 +409,19 @@ struct TextTooltip(SharedString);
 
 impl Render for TextTooltip {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-		tooltip_surface().child(self.0.clone())
+		tooltip_frame(tooltip_surface().child(self.0.clone()))
 	}
+}
+
+/// GPUI lays a tooltip out without a width, so text would get the height of one
+/// long line and overlap the next. The frame gives a definite width, in which the
+/// surface shrinks to its text and wraps it before its height is measured.
+pub fn tooltip_frame(surface: Div) -> Div {
+	div().w(theme::TOOLTIP_MAX_WIDTH).flex().items_start().child(surface.min_w_0())
 }
 
 pub fn tooltip_surface() -> Div {
 	div()
-		.max_w(theme::TOOLTIP_MAX_WIDTH)
 		.px_2()
 		.py_1()
 		.rounded(theme::RADIUS)
