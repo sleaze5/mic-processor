@@ -17,12 +17,13 @@ pub use library::{
 };
 pub use transfer::{ImportError, NamedProfile, export_profiles, parse_profiles};
 
-const PROFILE_VERSION: u32 = 5;
+const PROFILE_VERSION: u32 = 6;
 const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
 	negate_gate_hysteresis,
 	add_channel_mix,
 	add_parameter_units,
 	nest_equalizer_bands,
+	move_channel_mix_to_settings,
 ];
 const IS_USED: &str = "is_used";
 /// Before version 5, a band without its switch had the default, which used the
@@ -84,7 +85,8 @@ const KEYS_WITH_UNITS: [(&str, &str, &str); 47] = [
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
-	#[serde(deserialize_with = "deserialize_or_default")]
+	/// Only versions before 6 stored it here. The app moves it to the settings.
+	#[serde(deserialize_with = "deserialize_or_default", skip_serializing)]
 	pub channel_mix: Option<ChannelMix>,
 	#[serde(rename = "effects_chain", deserialize_with = "deserialize_valid_effects")]
 	pub effects: Vec<ProfileEffect>,
@@ -289,6 +291,12 @@ fn negate_gate_hysteresis(mut document: Map<String, Value>) -> Map<String, Value
 
 fn add_channel_mix(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("channel_mix".to_owned(), Value::Null);
+	document
+}
+
+/// The settings hold the channel mix from version 6. The old mix stays in the file
+/// until the app moves it, because the settings are a different file.
+fn move_channel_mix_to_settings(document: Map<String, Value>) -> Map<String, Value> {
 	document
 }
 

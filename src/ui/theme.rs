@@ -12,7 +12,6 @@ pub const PANEL_PADDING: Pixels = px(12.0);
 pub const CONTENT_PADDING: Rems = Rems(0.75);
 pub const PANEL_HEADER_HEIGHT: Rems = Rems(2.125);
 pub const PICKER_HEIGHT: Rems = Rems(2.625);
-pub const COLUMN_MIN_WIDTH: Rems = Rems(25.0);
 pub const PICKER_MIN_WIDTH: Rems = Rems(16.5);
 pub const MENU_MARGIN: Pixels = px(8.0);
 pub const MENU_MIN_WIDTH: Rems = Rems(17.5);
@@ -46,7 +45,6 @@ pub const GROUP_MIN_WIDTH: Rems = Rems(21.0);
 pub const GROUP_HEADER_HEIGHT: Rems = Rems(1.625);
 pub const INACTIVE_OPACITY: f32 = 0.4;
 pub const VALUE_FIELD_WIDTH: Rems = Rems(5.75);
-pub const FACT_MIN_WIDTH: Rems = Rems(11.25);
 pub const WEIGHT_WIDTH: Rems = Rems(2.125);
 pub const PERCENTAGE_WIDTH: Rems = Rems(3.625);
 // Fits "-60 dB" in the monospace font at the extra small size.

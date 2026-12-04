@@ -51,7 +51,7 @@ Each component extends the system. Do not optimize one component at the cost of 
 
 ### Layout
 
-- Put the route at the top, the chain below it, Diagnostics last, and the signals in the dock.
+- Put the route at the top, the chain below it, and the signals in the dock. The route card groups its devices, its capture, and the mute and volumes in Windows.
 - Parts that share a row stack when one is narrower than its minimum width in the theme.
 - The content and the dock use the full width of the window. Groups of parameters take more columns on a wide window.
 
@@ -87,7 +87,7 @@ The user must never see UI that looks like a default Windows dialog or control. 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
 - `src/ui/title_bar.rs`: the title bar with the status dot, the drag area, and the window controls.
-- `src/ui/controls.rs`: `Panel` with its title strip, as `card` for each part of the route and as `chain_stage` for one step of the chain, `card_header` for the strip, `group_panel` for related parameters of an effect, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `fact` for a monospace value in Diagnostics, `button`, `disabled_button` with a tooltip that says why, `icon_button` with a tooltip that names its action, `switch` and its `switch_state`, `segmented`, `select` with toned option descriptions, a picker through the detail line of `select`, `slider`, `scroll_indicator`, `toned_text` for a short status in the color of its tone, `text_tooltip`, `tooltip_surface` for the box of every tooltip, and `tooltip_frame`, which gives a tooltip the width at which its text wraps.
+- `src/ui/controls.rs`: `Panel` with its title strip, as `card` for each part of the route and as `chain_stage` for one step of the chain, `card_header` for the strip, `group_panel` for related parameters of an effect or related options of the route, `group_grid`, which puts groups side by side when the window is wide enough, `field` for a control with its label above it, `badge` with a tone for a short status, `notice` for a warning inside a card, `button`, `disabled_button` with a tooltip that says why, `icon_button` with a tooltip that names its action, `switch` and its `switch_state`, `segmented`, `select` with toned option descriptions, a picker through the detail line of `select`, `slider`, `scroll_indicator`, `toned_text` for a short status in the color of its tone, `text_tooltip`, `tooltip_surface` for the box of every tooltip, and `tooltip_frame`, which gives a tooltip the width at which its text wraps.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus border, and the scroll position that keeps the focus visible.
 - `src/ui/effect_card.rs`: one effect of the chain, with its header, its description and preset select, meters, and parameters.
 - `src/ui/effect_drag.rs`: the grip strip of an effect, the preview while the user drags it, and the line where it lands.
@@ -101,20 +101,22 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/icons.rs`: the glyphs of Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 - `src/ui/formats.rs`: the short texts of formats, periods, and durations.
 - `src/ui/theme.rs`: the colors, the sizes, which follow the text size of Windows, and the monospace font.
-- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the switch between the waveforms and the spectra, the level meters of the signal taps, monitoring, the Muted badge, the formats of the route, the short-term and momentary loudness of the processed output, the processor usage of the app and the processing load of the audio threads, the latency, and dropouts.
+- `src/ui/signal_dock.rs`: the dock at the bottom of the window, with the switch between the waveforms and the spectra, the level meters of the signal taps, monitoring, the Muted badge, the formats of the route, the short-term and momentary loudness of the processed output, the processor usage of the app and the processing load of the audio threads, the latency with its parts and the drift correction in its tooltip, and dropouts with the underruns and overruns in their tooltip.
 - `src/ui/waveform.rs`: the waveforms of both signal taps over each other for the last 5 seconds, one column per device pixel, on a decibel scale with labeled grid lines. They scroll smoothly at the refresh rate of the monitor.
 - `src/ui/spectrum.rs`: the spectra of both signal taps over each other from 20 Hz to 20 kHz, with the held peaks of the processed output, on a logarithmic frequency scale with labeled grid lines.
 - `src/ui/meter.rs`: the level bar with its green, yellow, and red zones, the RMS and held peak marks, the decibel scale, and the bars of gain reduction, voice probability with its gray zone below the voice threshold and its green zone above it, and the gain of the leveler from the middle.
-- `src/ui/mute_shortcut.rs`: the recorder of the mute shortcut in the output card, which gives the shortcut to the keyboard hook.
+- `src/ui/mute_shortcut.rs`: the recorder of the mute shortcut in the route card, which gives the shortcut to the keyboard hook.
 - `src/ui/mute_overlay.rs`: the overlay that shows Muted or Unmuted, centered three quarters down the screen, for a moment after each change, above other windows, without the focus, and without taking clicks. A change while it shows hides it briefly first.
-- `src/ui/monitoring_panel.rs`: the monitoring section of the dock, with the switch, the monitor device, and the volume.
-- `src/ui/diagnostics_panel.rs`: the collapsed card with exact formats, periods, the latency parts, the drift correction, dropouts, and endpoint IDs.
+- `src/ui/monitoring_panel.rs`: the monitoring section of the dock, with the switch, whose tooltip shows the endpoint ID of the monitor, the monitor device, and the volume.
+- `src/ui/route_panel.rs`: the route card with the Fell back to Shared badge, Mute output, and its groups, and the group of the mute shortcut and the switches that keep the microphone and the virtual microphone at 100% and unmuted.
+- `src/ui/device_panel.rs`: the devices group of the route card, with the input and output devices, the period of each stream and its endpoint ID, which the tooltip shows whole, and the default microphone in Windows.
+- `src/ui/capture_panel.rs`: the capture group of the route card, with the capture mode, the block size, and the channel mix from `src/ui/channel_mix_panel.rs`.
 
 ## Honest UI
 
 - Never show simulated data. Waveforms, meters, and statuses show the real state of the engine.
 - Show latency and formats as [AUDIO.md](./AUDIO.md#latency) describes.
-- Keep advanced diagnostics compact and separate from normal operation.
+- Show an exact technical fact, such as a period, a latency part, a dropout count, or an endpoint ID, in a faint line or a tooltip next to the part that it describes.
 
 ## Accessibility
 
@@ -139,7 +141,7 @@ Review the full window, then each component in each state, at the real window si
 - [ ] All values come from the theme module. A new pattern has a name and a reason.
 - [ ] The change follows the [UI conventions](#ui-conventions). Edges share axes, and adjacent text shares a baseline.
 - [ ] Waveforms, meters, and statuses show the real state of the engine. Nothing shows simulated data.
-- [ ] Advanced diagnostics are compact and separate from normal operation.
+- [ ] Each exact technical fact is in a faint line or a tooltip next to the part that it describes.
 - [ ] Contrast meets [Accessibility](#accessibility), and no meaning depends on color alone.
 - [ ] Every action works from the keyboard with visible focus, and each drag reorder has Move up and Move down.
 - [ ] Motion is short and functional. Only real meters, waveforms, and spectra move continuously, and they stop while the window is hidden.

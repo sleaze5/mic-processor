@@ -8,7 +8,7 @@ use gpui::{
 use mic_processor::dsp::{EffectKind, Parameter, ParameterKind, Unit, noise_suppression};
 
 use super::controls::{
-	SelectOption, SelectSetup, SliderSetup, Tone, group_panel, icon_button, segmented,
+	SelectOption, SelectSetup, SliderSetup, Tone, group_grid, icon_button, segmented,
 	muted_text, select, slider, switch, toned_text, tooltip_frame, tooltip_surface,
 };
 use super::effect_card::EffectView;
@@ -481,23 +481,6 @@ impl MainWindow {
 			);
 		}
 	}
-}
-
-fn group_grid(groups: Vec<(&'static str, Div)>, window: &Window) -> Div {
-	let column_width = theme::GROUP_MIN_WIDTH.to_pixels(window.rem_size());
-	let fits = |column_count: usize| {
-		window.viewport_size().width >= column_width * column_count as f32
-	};
-	let column_count = match groups.len() {
-		count if fits(count) => count,
-		_ if fits(2) => 2,
-		_ => 1,
-	};
-	div().grid().grid_cols(u16::try_from(column_count).unwrap_or(1)).gap_2().children(
-		groups.into_iter().map(|(title, rows)| {
-			div().flex().flex_col().min_w_0().child(group_panel(title).child(rows))
-		}),
-	)
 }
 
 fn is_value_character(character: char) -> bool {

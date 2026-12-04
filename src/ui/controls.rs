@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
@@ -42,20 +42,6 @@ impl Panel {
 			background,
 			has_content: false,
 		}
-	}
-}
-
-impl Panel {
-	/// Temporary: measures the content children to find why the chain card narrows.
-	pub fn measure_children(mut self, measured: Rc<RefCell<String>>) -> Self {
-		self.content = self.content.on_children_prepainted(move |bounds, _, _| {
-			let widths: Vec<String> = bounds
-				.iter()
-				.map(|child| format!("{:.0}", f32::from(child.size.width)))
-				.collect();
-			*measured.borrow_mut() = widths.join(" ");
-		});
-		self
 	}
 }
 
@@ -113,6 +99,23 @@ pub fn group_panel(title: &'static str) -> Panel {
 		.h(theme::GROUP_HEADER_HEIGHT)
 		.child(muted_text(title).font_weight(gpui::FontWeight::SEMIBOLD));
 	Panel::new(header, theme::surface())
+}
+
+pub fn group_grid(groups: Vec<(&'static str, Div)>, window: &Window) -> Div {
+	let column_width = theme::GROUP_MIN_WIDTH.to_pixels(window.rem_size());
+	let fits = |column_count: usize| {
+		window.viewport_size().width >= column_width * column_count as f32
+	};
+	let column_count = match groups.len() {
+		count if fits(count) => count,
+		_ if fits(2) => 2,
+		_ => 1,
+	};
+	div().grid().grid_cols(u16::try_from(column_count).unwrap_or(1)).gap_2().children(
+		groups.into_iter().map(|(title, rows)| {
+			div().flex().flex_col().min_w_0().child(group_panel(title).child(rows))
+		}),
+	)
 }
 
 pub fn card_header(
@@ -208,23 +211,6 @@ pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
 				.text_xs()
 				.text_color(theme::text())
 				.child(text.into()),
-		)
-}
-
-pub fn fact(label: &'static str, value: impl Into<SharedString>) -> Div {
-	div()
-		.flex()
-		.flex_col()
-		.gap(px(2.0))
-		.min_w(theme::FACT_MIN_WIDTH)
-		.flex_1()
-		.child(div().text_xs().text_color(theme::text_faint()).child(label))
-		.child(
-			div()
-				.text_xs()
-				.font_family(theme::MONOSPACE_FONT)
-				.text_color(theme::text())
-				.child(value.into()),
 		)
 }
 

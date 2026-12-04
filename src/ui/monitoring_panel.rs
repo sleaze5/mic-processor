@@ -8,7 +8,7 @@ use super::controls::{
 	SelectOption, SelectSetup, SliderSetup, icon, muted_text, select, slider, switch,
 	text_tooltip,
 };
-use super::input_panel::endpoint_option;
+use super::device_panel::endpoint_option;
 use super::{MainWindow, SelectId, icons, theme};
 
 impl MainWindow {
@@ -18,6 +18,11 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let is_monitoring = self.controller.is_monitoring();
+		let monitor_endpoint = self
+			.controller
+			.engine()
+			.and_then(|engine| engine.monitor_endpoint())
+			.map(|endpoint| format!(". Endpoint ID {}", endpoint.as_str()));
 		let status = match self.controller.monitor_problem() {
 			Some(problem) => {
 				muted_text(problem.to_owned()).text_color(theme::warning())
@@ -34,9 +39,10 @@ impl MainWindow {
 					.items_center()
 					.gap_2()
 					.id("monitoring-header")
-					.tooltip(text_tooltip(
-						"Plays the processed output on another device, so that you can listen to it",
-					))
+					.tooltip(text_tooltip(format!(
+						"Plays the processed output on another device, so that you can listen to it{}",
+						monitor_endpoint.unwrap_or_default()
+					)))
 					.child(icon(
 						&self.icon_font,
 						icons::HEADPHONES,

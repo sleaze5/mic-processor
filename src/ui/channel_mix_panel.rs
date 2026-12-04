@@ -5,10 +5,10 @@ use gpui::{AnyElement, Bounds, Context, Div, Window, div, prelude::*};
 use mic_processor::engine::ChannelMix;
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, SliderSetup, Tone, badge, card_header,
-	chain_stage, muted_text, notice, segmented, select, slider,
+	SelectOption, SelectSetup, SliderSetup, Tone, badge, field, muted_text, notice,
+	segmented, select, slider,
 };
-use super::{MainWindow, SelectId, icons, theme};
+use super::{MainWindow, SelectId, theme};
 
 const EQUAL_PRESET_INDEX: usize = 0;
 const STEREO_PRESETS: [&str; 4] = ["Equal", "Left", "Right", "Custom"];
@@ -18,14 +18,12 @@ impl MainWindow {
 		&mut self,
 		window: &Window,
 		cx: &mut Context<Self>,
-	) -> Panel {
+	) -> Div {
 		let Some(mix) = self.controller.channel_mix() else {
-			return chain_stage(card_header(
-				&self.icon_font,
-				icons::EQUALIZER,
+			return field(
 				"Channel mix",
 				muted_text("The channels of the input device appear here."),
-			));
+			);
 		};
 		let channel_count = mix.channel_count();
 		self.channel_track_bounds
@@ -48,12 +46,11 @@ impl MainWindow {
 			.into_any_element(),
 			_ => self.render_mix_select(selected, channel_count, window, cx),
 		};
-		let stage = chain_stage(card_header(
-			&self.icon_font,
-			icons::EQUALIZER,
-			"Channel mix",
-			trailing,
-		));
+		let stage = div()
+			.flex()
+			.flex_col()
+			.gap_2()
+			.child(field("Channel mix", div().flex().child(trailing)));
 		if selected != custom_index || channel_count == 1 {
 			return stage;
 		}

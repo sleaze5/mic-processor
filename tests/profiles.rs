@@ -23,7 +23,7 @@ fn saved_effects_keep_their_order_parameters_and_bypass() {
 			ProfileEffect::new(&loud, false),
 			ProfileEffect::new(&quiet, true),
 		],
-		channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
+		channel_mix: None,
 	};
 
 	library.save("Voice", &profile).unwrap();
@@ -126,9 +126,10 @@ fn saved_profile_stores_every_parameter_with_its_type() {
 	assert_eq!(parameters["detector"], "peak");
 	assert!(parameters["threshold_dbfs"].is_f64());
 	let text = fs::read_to_string(directory.file("Gate.json")).unwrap();
-	let order = ["\"version\": 5", "\"channel_mix\": null", "\"effects_chain\""]
+	let order = ["\"version\": 6", "\"effects_chain\""]
 		.map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")));
 	assert!(order.is_sorted(), "{text}");
+	assert!(!text.contains("channel_mix"), "{text}");
 }
 
 #[test]
@@ -345,4 +346,21 @@ fn saved_or_loaded_names_never_touch_files_outside_the_directory() {
 	assert!(matches!(saved, Err(ProfileError::InvalidName)));
 	assert_eq!(library.load(r"..\settings"), Profile::default());
 	assert_eq!(fs::read_to_string(&settings_path).unwrap(), r#"{ "version": 3 }"#);
+}
+
+#[test]
+fn version_5_profile_keeps_its_channel_mix_for_the_settings() {
+	let directory = TestDirectory::new("version-5-mix");
+	fs::write(
+		directory.file("Voice.json"),
+		r#"{ "version": 5, "channel_mix": [70, 30], "effects_chain": [] }"#,
+	)
+	.unwrap();
+
+	let profile = ProfileLibrary::in_directory(directory.path()).load("Voice");
+
+	assert_eq!(
+		profile.channel_mix,
+		Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap())
+	);
 }

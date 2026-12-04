@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointListError,
-	EndpointWatcher, DefaultMicrophones, FullVolumeKeeper, MuteKeeper, unmute_endpoint,
-	read_default_microphones, restore_default_microphones, MonitorBlocker,
-	RouteBlocker, RouteSelection, find_default_capture_endpoint,
+	EndpointWatcher, DefaultMicrophones, MuteKeeper, VolumeKeeper, VolumeRules,
+	unmute_endpoint, read_default_microphones, restore_default_microphones,
+	MonitorBlocker, RouteBlocker, RouteSelection, find_default_capture_endpoint,
 	read_default_microphone_roles, find_default_render_endpoint, find_vb_audio_cables,
 	list_endpoints, select_monitor, select_route, set_default_microphone,
 };
@@ -60,8 +60,8 @@ pub struct RouteController {
 	notice: Option<String>,
 	is_processing: bool,
 	starts_with_windows: bool,
-	full_volume_keeper: Option<FullVolumeKeeper>,
-	input_full_volume_keeper: Option<FullVolumeKeeper>,
+	input_volume_keeper: Option<VolumeKeeper>,
+	virtual_microphone_volume_keeper: Option<VolumeKeeper>,
 	mute_keepers: Vec<MuteKeeper>,
 	default_assignment: DefaultAssignment,
 	log: Option<Log>,
@@ -96,8 +96,8 @@ impl RouteController {
 			notice: None,
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
-			full_volume_keeper: None,
-			input_full_volume_keeper: None,
+			input_volume_keeper: None,
+			virtual_microphone_volume_keeper: None,
 			mute_keepers: Vec::new(),
 			default_assignment: DefaultAssignment::Pending,
 			log: Log::in_app_data(),
@@ -105,7 +105,7 @@ impl RouteController {
 		controller
 			.log("app started", &[("version", &mic_processor::metadata::VERSION)]);
 		startup::follow_moved_executable();
-		controller.move_channel_mix_into_profile();
+		controller.move_channel_mix_into_settings();
 		controller.refresh_profile_names();
 		controller.refresh_endpoints();
 		controller
@@ -307,7 +307,7 @@ impl RouteController {
 			}
 		}
 		self.save_settings();
-		self.apply_full_volume();
+		self.apply_volume_rules();
 		if failed.is_empty() {
 			return;
 		}
@@ -349,37 +349,57 @@ impl RouteController {
 	pub fn set_keeps_full_volume(&mut self, is_on: bool) {
 		self.settings.keeps_full_volume = is_on;
 		self.save_settings();
-		self.apply_full_volume();
+		self.apply_volume_rules();
 	}
 
 	pub fn set_keeps_input_full_volume(&mut self, is_on: bool) {
 		self.settings.keeps_input_full_volume = is_on;
 		self.save_settings();
-		self.apply_full_volume();
+		self.apply_volume_rules();
 	}
 
-	/// The mute keeps the devices at zero volume, so the full volume waits for the
+	pub fn set_keeps_input_unmuted(&mut self, is_on: bool) {
+		self.settings.keeps_input_unmuted = is_on;
+		self.save_settings();
+		self.apply_volume_rules();
+	}
+
+	pub fn set_keeps_virtual_microphone_unmuted(&mut self, is_on: bool) {
+		self.settings.keeps_virtual_microphone_unmuted = is_on;
+		self.save_settings();
+		self.apply_volume_rules();
+	}
+
+	/// The mute keeps the devices muted at zero volume, so the rules wait for the
 	/// unmute.
-	fn apply_full_volume(&mut self) {
-		let is_muted = self.settings.is_output_muted;
-		let virtual_microphone = self
-			.settings
+	fn apply_volume_rules(&mut self) {
+		let settings = &self.settings;
+		let is_muted = settings.is_output_muted;
+		let input_rules = VolumeRules {
+			keeps_full_volume: settings.keeps_input_full_volume,
+			keeps_unmuted: settings.keeps_input_unmuted,
+		};
+		let input =
+			settings.input.clone().filter(|_| !is_muted).map(|id| (id, input_rules));
+		let virtual_microphone_rules = VolumeRules {
+			keeps_full_volume: settings.keeps_full_volume,
+			keeps_unmuted: settings.keeps_virtual_microphone_unmuted,
+		};
+		let virtual_microphone = settings
 			.cable
 			.as_ref()
 			.and_then(|cable| cable.virtual_microphone.clone())
-			.filter(|_| self.settings.keeps_full_volume && !is_muted);
-		let input = self
-			.settings
-			.input
-			.clone()
-			.filter(|_| self.settings.keeps_input_full_volume && !is_muted);
-		let (keeper, failure) =
-			keep_full_volume(self.full_volume_keeper.take(), virtual_microphone);
-		self.full_volume_keeper = keeper;
+			.filter(|_| !is_muted)
+			.map(|id| (id, virtual_microphone_rules));
 		let (input_keeper, input_failure) =
-			keep_full_volume(self.input_full_volume_keeper.take(), input);
-		self.input_full_volume_keeper = input_keeper;
-		for error in [failure, input_failure].into_iter().flatten() {
+			keep_volume(self.input_volume_keeper.take(), input);
+		self.input_volume_keeper = input_keeper;
+		let (virtual_microphone_keeper, virtual_microphone_failure) = keep_volume(
+			self.virtual_microphone_volume_keeper.take(),
+			virtual_microphone,
+		);
+		self.virtual_microphone_volume_keeper = virtual_microphone_keeper;
+		for error in [input_failure, virtual_microphone_failure].into_iter().flatten() {
 			self.log("could not keep the volume", &[("error", &error)]);
 		}
 	}
@@ -415,7 +435,7 @@ impl RouteController {
 			.map(|engine| engine.details().input_format.channel_count)
 			.or_else(|| self.endpoint(self.settings.input.as_ref())?.channel_count)?;
 		Some(
-			self.chain_editor
+			self.settings
 				.channel_mix
 				.clone()
 				.filter(|mix| mix.channel_count() == channel_count)
@@ -468,9 +488,10 @@ impl RouteController {
 		if has_endpoint_change {
 			self.follow_endpoint_change();
 		}
-		for keeper in [&self.full_volume_keeper, &self.input_full_volume_keeper]
-			.into_iter()
-			.flatten()
+		for keeper in
+			[&self.input_volume_keeper, &self.virtual_microphone_volume_keeper]
+				.into_iter()
+				.flatten()
 		{
 			keeper.follow_changes();
 		}
@@ -517,8 +538,7 @@ impl RouteController {
 
 	pub fn select_input(&mut self, input: EndpointId) {
 		self.settings.input = Some(input);
-		self.chain_editor.channel_mix = None;
-		self.save_profile();
+		self.settings.channel_mix = None;
 		self.save_settings_and_restart();
 	}
 
@@ -543,9 +563,9 @@ impl RouteController {
 
 	pub fn set_channel_mix(&mut self, mix: ChannelMix, should_save: bool) {
 		self.apply_channel_mix(&mix);
-		self.chain_editor.channel_mix = Some(mix);
+		self.settings.channel_mix = Some(mix);
 		if should_save {
-			self.save_profile();
+			self.save_settings();
 		}
 	}
 
@@ -567,9 +587,6 @@ impl RouteController {
 			self.edit_chain(|editor, chain| editor.switch(name.to_owned(), chain));
 		self.show_chain_error(outcome);
 		self.remember_profile();
-		if let Some(mix) = self.channel_mix() {
-			self.apply_channel_mix(&mix);
-		}
 	}
 
 	fn apply_channel_mix(&mut self, mix: &ChannelMix) {
@@ -715,16 +732,17 @@ impl RouteController {
 		}
 	}
 
-	/// Settings before version 3 held the channel mix.
-	fn move_channel_mix_into_profile(&mut self) {
-		let Some(mix) = self.settings.channel_mix.take() else {
+	/// Profiles before version 6 held the channel mix. Only the mix of the current
+	/// profile moves, and saving the profile removes it from the file.
+	fn move_channel_mix_into_settings(&mut self) {
+		let Some(mix) = self.chain_editor.take_channel_mix_before_version_6() else {
 			return;
 		};
-		if self.chain_editor.channel_mix.is_none() {
-			self.chain_editor.channel_mix = Some(mix);
-			self.save_profile();
+		if self.settings.channel_mix.is_none() {
+			self.settings.channel_mix = Some(mix);
+			self.save_settings();
 		}
-		self.save_settings();
+		self.save_profile();
 	}
 
 	pub fn effects(&self) -> &[ChainedEffect] {
@@ -969,7 +987,7 @@ impl RouteController {
 		}
 		self.refresh_defaults();
 		self.apply_monitoring();
-		self.apply_full_volume();
+		self.apply_volume_rules();
 		if self.settings.is_output_muted {
 			self.apply_windows_mute(true);
 		}
@@ -1038,7 +1056,7 @@ impl RouteController {
 			capture_mode: self.settings.capture_mode,
 			output: selection.cable.output.clone(),
 			block_size: self.settings.block_size,
-			channel_mix: self.chain_editor.channel_mix.clone(),
+			channel_mix: self.settings.channel_mix.clone(),
 			is_output_muted: self.settings.is_output_muted,
 		};
 		match Engine::start(&route) {
@@ -1102,16 +1120,19 @@ impl RouteController {
 	}
 }
 
-/// Keeps the keeper when it already follows the endpoint.
-fn keep_full_volume(
-	keeper: Option<FullVolumeKeeper>,
-	endpoint: Option<EndpointId>,
-) -> (Option<FullVolumeKeeper>, Option<EndpointListError>) {
-	if keeper.as_ref().map(FullVolumeKeeper::endpoint) == endpoint.as_ref() {
+/// Keeps the keeper when it already follows the endpoint with the same rules.
+fn keep_volume(
+	keeper: Option<VolumeKeeper>,
+	target: Option<(EndpointId, VolumeRules)>,
+) -> (Option<VolumeKeeper>, Option<EndpointListError>) {
+	let target = target.filter(|(_, rules)| !rules.is_empty());
+	if keeper.as_ref().map(|keeper| (keeper.endpoint(), keeper.rules()))
+		== target.as_ref().map(|(endpoint, rules)| (endpoint, *rules))
+	{
 		return (keeper, None);
 	}
 	drop(keeper);
-	match endpoint.map(|endpoint| FullVolumeKeeper::start(&endpoint)) {
+	match target.map(|(endpoint, rules)| VolumeKeeper::start(&endpoint, rules)) {
 		Some(Ok(keeper)) => (Some(keeper), None),
 		Some(Err(error)) => (None, Some(error)),
 		None => (None, None),

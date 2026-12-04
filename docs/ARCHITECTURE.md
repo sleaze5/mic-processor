@@ -9,10 +9,10 @@ The library owns the audio, the endpoints, and the settings. The binary is a pre
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
 - `src/lib.rs`: the library. It never imports GPUI.
-    - `endpoints`: Core Audio endpoints: listing, cables, route selection, monitor selection, endpoint notifications with format changes, and the default microphone roles. `policy_config.rs` isolates the undocumented `IPolicyConfig` interface. `volume.rs` keeps the volume of an endpoint at 100% through the documented `IAudioEndpointVolume`.
+    - `endpoints`: Core Audio endpoints: listing, cables, route selection, monitor selection, endpoint notifications with format changes, and the default microphone roles. `policy_config.rs` isolates the undocumented `IPolicyConfig` interface. `volume.rs` keeps an endpoint at 100%, unmuted, or muted at zero volume through the documented `IAudioEndpointVolume`.
     - `engine`: the real-time route: WASAPI stream threads, channel mixing with live changes, resampling, blocks, the effect chain, clock drift correction, format conversion, the monitor output, meters, waveforms, spectra, the loudness of the processed output, the processing load of the audio threads, and the processor usage of the app.
     - `settings`: persistence of the app settings.
-    - `profiles`: persistence of the sound, the channel mix, the effects, and their parameters, with one file for each profile, and the versioned export format that imports one profile or all of them.
+    - `profiles`: persistence of the sound, the effects, and their parameters, with one file for each profile, and the versioned export format that imports one profile or all of them.
     - `logging`: the log files in the data directory, and the panic hook that writes to them.
     - `storage`: versioned JSON files with migrations, backups, and atomic writes, for `settings` and `profiles`.
     - `metadata`: the identity constants of the project.
@@ -62,11 +62,11 @@ The settings and the profiles are the persisted formats.
 
 ### Settings
 
-Settings hold the app options: devices, capture mode, block size, the view of the signal dock, startup, monitoring, the output mute, its shortcut, and the device volumes that unmuting restores, and Windows endpoint management, such as the full volume of the microphone and the virtual microphone.
+Settings hold the app options: devices, capture mode, block size, the channel mix, the view of the signal dock, startup, monitoring, the output mute, its shortcut, and the device volumes that unmuting restores, and Windows endpoint management, such as the full volume and the unmute of the microphone and the virtual microphone. The channel mix belongs to the input device, so a new input device starts with an equal mix.
 
 ### Profiles
 
-The app saves every change of the sound to the current profile. A profile holds sound settings only: effect order, parameters, bypass states, channel mix, and EQ bandwidth display units. A device or another app option never goes into a profile. A profile file holds `version`, `channel_mix`, and `effects_chain`, in that order. Each effect holds its `kind`, `is_bypassed`, and `parameters`, and an EQ also holds its used `bands` in their order.
+The app saves every change of the sound to the current profile. A profile holds sound settings only: effect order, parameters, bypass states, and EQ bandwidth display units. A device, the channel mix, or another app option never goes into a profile. A profile file holds `version` and `effects_chain`, in that order. Each effect holds its `kind`, `is_bypassed`, and `parameters`, and an EQ also holds its used `bands` in their order.
 
 ## Logging
 

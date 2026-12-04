@@ -15,7 +15,7 @@ use crate::storage::{
 	Migration, VersionedFile, find_data_directory, deserialize_or_default,
 };
 
-const SETTINGS_VERSION: u32 = 12;
+const SETTINGS_VERSION: u32 = 13;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -28,6 +28,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	rename_keys,
 	add_volumes_before_mute,
 	add_input_full_volume,
+	add_channel_mix_and_unmute,
 ];
 
 /// The key before version 10 and the key after it.
@@ -62,8 +63,9 @@ pub struct Settings {
 		rename = "block_size_samples"
 	)]
 	pub block_size: BlockSize,
-	/// Only versions before 3 stored it here.
-	#[serde(deserialize_with = "deserialize_or_default", skip_serializing)]
+	/// `None` mixes the channels of the input equally. Versions 3 to 12 stored it
+	/// in the profiles.
+	#[serde(deserialize_with = "deserialize_or_default")]
 	pub channel_mix: Option<ChannelMix>,
 	/// `None` follows the default playback device.
 	#[serde(deserialize_with = "deserialize_or_default", rename = "monitor_device_id")]
@@ -84,6 +86,16 @@ pub struct Settings {
 		rename = "keeps_input_microphone_at_full_volume"
 	)]
 	pub keeps_input_full_volume: bool,
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "keeps_input_microphone_unmuted"
+	)]
+	pub keeps_input_unmuted: bool,
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "keeps_virtual_microphone_unmuted"
+	)]
+	pub keeps_virtual_microphone_unmuted: bool,
 	#[serde(
 		deserialize_with = "deserialize_or_default",
 		rename = "is_virtual_microphone_default_while_running"
@@ -213,5 +225,12 @@ fn deserialize_volumes<'de, D: Deserializer<'de>>(
 fn add_input_full_volume(mut document: Map<String, Value>) -> Map<String, Value> {
 	document
 		.insert("keeps_input_microphone_at_full_volume".to_owned(), Value::from(false));
+	document
+}
+
+fn add_channel_mix_and_unmute(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.entry("channel_mix").or_insert(Value::Null);
+	document.insert("keeps_input_microphone_unmuted".to_owned(), Value::from(false));
+	document.insert("keeps_virtual_microphone_unmuted".to_owned(), Value::from(false));
 	document
 }

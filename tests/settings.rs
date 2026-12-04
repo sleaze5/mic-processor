@@ -21,13 +21,15 @@ fn customized_settings() -> Settings {
 			)),
 		}),
 		block_size: BlockSize::try_from(960).unwrap(),
-		channel_mix: None,
+		channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
 		monitor: Some(EndpointId::new("{0.0.0.00000000}.{headphones}")),
 		profile: Some("Stream".to_owned()),
 		signal_view: SignalView::Spectrum,
 		monitor_volume: MonitorVolume::nearest(-12.5),
 		keeps_full_volume: true,
 		keeps_input_full_volume: true,
+		keeps_input_unmuted: true,
+		keeps_virtual_microphone_unmuted: true,
 		is_default_while_running: true,
 		is_output_muted: true,
 		mute_shortcut: Some(
@@ -78,7 +80,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 12,
+			"version": 13,
 			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"output_cable": {
@@ -86,12 +88,15 @@ fn saved_file_has_the_versioned_format() {
 				"virtual_microphone_id": "{0.0.1.00000000}.{cable-output}",
 			},
 			"block_size_samples": 960,
+			"channel_mix": [70.0, 30.0],
 			"monitor_device_id": "{0.0.0.00000000}.{headphones}",
 			"profile_name": "Stream",
 			"signal_view": "spectrum",
 			"monitor_volume_db": -12.5,
 			"keeps_virtual_microphone_at_full_volume": true,
 			"keeps_input_microphone_at_full_volume": true,
+			"keeps_input_microphone_unmuted": true,
+			"keeps_virtual_microphone_unmuted": true,
 			"is_virtual_microphone_default_while_running": true,
 			"is_output_muted": true,
 			"mute_shortcut": "Ctrl+Shift+M",
@@ -168,7 +173,8 @@ fn saved_file_has_every_field_also_at_its_default() {
 		&fs::read_to_string(directory.file("settings.json")).unwrap(),
 	)
 	.unwrap();
-	assert_eq!(saved.as_object().unwrap().len(), 15, "{saved}");
+	assert_eq!(saved.as_object().unwrap().len(), 18, "{saved}");
+	assert_eq!(saved["channel_mix"], serde_json::Value::Null);
 	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
 	assert_eq!(saved["block_size_samples"], 480);
 	assert_eq!(saved["is_output_muted"], false);
@@ -277,4 +283,21 @@ fn volume_before_mute_outside_its_range_gets_the_nearest_volume() {
 		[(EndpointId::new("cable"), 0.0), (EndpointId::new("microphone"), 100.0)]
 			.into()
 	);
+}
+
+#[test]
+fn version_12_file_keeps_the_microphones_unmuted_only_when_asked() {
+	let directory = TestDirectory::new("version-12");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 12, "keeps_input_microphone_at_full_volume": true }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert!(settings.keeps_input_full_volume);
+	assert!(!settings.keeps_input_unmuted);
+	assert!(!settings.keeps_virtual_microphone_unmuted);
+	assert_eq!(settings.channel_mix, None);
 }

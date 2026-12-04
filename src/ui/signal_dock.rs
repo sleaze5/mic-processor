@@ -193,8 +193,19 @@ impl MainWindow {
 
 	fn render_route_facts(&self, engine: &Engine) -> Div {
 		let meters = engine.meters();
-		let dropout_count = meters.output().underrun_count() + meters.overrun_count();
+		let (underrun_count, overrun_count) =
+			(meters.output().underrun_count(), meters.overrun_count());
+		let dropout_count = underrun_count + overrun_count;
 		let latency = engine.latency_parts(self.controller.settings().block_size);
+		let latency_text = format!(
+			"Block {}, effects {}, queue {}, resampling {}, and device periods {}. Drift correction {:+.1} ppm. The cable and the recording app add their own buffers",
+			formats::milliseconds(latency.block),
+			formats::milliseconds(latency.effects),
+			formats::milliseconds(latency.queue),
+			formats::milliseconds(latency.resampling),
+			formats::milliseconds(latency.device_periods),
+			meters.output().drift_correction_ppm(),
+		);
 		div()
 			.flex()
 			.flex_wrap()
@@ -217,8 +228,12 @@ impl MainWindow {
 					.when(dropout_count > 0, |row| {
 						row.child(
 							div()
+								.id("dropouts")
 								.text_xs()
 								.text_color(theme::warning())
+								.tooltip(text_tooltip(format!(
+									"{underrun_count} underruns, when the output found the queue empty, and {overrun_count} overruns, when the capture side found the queue full"
+								)))
 								.child(format!("{dropout_count} dropouts")),
 						)
 					})
@@ -229,9 +244,7 @@ impl MainWindow {
 							.id("latency")
 							.text_xs()
 							.text_color(theme::text_muted())
-							.tooltip(text_tooltip(
-								"Block, effects, queue, resampling, and device periods. Diagnostics lists each part. The cable and the recording app add their own buffers",
-							))
+							.tooltip(text_tooltip(latency_text))
 							.child(format!(
 								"Latency {}",
 								formats::milliseconds(latency.total())

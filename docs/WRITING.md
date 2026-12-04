@@ -213,7 +213,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Refresh: List the devices again. Not: reload, sync, update (for devices).
 - Set as default microphone: Make a device the default microphone of Windows.
 - Open: Show a window or Windows Sound settings. Not: view, launch (for a window).
-- Reset: Set a parameter, or every parameter of an effect, back to its default. For a profile: remove every effect and the channel mix. Not: clear.
+- Reset: Set a parameter, or every parameter of an effect, back to its default. For a profile: remove every effect. Not: clear.
 - Exit: Stop the app from the tray menu, as Windows tray menus name it. Not: quit, close (for the app).
 - Check: Test something against a rule that the user sees. Use it in UI text. Not: validate, verify.
 - validate: In code only: test input from the UI or a file against format rules before use. Never use it in UI text. Not: check (for input rules in code).

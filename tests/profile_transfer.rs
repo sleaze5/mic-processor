@@ -35,7 +35,7 @@ fn export_names_its_format_and_versions() {
 	assert_eq!(exported["format"], "mic-processor-profiles");
 	assert_eq!(exported["version"], 1);
 	assert_eq!(exported["profiles"][0]["name"], "Stream");
-	assert_eq!(exported["profiles"][0]["version"], 5);
+	assert_eq!(exported["profiles"][0]["version"], 6);
 	assert_eq!(exported["profiles"][0]["effects_chain"][0]["kind"], "preamp");
 }
 

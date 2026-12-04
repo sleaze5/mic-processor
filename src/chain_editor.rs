@@ -24,7 +24,8 @@ pub struct ChainEditor {
 	library: Option<ProfileLibrary>,
 	profile_name: String,
 	effects: Vec<ChainedEffect>,
-	pub channel_mix: Option<ChannelMix>,
+	/// The mix of a profile before version 6, which the settings now hold.
+	channel_mix_before_version_6: Option<ChannelMix>,
 	next_key: u64,
 }
 
@@ -38,7 +39,7 @@ impl ChainEditor {
 			library,
 			profile_name,
 			effects: Vec::new(),
-			channel_mix: None,
+			channel_mix_before_version_6: None,
 			next_key: 0,
 		};
 		editor.load_profile();
@@ -64,7 +65,7 @@ impl ChainEditor {
 				.iter()
 				.map(|effect| ProfileEffect::new(&effect.state, effect.is_bypassed))
 				.collect(),
-			channel_mix: self.channel_mix.clone(),
+			channel_mix: None,
 		}
 	}
 
@@ -103,7 +104,11 @@ impl ChainEditor {
 				self.create_chained_effect(effect.to_state(), effect.is_bypassed)
 			})
 			.collect();
-		self.channel_mix = profile.channel_mix;
+		self.channel_mix_before_version_6 = profile.channel_mix;
+	}
+
+	pub fn take_channel_mix_before_version_6(&mut self) -> Option<ChannelMix> {
+		self.channel_mix_before_version_6.take()
 	}
 
 	pub fn effects(&self) -> &[ChainedEffect] {
