@@ -88,7 +88,8 @@ const DETECTOR_DELAY_SAMPLES: usize = TAP_COUNT / 2 - 1;
 // Covers what the detector can miss between its 8 points per sample.
 const DETECTOR_MARGIN: f32 = 1.02;
 
-type DetectorTaps = [[f32; TAP_COUNT]; OVERSAMPLING_FACTOR];
+// Grouped by tap, so that the phases of one tap sum side by side in vector registers.
+type DetectorTaps = [[f32; OVERSAMPLING_FACTOR]; TAP_COUNT];
 
 pub(super) struct TruePeakLimiter {
 	values: Arc<ParameterValues>,
@@ -235,9 +236,10 @@ struct TruePeakDetector {
 impl TruePeakDetector {
 	fn new() -> Self {
 		let taps = Box::new(interpolation_taps());
-		let largest_overshoot = taps
-			.iter()
-			.map(|phase| phase.iter().map(|tap| tap.abs()).sum::<f32>())
+		let largest_overshoot = (0..OVERSAMPLING_FACTOR)
+			.map(|phase| {
+				taps.iter().map(|phase_taps| phase_taps[phase].abs()).sum::<f32>()
+			})
 			.fold(1.0, f32::max);
 		Self {
 			taps,
@@ -289,17 +291,13 @@ impl TruePeakDetector {
 		let can_reach_ceiling =
 			self.largest_magnitude * self.largest_overshoot * DETECTOR_MARGIN > ceiling;
 		let peak = if can_reach_ceiling {
-			self.taps
-				.iter()
-				.map(|phase| {
-					phase
-						.iter()
-						.zip(history)
-						.map(|(tap, past)| tap * past)
-						.sum::<f32>()
-						.abs()
-				})
-				.fold(0.0, f32::max)
+			let mut phase_sums = [0.0_f32; OVERSAMPLING_FACTOR];
+			for (phase_taps, past) in self.taps.iter().zip(history) {
+				for (phase_sum, tap) in phase_sums.iter_mut().zip(phase_taps) {
+					*phase_sum += tap * past;
+				}
+			}
+			phase_sums.iter().map(|phase_sum| phase_sum.abs()).fold(0.0, f32::max)
 		} else {
 			0.0
 		};
@@ -313,8 +311,8 @@ impl TruePeakDetector {
 // Hann-windowed sinc.
 fn interpolation_taps() -> DetectorTaps {
 	let half_width = (TAP_COUNT / 2 + 1) as f64;
-	let mut taps = [[0.0; TAP_COUNT]; OVERSAMPLING_FACTOR];
-	for (phase, phase_taps) in taps.iter_mut().enumerate() {
+	let mut taps = [[0.0; OVERSAMPLING_FACTOR]; TAP_COUNT];
+	for phase in 0..OVERSAMPLING_FACTOR {
 		let mut exact = [0.0_f64; TAP_COUNT];
 		for (index, tap) in exact.iter_mut().enumerate() {
 			let distance = (TAP_COUNT - 1 - DETECTOR_DELAY_SAMPLES) as f64
@@ -325,10 +323,10 @@ fn interpolation_taps() -> DetectorTaps {
 			*tap = sinc * 0.5 * (1.0 + (angle / half_width).cos());
 		}
 		let sum: f64 = exact.iter().sum();
-		for (tap, exact_tap) in phase_taps.iter_mut().zip(exact) {
+		for (phase_taps, exact_tap) in taps.iter_mut().zip(exact) {
 			#[expect(clippy::cast_possible_truncation, reason = "A tap fits in f32.")]
 			let rounded = (exact_tap / sum) as f32;
-			*tap = rounded;
+			phase_taps[phase] = rounded;
 		}
 	}
 	taps
