@@ -1,11 +1,11 @@
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointWatcher,
-	DefaultMicrophones, FullVolumeKeeper, set_endpoint_muted, read_default_microphones,
-	restore_default_microphones, MonitorBlocker, RouteBlocker, RouteSelection,
-	find_default_capture_endpoint, read_default_microphone_roles,
-	find_default_render_endpoint, find_vb_audio_cables, list_endpoints, select_monitor,
-	select_route, set_default_microphone,
+	DefaultMicrophones, FullVolumeKeeper, MuteKeeper, set_endpoint_muted,
+	read_default_microphones, restore_default_microphones, MonitorBlocker,
+	RouteBlocker, RouteSelection, find_default_capture_endpoint,
+	read_default_microphone_roles, find_default_render_endpoint, find_vb_audio_cables,
+	list_endpoints, select_monitor, select_route, set_default_microphone,
 };
 use mic_processor::engine::{
 	BlockSize, CaptureMode, ChainController, ChainError, ChannelMix, Engine,
@@ -59,6 +59,7 @@ pub struct RouteController {
 	is_processing: bool,
 	starts_with_windows: bool,
 	full_volume_keeper: Option<FullVolumeKeeper>,
+	mute_keepers: Vec<MuteKeeper>,
 	default_assignment: DefaultAssignment,
 	log: Option<Log>,
 }
@@ -93,6 +94,7 @@ impl RouteController {
 			is_processing: true,
 			starts_with_windows: startup::starts_with_windows(),
 			full_volume_keeper: None,
+			mute_keepers: Vec::new(),
 			default_assignment: DefaultAssignment::Pending,
 			log: Log::in_app_data(),
 		};
@@ -239,29 +241,68 @@ impl RouteController {
 		self.apply_windows_mute(is_muted);
 	}
 
+	/// While muted, each endpoint stays muted even when another app unmutes it.
 	fn apply_windows_mute(&mut self, is_muted: bool) {
-		let Some(cable) = self.settings.cable.clone() else {
-			return;
-		};
-		let endpoints = [Some(cable.output), cable.virtual_microphone];
-		let failed: Vec<String> = endpoints
+		let endpoints: Vec<EndpointId> = self
+			.settings
+			.cable
 			.iter()
+			.flat_map(|cable| {
+				[Some(cable.output.clone()), cable.virtual_microphone.clone()]
+			})
 			.flatten()
-			.filter_map(|endpoint| {
-				let error = set_endpoint_muted(endpoint, is_muted).err()?;
-				self.log("could not change the mute", &[("error", &error)]);
-				Some(self.endpoint(Some(endpoint)).map_or_else(
+			.collect();
+		let mut failed = Vec::new();
+		if is_muted {
+			self.mute_keepers.retain(|keeper| endpoints.contains(keeper.endpoint()));
+			for endpoint in &endpoints {
+				if self.mute_keepers.iter().any(|keeper| keeper.endpoint() == endpoint)
+				{
+					continue;
+				}
+				match MuteKeeper::start(endpoint) {
+					Ok(keeper) => self.mute_keepers.push(keeper),
+					Err(error) => failed.push((endpoint.clone(), error)),
+				}
+			}
+		} else {
+			self.mute_keepers.clear();
+			for endpoint in &endpoints {
+				if let Err(error) = set_endpoint_muted(endpoint, false) {
+					failed.push((endpoint.clone(), error));
+				}
+			}
+		}
+		if failed.is_empty() {
+			return;
+		}
+		let names: Vec<String> = failed
+			.iter()
+			.map(|(endpoint, error)| {
+				self.log("could not change the mute", &[("error", error)]);
+				self.endpoint(Some(endpoint)).map_or_else(
 					|| "the output device".to_owned(),
 					|endpoint| endpoint.name.clone(),
-				))
+				)
 			})
 			.collect();
-		if !failed.is_empty() {
-			let action = if is_muted { "mute" } else { "unmute" };
-			self.show_notice(format!(
-				"Could not {action} {} in Windows. The app still controls its own output. Try again.",
-				failed.join(" and ")
-			));
+		let action = if is_muted { "mute" } else { "unmute" };
+		self.show_notice(format!(
+			"Could not {action} {} in Windows. The app still controls its own output. Try again.",
+			names.join(" and ")
+		));
+	}
+
+	fn keep_windows_mute(&mut self) {
+		let remuted: Vec<EndpointId> = self
+			.mute_keepers
+			.iter_mut()
+			.filter_map(|keeper| {
+				keeper.follow_changes().then(|| keeper.endpoint().clone())
+			})
+			.collect();
+		for endpoint in remuted {
+			self.log("muted again", &[("endpoint", &endpoint.as_str())]);
 		}
 	}
 
@@ -386,6 +427,7 @@ impl RouteController {
 		if let Some(keeper) = &self.full_volume_keeper {
 			keeper.follow_changes();
 		}
+		self.keep_windows_mute();
 		let format_changes = self
 			.watcher
 			.as_ref()

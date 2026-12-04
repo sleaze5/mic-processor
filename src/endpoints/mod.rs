@@ -20,7 +20,7 @@ pub use enumeration::{
 };
 pub use monitor_selection::{MonitorBlocker, select_monitor};
 pub use route_selection::{RouteBlocker, RouteSelection, select_route};
-pub use volume::{FullVolumeKeeper, set_endpoint_muted};
+pub use volume::{FullVolumeKeeper, MuteKeeper, set_endpoint_muted};
 pub use watcher::EndpointWatcher;
 
 // Windows keeps it across restarts and reconnection, unlike the name.

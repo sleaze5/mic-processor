@@ -109,7 +109,7 @@ impl MainWindow {
 		} else {
 			(
 				"Mute output",
-				"Sends silence to the output device and mutes it and the virtual microphone in Windows. Monitoring still plays",
+				"Sends silence to the output device and mutes it and the virtual microphone in Windows. They stay muted when another app unmutes them. Monitoring still plays",
 			)
 		};
 		div()
