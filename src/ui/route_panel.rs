@@ -22,6 +22,12 @@ impl MainWindow {
 				row.child(badge("Fell back to Shared", Tone::Warning))
 			})
 			.child(self.render_mute_shortcut(cx))
+			.child(button("open-sound-settings", "Open Sound settings").on_click(
+				cx.listener(|main_window, _, _, cx| {
+					main_window.controller.open_sound_settings();
+					cx.notify();
+				}),
+			))
 			.child(self.render_mute(cx));
 		let is_row = window.viewport_size().width
 			>= theme::FLOW_ROW_MIN_WIDTH.to_pixels(window.rem_size());

@@ -2,8 +2,8 @@ use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, EndpointId, is_vb_audio_cable};
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, button, device_box, field, flow_node, muted_text,
-	notice, select, text_tooltip,
+	Panel, SelectOption, SelectSetup, device_box, field, flow_node, muted_text, notice,
+	select, text_tooltip,
 };
 use super::route_panel::{node_facts, node_header};
 use super::{MainWindow, SelectId, formats};
@@ -101,14 +101,6 @@ impl MainWindow {
 			},
 			None => muted_text("This output device has no virtual microphone that apps can record."),
 		})
-		.child(div().flex().child(
-			button("open-sound-settings", "Open Sound settings").on_click(
-				cx.listener(|main_window, _, _, cx| {
-					main_window.controller.open_sound_settings();
-					cx.notify();
-				}),
-			),
-		))
 	}
 
 	fn render_input_picker(
