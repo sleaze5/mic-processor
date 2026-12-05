@@ -59,6 +59,8 @@ const SMOOTHING_PER_UPDATE: f32 = 0.0645;
 const SETTLE_TOLERANCE: f32 = 1e-4;
 // The frequency settles on its own scale, which is logarithmic.
 const FREQUENCY_SETTLE_TOLERANCE: f32 = 1e-3;
+// -180 dB, far below what the graph shows.
+const SILENT_MAGNITUDE: f64 = 1e-9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BandParameter {
@@ -268,7 +270,7 @@ impl Response {
 
 #[expect(clippy::cast_possible_truncation, reason = "A level in dB fits in f32.")]
 fn to_decibels(magnitude: f64) -> f32 {
-	(20.0 * magnitude.max(1e-9).log10()) as f32
+	(20.0 * magnitude.max(SILENT_MAGNITUDE).log10()) as f32
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

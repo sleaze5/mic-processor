@@ -14,6 +14,8 @@ const HOP_SAMPLES: usize = TRANSFORM_SAMPLES / 4;
 pub const SPECTRUM_BINS: usize = TRANSFORM_SAMPLES / 2 + 1;
 const QUEUE_CAPACITY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
 pub const SPECTRUM_FLOOR_DECIBELS: f32 = -150.0;
+// -160 dB, below the floor.
+const SILENT_BIN_LEVEL: f32 = 1e-8;
 
 pub fn bin_frequency(bin: f32) -> f32 {
 	bin * PROCESSING_SAMPLE_RATE as f32 / TRANSFORM_SAMPLES as f32
@@ -133,7 +135,7 @@ impl Spectra {
 		let window_sum: f32 = self.window.iter().sum();
 		let scale = 2.0 / window_sum;
 		for (level, bin) in levels.iter_mut().zip(&self.bins) {
-			let decibels = 20.0 * (bin.norm() * scale).max(1e-8).log10();
+			let decibels = 20.0 * (bin.norm() * scale).max(SILENT_BIN_LEVEL).log10();
 			*level = level.max(decibels);
 		}
 	}
