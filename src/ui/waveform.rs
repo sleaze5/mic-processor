@@ -8,6 +8,7 @@ use mic_processor::engine::{
 	PROCESSING_SAMPLE_RATE, SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan,
 };
 
+use super::controls::plot_label;
 use super::meter::level_fraction;
 use super::theme;
 
@@ -109,17 +110,9 @@ pub fn waveform(history: &WaveformHistory) -> Div {
 	);
 	div().relative().size_full().child(plot.size_full()).children(
 		GRID_DECIBELS.into_iter().map(|decibels| {
-			div()
-				.absolute()
+			plot_label(decibels.to_string())
 				.left_1()
 				.top(relative(0.5 - grid_fraction(decibels) / 2.0))
-				.px_0p5()
-				.rounded_sm()
-				.bg(theme::plot_label_background())
-				.text_size(theme::METER_LABEL_SIZE)
-				.line_height(theme::METER_LABEL_SIZE)
-				.text_color(theme::text_muted())
-				.child(decibels.to_string())
 		}),
 	)
 }

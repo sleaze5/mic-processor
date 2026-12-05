@@ -6,6 +6,7 @@ use mic_processor::engine::{
 	SPECTRUM_BINS, SPECTRUM_FLOOR_DECIBELS, Spectrum, bin_frequency,
 };
 
+use super::controls::plot_label;
 use super::theme;
 
 const LOWEST_HERTZ: f32 = 20.0;
@@ -80,30 +81,19 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 			paint_line(bounds, &levels.held_output, theme::accent(), window);
 		},
 	);
-	let label = |text: &'static str| {
-		div()
-			.absolute()
-			.px_0p5()
-			.rounded_sm()
-			.bg(theme::plot_label_background())
-			.text_size(theme::METER_LABEL_SIZE)
-			.line_height(theme::METER_LABEL_SIZE)
-			.text_color(theme::text_muted())
-			.child(text)
-	};
 	div()
 		.relative()
 		.size_full()
 		.child(plot.size_full())
 		.children(LABELED_HERTZ.into_iter().map(|(frequency, text)| {
-			label(text)
+			plot_label(text)
 				.bottom_0p5()
 				.left(relative(frequency_fraction(frequency)))
 				.ml_1()
 		}))
 		.children(GRID_DECIBELS.into_iter().zip(["-24", "-48", "-72"]).map(
 			|(decibels, text)| {
-				label(text).left_1().top(relative(level_fraction(decibels)))
+				plot_label(text).left_1().top(relative(level_fraction(decibels)))
 			},
 		))
 }

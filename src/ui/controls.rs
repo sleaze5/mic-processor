@@ -189,6 +189,19 @@ pub fn muted_text(text: impl Into<SharedString>) -> Div {
 	div().text_xs().text_color(theme::text_muted()).child(text.into())
 }
 
+/// A label on a plot, with a backing that keeps it legible over the plot.
+pub fn plot_label(text: impl Into<SharedString>) -> Div {
+	div()
+		.absolute()
+		.px_0p5()
+		.rounded_sm()
+		.bg(theme::plot_label_background())
+		.text_size(theme::METER_LABEL_SIZE)
+		.line_height(theme::METER_LABEL_SIZE)
+		.text_color(theme::text_muted())
+		.child(text.into())
+}
+
 pub fn toned_text(text: impl Into<SharedString>, tone: Tone) -> Div {
 	let color = match tone {
 		Tone::Neutral => theme::text_muted(),
@@ -250,24 +263,11 @@ pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Control {
 	let label = label.into();
 	Control::new(id, |button| {
-		button
-			.flex()
-			.flex_none()
-			.items_center()
-			.justify_center()
-			.h(theme::CONTROL_HEIGHT)
-			.px_3()
-			.rounded(theme::RADIUS)
-			.border_1()
-			.text_xs()
-			.font_weight(gpui::FontWeight::MEDIUM)
+		button_face(button, label)
 			.cursor_pointer()
-			.border_color(theme::control_border())
 			.bg(theme::control())
-			.text_color(theme::text())
 			.hover(|button| button.bg(theme::hover()))
 			.active(|button| button.bg(theme::selected()))
-			.child(label)
 	})
 }
 
@@ -276,8 +276,16 @@ pub fn disabled_button(
 	label: &'static str,
 	reason: &'static str,
 ) -> Stateful<Div> {
-	div()
-		.id(id)
+	button_face(div().id(id), label)
+		.opacity(theme::INACTIVE_OPACITY)
+		.tooltip(text_tooltip(reason))
+}
+
+fn button_face<E: Styled + ParentElement>(
+	button: E,
+	label: impl Into<SharedString>,
+) -> E {
+	button
 		.flex()
 		.flex_none()
 		.items_center()
@@ -286,13 +294,11 @@ pub fn disabled_button(
 		.px_3()
 		.rounded(theme::RADIUS)
 		.border_1()
+		.border_color(theme::control_border())
 		.text_xs()
 		.font_weight(gpui::FontWeight::MEDIUM)
-		.border_color(theme::control_border())
 		.text_color(theme::text())
-		.opacity(theme::INACTIVE_OPACITY)
-		.tooltip(text_tooltip(reason))
-		.child(label)
+		.child(label.into())
 }
 
 pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Control {
