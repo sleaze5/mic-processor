@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{Context, Div, Window, div, prelude::*};
+use gpui::{Context, Div, ElementId, Window, div, prelude::*};
 
 use super::controls::{
 	SliderSetup, Tone, button, disabled_slider, disabled_toggle_button, muted_text,
@@ -54,7 +54,7 @@ impl MainWindow {
 		let state = self.controller.volume_state(microphone).unwrap_or_default();
 		let frozen = self.controller.frozen_volume(microphone);
 		let is_held = self.controller.is_output_muted();
-		let index = slider_index(microphone);
+		let index = microphone_index(microphone);
 		let percent = (state.volume_scalar * 100.0).round();
 		let control = if is_held {
 			disabled_slider(state.volume_scalar).into_any_element()
@@ -119,7 +119,7 @@ impl MainWindow {
 		let state = self.controller.volume_state(microphone).unwrap_or_default();
 		let frozen = self.controller.frozen_volume(microphone);
 		let is_held = self.controller.is_output_muted();
-		let index = slider_index(microphone);
+		let index = microphone_index(microphone);
 		let is_muted = state.is_muted;
 		let control = if is_held {
 			div()
@@ -216,7 +216,7 @@ impl MainWindow {
 	}
 }
 
-pub(super) fn slider_index(microphone: Microphone) -> usize {
+fn microphone_index(microphone: Microphone) -> usize {
 	match microphone {
 		Microphone::Input => 0,
 		Microphone::Virtual => 1,
@@ -247,7 +247,7 @@ fn freeze_toggle(
 			.into_any_element();
 	}
 	div()
-		.id((id.0, id.1 + 2))
+		.id(ElementId::NamedChild(Box::new(id.into()), "tooltip".into()))
 		.tooltip(text_tooltip(tooltip))
 		.child(toggle_button(id, "Freeze", is_frozen).on_click(cx.listener(
 			move |main_window, _, _, cx| {
