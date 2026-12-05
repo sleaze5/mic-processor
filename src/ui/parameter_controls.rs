@@ -414,10 +414,9 @@ impl MainWindow {
 			return;
 		};
 		let (key, index) = edit.parameter;
-		let value =
-			self.controller.effects().iter().find(|effect| effect.key == key).and_then(
-				|effect| effect.state.values().parameters()[index].parse(&edit.text),
-			);
+		let value = self.controller.effect(key).and_then(|effect| {
+			effect.state.values().parameters()[index].parse(&edit.text)
+		});
 		if let Some(value) = value {
 			self.change_parameter(edit.parameter, value, true);
 		}

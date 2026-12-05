@@ -7,6 +7,7 @@ mod effect_card;
 mod effect_drag;
 mod equalizer_editor;
 mod formats;
+mod frequency_scale;
 mod icons;
 mod keyboard;
 mod meter;

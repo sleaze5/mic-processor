@@ -17,12 +17,11 @@ use super::controls::{
 	text_tooltip,
 };
 use super::effect_card::EffectView;
+use super::frequency_scale::{frequency_at, frequency_fraction, paint_frequency_lines};
 use super::keyboard::Control;
 use super::{MainWindow, icons, theme};
 use crate::chain_editor::EffectKey;
 
-const LOWEST_HERTZ: f32 = 20.0;
-const HIGHEST_HERTZ: f32 = 20_000.0;
 const RANGE_DECIBELS: f32 = 30.0;
 const GRID_DECIBELS: [i16; 5] = [-24, -12, 0, 12, 24];
 const GRID_HERTZ: [(f32, &str); 10] = [
@@ -39,6 +38,13 @@ const GRID_HERTZ: [(f32, &str); 10] = [
 ];
 const CURVE_STEP_PIXELS: f32 = 2.0;
 const WHEEL_FACTOR: f32 = 1.15;
+// GPUI turns a wheel step in lines into pixels with this line height.
+const WHEEL_LINE_HEIGHT: Pixels = px(16.0);
+const NEW_BAND_HERTZ: f32 = 1000.0;
+const A4_HERTZ: f32 = 440.0;
+const SEMITONES_PER_OCTAVE: i32 = 12;
+// Scientific pitch notation counts octaves from C0, and A4 is 9 semitones above C4.
+const A4_SEMITONES_ABOVE_C0: i32 = 4 * SEMITONES_PER_OCTAVE + 9;
 
 pub(super) type BandId = (EffectKey, usize);
 
@@ -354,7 +360,7 @@ impl MainWindow {
 		};
 		let get = |parameter| state.values().get(band_parameter(id.1, parameter));
 		let frequency = get(BandParameter::Frequency);
-		if get(BandParameter::BandwidthUnit) >= 0.5 {
+		if is_in_octaves(state.values(), id.1) {
 			let q = octaves_to_q(get(BandParameter::Octaves), frequency);
 			self.change_band(id, BandParameter::Q, q, false);
 			self.change_band(id, BandParameter::BandwidthUnit, 0.0, true);
@@ -370,7 +376,7 @@ impl MainWindow {
 			return;
 		};
 		let get = |parameter| state.values().get(band_parameter(id.1, parameter));
-		let is_in_octaves = get(BandParameter::BandwidthUnit) >= 0.5;
+		let is_in_octaves = is_in_octaves(state.values(), id.1);
 		let parameter =
 			if is_in_octaves { BandParameter::Octaves } else { BandParameter::Q };
 		// A higher Q is narrower, and more octaves are wider.
@@ -383,11 +389,7 @@ impl MainWindow {
 	}
 
 	fn equalizer_state(&self, key: EffectKey) -> Option<EffectState> {
-		self.controller
-			.effects()
-			.iter()
-			.find(|effect| effect.key == key)
-			.map(|effect| effect.state.clone())
+		self.controller.effect(key).map(|effect| effect.state.clone())
 	}
 }
 
@@ -448,7 +450,7 @@ fn render_node(
 		)
 		.on_scroll_wheel(cx.listener(
 			move |main_window, event: &ScrollWheelEvent, _, cx| {
-				let is_up = event.delta.pixel_delta(px(16.0)).y > px(0.0);
+				let is_up = event.delta.pixel_delta(WHEEL_LINE_HEIGHT).y > px(0.0);
 				main_window.effect_panels.selected_bands.insert(key, band);
 				main_window.scale_bandwidth((key, band), is_up);
 				cx.stop_propagation();
@@ -496,7 +498,7 @@ fn render_band_tabs(
 	row.when(used_bands.len() < MAX_BANDS, |row| {
 		row.child(button(key.element_id("add-band"), "Add band").on_click(cx.listener(
 			move |main_window, _, _, cx| {
-				main_window.add_band(key, 1000.0, 0.0);
+				main_window.add_band(key, NEW_BAND_HERTZ, 0.0);
 				cx.notify();
 			},
 		)))
@@ -559,24 +561,17 @@ fn band_type(values: &ParameterValues, band: usize) -> usize {
 	values.choice(band_parameter(band, BandParameter::Type))
 }
 
-fn frequency_fraction(frequency: f32) -> f32 {
-	(frequency / LOWEST_HERTZ).ln() / (HIGHEST_HERTZ / LOWEST_HERTZ).ln()
-}
-
 fn gain_fraction(gain: f32) -> f32 {
 	0.5 - gain / (2.0 * RANGE_DECIBELS)
 }
 
 fn values_at(position: Point<Pixels>, bounds: Bounds<Pixels>) -> (f32, f32) {
 	if bounds.size.width <= px(0.0) || bounds.size.height <= px(0.0) {
-		return (1000.0, 0.0);
+		return (NEW_BAND_HERTZ, 0.0);
 	}
 	let across = ((position.x - bounds.left()) / bounds.size.width).clamp(0.0, 1.0);
 	let down = ((position.y - bounds.top()) / bounds.size.height).clamp(0.0, 1.0);
-	(
-		LOWEST_HERTZ * (HIGHEST_HERTZ / LOWEST_HERTZ).powf(across),
-		(0.5 - down) * 2.0 * RANGE_DECIBELS,
-	)
+	(frequency_at(across), (0.5 - down) * 2.0 * RANGE_DECIBELS)
 }
 
 fn round_to_tenths(gain: f32) -> f32 {
@@ -586,30 +581,22 @@ fn round_to_tenths(gain: f32) -> f32 {
 fn note_name(frequency: f32) -> String {
 	const NAMES: [&str; 12] =
 		["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-	let distance = 12.0 * (frequency / 440.0).log2();
+	let distance = SEMITONES_PER_OCTAVE as f32 * (frequency / A4_HERTZ).log2();
 	let nearest = distance.round();
 	#[expect(clippy::cast_possible_truncation, reason = "Audible notes are few.")]
-	let note_number = nearest as i32 + 57;
-	let name = usize::try_from(note_number.rem_euclid(12)).unwrap_or(0);
+	let semitones_above_c0 = nearest as i32 + A4_SEMITONES_ABOVE_C0;
+	let name = usize::try_from(semitones_above_c0.rem_euclid(SEMITONES_PER_OCTAVE))
+		.unwrap_or(0);
 	format!(
 		"{}{} {:+.0} cents",
 		NAMES[name],
-		note_number.div_euclid(12),
+		semitones_above_c0.div_euclid(SEMITONES_PER_OCTAVE),
 		(distance - nearest) * 100.0
 	)
 }
 
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
-	for (frequency, _) in GRID_HERTZ {
-		let line = Bounds {
-			origin: point(
-				bounds.left() + bounds.size.width * frequency_fraction(frequency),
-				bounds.top(),
-			),
-			size: size(px(1.0), bounds.size.height),
-		};
-		window.paint_quad(fill(line, theme::border()));
-	}
+	paint_frequency_lines(bounds, GRID_HERTZ.map(|(frequency, _)| frequency), window);
 	for gain in GRID_DECIBELS {
 		let line = Bounds {
 			origin: point(

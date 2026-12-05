@@ -9,6 +9,10 @@ impl RouteController {
 		self.chain_editor.effects()
 	}
 
+	pub fn effect(&self, key: EffectKey) -> Option<&ChainedEffect> {
+		self.chain_editor.find(key)
+	}
+
 	pub fn add_effect(&mut self, kind: EffectKind) -> Option<EffectKey> {
 		let outcome = self.edit_chain(|editor, chain| editor.add(kind, chain));
 		let key = outcome.as_ref().ok().copied();

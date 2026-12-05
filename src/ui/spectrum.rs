@@ -7,10 +7,9 @@ use mic_processor::engine::{
 };
 
 use super::controls::plot_label;
+use super::frequency_scale::{frequency_at, frequency_fraction, paint_frequency_lines};
 use super::theme;
 
-const LOWEST_HERTZ: f32 = 20.0;
-const HIGHEST_HERTZ: f32 = 20_000.0;
 const LOWEST_DECIBELS: f32 = -90.0;
 const GRID_HERTZ: [f32; 9] =
 	[50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0, 20_000.0];
@@ -98,14 +97,6 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 		))
 }
 
-fn frequency_fraction(frequency: f32) -> f32 {
-	(frequency / LOWEST_HERTZ).ln() / (HIGHEST_HERTZ / LOWEST_HERTZ).ln()
-}
-
-fn frequency_at(fraction: f32) -> f32 {
-	LOWEST_HERTZ * (HIGHEST_HERTZ / LOWEST_HERTZ).powf(fraction)
-}
-
 fn level_fraction(decibels: f32) -> f32 {
 	(decibels / LOWEST_DECIBELS).clamp(0.0, 1.0)
 }
@@ -188,16 +179,7 @@ fn paint_line(
 }
 
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
-	for frequency in GRID_HERTZ {
-		let line = Bounds {
-			origin: point(
-				bounds.left() + bounds.size.width * frequency_fraction(frequency),
-				bounds.top(),
-			),
-			size: size(px(1.0), bounds.size.height),
-		};
-		window.paint_quad(fill(line, theme::border()));
-	}
+	paint_frequency_lines(bounds, GRID_HERTZ, window);
 	for decibels in GRID_DECIBELS {
 		let line = Bounds {
 			origin: point(
