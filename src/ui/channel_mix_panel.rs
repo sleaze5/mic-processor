@@ -10,8 +10,52 @@ use super::controls::{
 };
 use super::{MainWindow, SelectId, theme};
 
-const EQUAL_PRESET_INDEX: usize = 0;
+const MONO: usize = 1;
+const STEREO: usize = 2;
 const STEREO_PRESETS: [&str; 4] = ["Equal", "Left", "Right", "Custom"];
+const PRESET_TOLERANCE_PERCENT: f32 = 0.05;
+
+/// The options in the order of the menu: Equal, one for each channel, and Custom.
+#[derive(Clone, Copy, PartialEq)]
+enum MixPreset {
+	Equal,
+	Channel(usize),
+	Custom,
+}
+
+impl MixPreset {
+	fn of(mix: &ChannelMix) -> Self {
+		let percentages = mix.effective_percentages();
+		let equal_percentage = 100.0 / percentages.len() as f32;
+		let is_close = |percentage: f32, expected: f32| {
+			(percentage - expected).abs() < PRESET_TOLERANCE_PERCENT
+		};
+		if percentages.iter().all(|percentage| is_close(*percentage, equal_percentage))
+		{
+			return Self::Equal;
+		}
+		percentages
+			.iter()
+			.position(|percentage| is_close(*percentage, 100.0))
+			.map_or(Self::Custom, Self::Channel)
+	}
+
+	fn at(index: usize, channel_count: usize) -> Self {
+		match index {
+			0 => Self::Equal,
+			index if index <= channel_count => Self::Channel(index - 1),
+			_ => Self::Custom,
+		}
+	}
+
+	fn index(self, channel_count: usize) -> usize {
+		match self {
+			Self::Equal => 0,
+			Self::Channel(channel) => channel + 1,
+			Self::Custom => channel_count + 1,
+		}
+	}
+}
 
 impl MainWindow {
 	pub(super) fn render_channel_mix(
@@ -28,17 +72,17 @@ impl MainWindow {
 		let channel_count = mix.channel_count();
 		self.channel_track_bounds
 			.resize_with(channel_count, || Rc::new(Cell::new(Bounds::default())));
-		let custom_index = channel_count + 1;
-		let selected =
-			preset_index(&mix).filter(|_| !self.is_custom_mix).unwrap_or(custom_index);
+		let preset =
+			if self.is_custom_mix { MixPreset::Custom } else { MixPreset::of(&mix) };
+		let selected = preset.index(channel_count);
 		let trailing = match channel_count {
-			1 => badge("Mono input", Tone::Neutral).into_any_element(),
-			2 => segmented(
+			MONO => badge("Mono input", Tone::Neutral).into_any_element(),
+			STEREO => segmented(
 				"mix-preset",
 				&STEREO_PRESETS,
 				Some(selected),
 				|main_window: &mut Self, index, cx| {
-					main_window.select_mix_preset(index, 2);
+					main_window.select_mix_preset(MixPreset::at(index, STEREO), STEREO);
 					cx.notify();
 				},
 				cx,
@@ -51,7 +95,7 @@ impl MainWindow {
 			.flex_col()
 			.gap_2()
 			.child(field("Channel mix", div().flex().child(trailing)));
-		if selected != custom_index || channel_count == 1 {
+		if preset != MixPreset::Custom || channel_count == MONO {
 			return stage;
 		}
 		let effective_percentages = mix.effective_percentages();
@@ -121,7 +165,10 @@ impl MainWindow {
 						window,
 						cx,
 					) {
-						main_window.select_mix_preset(index, channel_count);
+						main_window.select_mix_preset(
+							MixPreset::at(index, channel_count),
+							channel_count,
+						);
 					}
 				},
 				window,
@@ -130,14 +177,14 @@ impl MainWindow {
 			.into_any_element()
 	}
 
-	fn select_mix_preset(&mut self, index: usize, channel_count: usize) {
-		self.is_custom_mix = index > channel_count;
-		if self.is_custom_mix {
-			return;
-		}
-		let mix = match index.checked_sub(1) {
-			Some(channel) => ChannelMix::single_channel(channel, channel_count),
-			None => ChannelMix::equal(channel_count),
+	fn select_mix_preset(&mut self, preset: MixPreset, channel_count: usize) {
+		self.is_custom_mix = preset == MixPreset::Custom;
+		let mix = match preset {
+			MixPreset::Equal => ChannelMix::equal(channel_count),
+			MixPreset::Channel(channel) => {
+				ChannelMix::single_channel(channel, channel_count)
+			},
+			MixPreset::Custom => return,
 		};
 		self.controller.set_channel_mix(mix, true);
 	}
@@ -225,24 +272,10 @@ impl MainWindow {
 	}
 }
 
-fn preset_index(mix: &ChannelMix) -> Option<usize> {
-	let percentages = mix.effective_percentages();
-	let equal_percentage = 100.0 / percentages.len() as f32;
-	let is_close =
-		|percentage: f32, expected: f32| (percentage - expected).abs() < 0.05;
-	if percentages.iter().all(|percentage| is_close(*percentage, equal_percentage)) {
-		return Some(EQUAL_PRESET_INDEX);
-	}
-	percentages
-		.iter()
-		.position(|percentage| is_close(*percentage, 100.0))
-		.map(|channel| channel + 1)
-}
-
 fn channel_short_name(channel: usize, channel_count: usize) -> String {
 	match (channel_count, channel) {
-		(2, 0) => "L".to_owned(),
-		(2, 1) => "R".to_owned(),
+		(STEREO, 0) => "L".to_owned(),
+		(STEREO, 1) => "R".to_owned(),
 		_ => (channel + 1).to_string(),
 	}
 }

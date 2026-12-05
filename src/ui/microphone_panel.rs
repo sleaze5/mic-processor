@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{Context, Div, SharedString, Window, div, prelude::*};
+use gpui::{Context, Div, Window, div, prelude::*};
 
 use super::controls::{
 	SliderSetup, Tone, button, disabled_slider, disabled_toggle_button, muted_text,
@@ -17,7 +17,6 @@ impl MainWindow {
 	pub(super) fn render_windows_microphone(
 		&self,
 		microphone: Microphone,
-		title: SharedString,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
@@ -37,7 +36,7 @@ impl MainWindow {
 			.pt_3()
 			.border_t_1()
 			.border_color(theme::border())
-			.child(muted_text(title).font_weight(gpui::FontWeight::SEMIBOLD))
+			.child(muted_text("In Windows").font_weight(gpui::FontWeight::SEMIBOLD))
 			.child(rows)
 			// Apps should record the processed signal, so only the virtual microphone
 			// offers to become the default.

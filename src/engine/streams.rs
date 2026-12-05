@@ -253,7 +253,8 @@ impl StreamThreads {
 					{
 						Ok(stream) => stream,
 						Err(error) => {
-							// If the send fails, the closed channel still stops the engine.
+							// If the send fails, the closed channel still stops the
+							// engine.
 							let error = EngineError::from_wasapi(role, error);
 							let _ = opened_sender.send(Err(error));
 							return;

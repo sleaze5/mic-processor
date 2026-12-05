@@ -1,5 +1,6 @@
 use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*};
 use mic_processor::endpoints::{Endpoint, EndpointDirection, EndpointId, is_vb_audio_cable};
+use mic_processor::engine::StreamFormat;
 
 use super::controls::{
 	Panel, SelectOption, SelectSetup, device_box, field, flow_node, muted_text, notice,
@@ -8,6 +9,17 @@ use super::controls::{
 use super::route_panel::{node_facts, node_header};
 use super::{MainWindow, SelectId, formats};
 use crate::app::Microphone;
+
+struct EndpointPicker {
+	select_id: SelectId,
+	id: &'static str,
+	direction: EndpointDirection,
+	selected: Option<EndpointId>,
+	/// The format of the running stream, which replaces the one that Windows reports.
+	running_format: Option<StreamFormat>,
+	placeholder: &'static str,
+	empty_text: &'static str,
+}
 
 impl MainWindow {
 	pub(super) fn render_input_node(
@@ -32,12 +44,7 @@ impl MainWindow {
 		.child(picker)
 		.child(self.render_capture_mode(cx))
 		.child(channel_mix)
-		.child(self.render_windows_microphone(
-			Microphone::Input,
-			"In Windows".into(),
-			window,
-			cx,
-		))
+		.child(self.render_windows_microphone(Microphone::Input, window, cx))
 	}
 
 	pub(super) fn render_cable_node(
@@ -94,7 +101,6 @@ impl MainWindow {
 					))
 					.child(self.render_windows_microphone(
 						Microphone::Virtual,
-						"In Windows".into(),
 						window,
 						cx,
 					))
@@ -108,37 +114,95 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> AnyElement {
-		let inputs: Vec<Endpoint> =
-			self.controller.endpoints_in(EndpointDirection::Capture).cloned().collect();
-		let selected_input = self.controller.settings().input.clone();
-		let selected_endpoint = self.controller.endpoint(selected_input.as_ref());
-		let detail = match (self.controller.engine(), selected_endpoint) {
-			(Some(engine), _) => formats::stream_format(engine.details().input_format),
+		let picker = EndpointPicker {
+			select_id: SelectId::Input,
+			id: "input-select",
+			direction: EndpointDirection::Capture,
+			selected: self.controller.settings().input.clone(),
+			running_format: self
+				.controller
+				.engine()
+				.map(|engine| engine.details().input_format),
+			placeholder: "Select an input device",
+			empty_text: "No input devices. Connect a microphone.",
+		};
+		self.render_endpoint_picker(
+			&picker,
+			|main_window, input| {
+				main_window.is_custom_mix = false;
+				main_window.controller.select_input(input);
+			},
+			window,
+			cx,
+		)
+	}
+
+	fn render_output_picker(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let picker = EndpointPicker {
+			select_id: SelectId::Output,
+			id: "output-select",
+			direction: EndpointDirection::Render,
+			selected: self
+				.controller
+				.settings()
+				.cable
+				.as_ref()
+				.map(|cable| cable.output.clone()),
+			running_format: self
+				.controller
+				.engine()
+				.map(|engine| engine.details().output_format),
+			placeholder: "Select an output device",
+			empty_text: "No output devices. Install VB-CABLE.",
+		};
+		self.render_endpoint_picker(
+			&picker,
+			|main_window, output| main_window.controller.select_output(output),
+			window,
+			cx,
+		)
+	}
+
+	fn render_endpoint_picker(
+		&self,
+		picker: &EndpointPicker,
+		on_select: impl Fn(&mut Self, EndpointId) + 'static,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let endpoints: Vec<Endpoint> =
+			self.controller.endpoints_in(picker.direction).cloned().collect();
+		let selected = picker.selected.as_ref();
+		let detail = match (picker.running_format, self.controller.endpoint(selected)) {
+			(Some(format), _) => formats::stream_format(format),
 			(None, Some(endpoint)) => formats::endpoint_format(endpoint),
 			(None, None) => String::new(),
 		};
 		let setup = SelectSetup {
-			id: "input-select".into(),
-			selected_label: self
-				.endpoint_label(selected_input.as_ref(), "Select an input device"),
+			id: picker.id.into(),
+			selected_label: self.endpoint_label(selected, picker.placeholder),
 			selected_detail: Some(detail.into()),
-			selected_index: inputs
+			selected_index: endpoints
 				.iter()
-				.position(|input| Some(&input.id) == selected_input.as_ref()),
-			options: inputs.iter().map(endpoint_option).collect(),
-			empty_text: "No input devices. Connect a microphone.",
-			open_menu: self.open_menu_of(SelectId::Input),
+				.position(|endpoint| Some(&endpoint.id) == selected),
+			options: endpoints.iter().map(endpoint_option).collect(),
+			empty_text: picker.empty_text,
+			open_menu: self.open_menu_of(picker.select_id),
 			should_open_upward: false,
 			icon_font: self.icon_font.clone(),
 		};
+		let select_id = picker.select_id;
 		select(
 			setup,
 			move |main_window: &mut Self, event, window, cx| {
 				if let Some(index) =
-					main_window.follow_select_event(SelectId::Input, event, window, cx)
+					main_window.follow_select_event(select_id, event, window, cx)
 				{
-					main_window.is_custom_mix = false;
-					main_window.controller.select_input(inputs[index].id.clone());
+					on_select(main_window, endpoints[index].id.clone());
 				}
 			},
 			window,
@@ -156,51 +220,6 @@ impl MainWindow {
 			(Some(_), None) => "Not connected".into(),
 			(None, None) => placeholder.into(),
 		}
-	}
-
-	fn render_output_picker(
-		&self,
-		window: &Window,
-		cx: &mut Context<Self>,
-	) -> AnyElement {
-		let outputs: Vec<Endpoint> =
-			self.controller.endpoints_in(EndpointDirection::Render).cloned().collect();
-		let selected_output =
-			self.controller.settings().cable.as_ref().map(|cable| cable.output.clone());
-		let detail = match (
-			self.controller.engine(),
-			self.controller.endpoint(selected_output.as_ref()),
-		) {
-			(Some(engine), _) => formats::stream_format(engine.details().output_format),
-			(None, Some(endpoint)) => formats::endpoint_format(endpoint),
-			(None, None) => String::new(),
-		};
-		let setup = SelectSetup {
-			id: "output-select".into(),
-			selected_label: self
-				.endpoint_label(selected_output.as_ref(), "Select an output device"),
-			selected_detail: Some(detail.into()),
-			selected_index: outputs
-				.iter()
-				.position(|output| Some(&output.id) == selected_output.as_ref()),
-			options: outputs.iter().map(endpoint_option).collect(),
-			empty_text: "No output devices. Install VB-CABLE.",
-			open_menu: self.open_menu_of(SelectId::Output),
-			should_open_upward: false,
-			icon_font: self.icon_font.clone(),
-		};
-		select(
-			setup,
-			move |main_window: &mut Self, event, window, cx| {
-				if let Some(index) =
-					main_window.follow_select_event(SelectId::Output, event, window, cx)
-				{
-					main_window.controller.select_output(outputs[index].id.clone());
-				}
-			},
-			window,
-			cx,
-		)
 	}
 }
 

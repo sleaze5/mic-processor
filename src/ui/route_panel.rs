@@ -194,7 +194,8 @@ fn connector(direction: Direction, is_flowing: bool) -> AnyElement {
 		.text_sm()
 		.text_color(if is_flowing { theme::accent() } else { theme::text_faint() });
 	match direction {
-		// The column stretches with the nodes, and the arrow lines up with their titles.
+		// The column stretches with the nodes, and the arrow lines up with their
+		// titles.
 		Direction::Across => div()
 			.flex()
 			.flex_col()

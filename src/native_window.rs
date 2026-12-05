@@ -86,7 +86,8 @@ impl NativeWindow {
 			self,
 			RECT { left: x, top: y, right: x + width, bottom: y + height },
 		);
-		// SAFETY: A stale handle only fails. The menu closes when it loses the foreground.
+		// SAFETY: A stale handle only fails. The menu closes when it loses the
+		// foreground.
 		let _ = unsafe { SetForegroundWindow(self.hwnd()) };
 	}
 
