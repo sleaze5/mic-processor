@@ -2,7 +2,6 @@ use gpui::{
 	Bounds, Div, Hsla, Pixels, SharedString, Window, canvas, div, fill, point,
 	prelude::*, relative, size,
 };
-
 use mic_processor::dsp::{decibels_to_gain, level_decibels};
 use mic_processor::engine::SignalLevel;
 

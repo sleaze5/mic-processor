@@ -60,10 +60,7 @@ impl RouteController {
 		}
 	}
 
-	fn frozen_volume_mut(
-		&mut self,
-		microphone: Microphone,
-	) -> &mut FrozenVolume {
+	fn frozen_volume_mut(&mut self, microphone: Microphone) -> &mut FrozenVolume {
 		match microphone {
 			Microphone::Input => &mut self.settings.input_frozen,
 			Microphone::Virtual => &mut self.settings.virtual_microphone_frozen,
