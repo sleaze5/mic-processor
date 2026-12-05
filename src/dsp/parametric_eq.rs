@@ -54,6 +54,11 @@ const DEFAULT_Q: f32 = 0.707;
 const COEFFICIENT_UPDATE_INTERVAL_SAMPLES: usize = 32;
 // 63% of the way in 10 ms.
 const SMOOTHING_PER_UPDATE: f32 = 0.0645;
+// A smoothed value this close to its goal jumps to it, relative to the goal plus an
+// absolute part for goals near 0.
+const SETTLE_TOLERANCE: f32 = 1e-4;
+// The frequency settles on its own scale, which is logarithmic.
+const FREQUENCY_SETTLE_TOLERANCE: f32 = 1e-3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BandParameter {
@@ -331,10 +336,13 @@ impl BandTarget {
 		}
 		let step = |current: f32, goal: f32| {
 			let next = current + (goal - current) * SMOOTHING_PER_UPDATE;
-			if (goal - next).abs() < goal.abs() * 1e-4 + 1e-4 { goal } else { next }
+			let tolerance = (goal.abs() + 1.0) * SETTLE_TOLERANCE;
+			if (goal - next).abs() < tolerance { goal } else { next }
 		};
 		self.frequency = step(self.frequency.ln(), target.frequency.ln()).exp();
-		if (self.frequency - target.frequency).abs() < target.frequency * 1e-3 {
+		if (self.frequency - target.frequency).abs()
+			< target.frequency * FREQUENCY_SETTLE_TOLERANCE
+		{
 			self.frequency = target.frequency;
 		}
 		self.gain_decibels = step(self.gain_decibels, target.gain_decibels);
