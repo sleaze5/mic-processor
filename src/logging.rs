@@ -10,6 +10,9 @@ use crate::storage::find_data_directory;
 const FILE_NAME: &str = "app.log";
 const PREVIOUS_FILE_NAME: &str = "app.log.1";
 pub const FILE_LIMIT_BYTES: u64 = 1024 * 1024;
+const SECONDS_PER_MINUTE: u64 = 60;
+const SECONDS_PER_HOUR: u64 = 60 * SECONDS_PER_MINUTE;
+const SECONDS_PER_DAY: u64 = 24 * SECONDS_PER_HOUR;
 
 pub struct Log {
 	directory: PathBuf,
@@ -103,14 +106,14 @@ impl Display for UtcTimestamp {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		let since_epoch = self.0.duration_since(UNIX_EPOCH).unwrap_or_default();
 		let seconds = since_epoch.as_secs();
-		let (year, month, day) = civil_date(seconds / 86_400);
-		let second_of_day = seconds % 86_400;
+		let (year, month, day) = civil_date(seconds / SECONDS_PER_DAY);
+		let second_of_day = seconds % SECONDS_PER_DAY;
 		write!(
 			formatter,
 			"{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}.{:03}Z",
-			second_of_day / 3600,
-			second_of_day / 60 % 60,
-			second_of_day % 60,
+			second_of_day / SECONDS_PER_HOUR,
+			second_of_day / SECONDS_PER_MINUTE % 60,
+			second_of_day % SECONDS_PER_MINUTE,
 			since_epoch.subsec_millis()
 		)
 	}
