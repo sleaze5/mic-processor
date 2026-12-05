@@ -397,10 +397,14 @@ impl RouteController {
 					&[("is_every_role", &roles.is_every_role())],
 				);
 				self.refresh_defaults();
-				self.notice = (!roles.is_every_role()).then(|| {
-					"Windows refused some roles. Set the default microphone in Sound settings."
-						.to_owned()
-				});
+				if roles.is_every_role() {
+					self.notice = None;
+				} else {
+					self.show_notice(
+						"Windows refused some roles. Set the default microphone in Sound settings."
+							.to_owned(),
+					);
+				}
 			},
 			Err(error) => self.show_notice(error.to_string()),
 		}
@@ -603,7 +607,7 @@ impl RouteController {
 	pub fn select_profile(&mut self, name: &str) {
 		let outcome =
 			self.edit_chain(|editor, chain| editor.switch(name.to_owned(), chain));
-		self.show_chain_error(outcome);
+		self.show_error(outcome);
 		self.remember_profile();
 	}
 
@@ -617,14 +621,14 @@ impl RouteController {
 
 	pub fn create_profile(&mut self) {
 		let outcome = self.create_and_select_profile("Profile", &Profile::default());
-		self.show_profile_error(outcome);
+		self.show_error(outcome);
 	}
 
 	pub fn duplicate_profile(&mut self) {
 		let base = format!("{} copy", self.chain_editor.profile_name());
 		let profile = self.chain_editor.profile();
 		let outcome = self.create_and_select_profile(&base, &profile);
-		self.show_profile_error(outcome);
+		self.show_error(outcome);
 	}
 
 	pub fn export_profiles(&mut self, scope: ExportScope) -> String {
@@ -667,8 +671,9 @@ impl RouteController {
 					.to_owned(),
 			);
 		};
-		let report = library
-			.save(self.chain_editor.profile_name(), &self.chain_editor.profile())
+		let report = self
+			.chain_editor
+			.save()
 			.and_then(|()| library.import(&profiles))
 			.map_err(|error| error.to_string())?;
 		self.log(
@@ -685,12 +690,6 @@ impl RouteController {
 		Ok(report)
 	}
 
-	fn show_profile_error(&mut self, outcome: Result<(), ProfileError>) {
-		if let Err(error) = outcome {
-			self.show_notice(error.to_string());
-		}
-	}
-
 	fn create_and_select_profile(
 		&mut self,
 		base_name: &str,
@@ -700,7 +699,7 @@ impl RouteController {
 			return Ok(());
 		};
 		// The current profile has no file before its first change.
-		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
+		self.chain_editor.save()?;
 		let name = library.create(&library.find_unused_name(base_name), profile)?;
 		self.select_profile(&name);
 		Ok(())
@@ -710,7 +709,7 @@ impl RouteController {
 		let Some(library) = self.chain_editor.library() else {
 			return Ok(());
 		};
-		library.save(self.chain_editor.profile_name(), &self.chain_editor.profile())?;
+		self.chain_editor.save()?;
 		let name = library.rename(self.chain_editor.profile_name(), name)?;
 		self.chain_editor.set_profile_name(name);
 		self.remember_profile();
@@ -869,17 +868,16 @@ impl RouteController {
 	}
 
 	fn finish_chain_edit(&mut self, outcome: Result<(), ChainError>) {
-		self.show_chain_error(outcome);
+		self.show_error(outcome);
 		self.save_profile();
 	}
 
 	fn save_profile(&mut self) {
-		if let Err(error) = self.chain_editor.save() {
-			self.show_notice(error.to_string());
-		}
+		let outcome = self.chain_editor.save();
+		self.show_error(outcome);
 	}
 
-	fn show_chain_error(&mut self, outcome: Result<(), ChainError>) {
+	fn show_error(&mut self, outcome: Result<(), impl std::fmt::Display>) {
 		if let Err(error) = outcome {
 			self.show_notice(error.to_string());
 		}
@@ -902,8 +900,9 @@ impl RouteController {
 			.spawn()
 			.is_err()
 		{
-			self.notice =
-				Some("Could not open the Sound settings of Windows.".to_owned());
+			self.show_notice(
+				"Could not open the Sound settings of Windows.".to_owned(),
+			);
 		}
 	}
 
@@ -1083,7 +1082,7 @@ impl RouteController {
 					Some(chain) => editor.rebuild(chain),
 					None => Ok(()),
 				});
-				self.show_chain_error(outcome);
+				self.show_error(outcome);
 				self.apply_processing();
 			},
 			Err(error) => {
