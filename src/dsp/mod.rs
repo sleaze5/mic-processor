@@ -42,6 +42,8 @@ pub trait Effect: Send {
 
 pub const SAMPLE_RATE_HERTZ: u32 = 48_000;
 const SAMPLE_RATE: f32 = SAMPLE_RATE_HERTZ as f32;
+pub const LOWEST_AUDIBLE_HERTZ: f32 = 20.0;
+pub const HIGHEST_AUDIBLE_HERTZ: f32 = 20_000.0;
 
 // -120 dBFS.
 const FLOOR_LEVEL: f32 = 1e-6;

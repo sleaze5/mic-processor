@@ -3,7 +3,10 @@ use std::sync::{Arc, LazyLock};
 
 use super::biquad::{BUTTERWORTH_Q, Biquad, Coefficients, FilterShape, octaves_to_q};
 use super::smoothing::SmoothedValue;
-use super::{Effect, Parameter, ParameterValues, Preset, Unit, decibels_to_gain};
+use super::{
+	Effect, HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ, Parameter, ParameterValues,
+	Preset, Unit, decibels_to_gain,
+};
 
 pub const MAX_BANDS: usize = 16;
 const BAND_TYPES: &[&str] = &[
@@ -27,6 +30,10 @@ const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
 pub const PEAKING: usize = 0;
 const LOW_SHELF: usize = 1;
 const HIGH_SHELF: usize = 2;
+const HIGH_PASS: usize = 3;
+const LOW_PASS: usize = 4;
+const NOTCH: usize = 5;
+const BAND_PASS: usize = 6;
 /// The octaves option of the bandwidth unit.
 pub const OCTAVES: usize = 1;
 const BAND_TYPE_KEYS: &[&str] = &[
@@ -83,7 +90,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Rumble cut",
 		description: "Removes rumble and handling noise below 80 Hz.",
 		values: &[
-			("band_1_type", 3.0),
+			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 80.0),
 			("band_1_slope", 1.0),
 		],
@@ -92,7 +99,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Voice clarity",
 		description: "Removes rumble, lowers boxy sound at 300 Hz, and adds presence.",
 		values: &[
-			("band_1_type", 3.0),
+			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 80.0),
 			("band_1_slope", 1.0),
 			("band_2_gain_db", -3.0),
@@ -120,7 +127,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Broadcast",
 		description: "A full and forward voice, without rumble.",
 		values: &[
-			("band_1_type", 3.0),
+			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 90.0),
 			("band_1_slope", 1.0),
 			("band_2_frequency_hz", 200.0),
@@ -166,7 +173,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			key("frequency_hz"),
 			"Frequency",
 			Unit::Hertz,
-			(20.0, 20_000.0),
+			(LOWEST_AUDIBLE_HERTZ, HIGHEST_AUDIBLE_HERTZ),
 			frequency,
 		)
 		.logarithmic()
@@ -203,10 +210,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 }
 
 pub fn has_gain(band_type: usize) -> bool {
-	matches!(
-		shape_of(band_type),
-		FilterShape::Peaking | FilterShape::LowShelf | FilterShape::HighShelf
-	)
+	shape_of(band_type).has_gain()
 }
 
 pub fn has_slope(band_type: usize) -> bool {
@@ -217,10 +221,10 @@ fn shape_of(band_type: usize) -> FilterShape {
 	match band_type {
 		LOW_SHELF => FilterShape::LowShelf,
 		HIGH_SHELF => FilterShape::HighShelf,
-		3 => FilterShape::HighPass,
-		4 => FilterShape::LowPass,
-		5 => FilterShape::Notch,
-		6 => FilterShape::BandPass,
+		HIGH_PASS => FilterShape::HighPass,
+		LOW_PASS => FilterShape::LowPass,
+		NOTCH => FilterShape::Notch,
+		BAND_PASS => FilterShape::BandPass,
 		_ => FilterShape::Peaking,
 	}
 }
@@ -316,11 +320,7 @@ impl BandTarget {
 
 	// At 0 dB the numerator equals the denominator, so the memory stays clear.
 	fn is_identity(&self) -> bool {
-		let FilterKind { shape, .. } = self.kind;
-		matches!(
-			shape,
-			FilterShape::Peaking | FilterShape::LowShelf | FilterShape::HighShelf
-		) && self.gain_decibels == 0.0
+		self.kind.shape.has_gain() && self.gain_decibels == 0.0
 	}
 
 	fn follow(&mut self, target: &Self) -> bool {

@@ -15,6 +15,12 @@ pub(super) enum FilterShape {
 	BandPass,
 }
 
+impl FilterShape {
+	pub fn has_gain(self) -> bool {
+		matches!(self, Self::Peaking | Self::LowShelf | Self::HighShelf)
+	}
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Coefficients {
 	b0: f64,

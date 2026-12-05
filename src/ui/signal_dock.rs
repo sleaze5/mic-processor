@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
+use mic_processor::dsp::{HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ};
 use mic_processor::engine::{
 	Engine, Loudness, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails,
 	StreamFormat,
@@ -9,7 +10,6 @@ use mic_processor::settings::SignalView;
 
 use super::controls::{Tone, badge, muted_text, segmented, text_tooltip};
 use super::formats::rate_and_channels;
-use super::frequency_scale::{HIGHEST_HERTZ, LOWEST_HERTZ};
 use super::meter::{DisplayedLevel, decibel_text, level_bar, level_scale};
 use super::spectrum::spectrum_view;
 use super::waveform::{WINDOW_SECONDS, waveform};
@@ -134,8 +134,8 @@ impl MainWindow {
 			SignalView::Spectrum => (
 				spectrum_view(&self.spectrum),
 				format!(
-					"The level of each frequency, from {LOWEST_HERTZ} Hz to {} kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
-					HIGHEST_HERTZ / 1000.0
+					"The level of each frequency, from {LOWEST_AUDIBLE_HERTZ} Hz to {} kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+					HIGHEST_AUDIBLE_HERTZ / 1000.0
 				),
 			),
 		};

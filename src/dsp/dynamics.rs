@@ -1,6 +1,9 @@
 use super::biquad::{BUTTERWORTH_Q, Biquad, Coefficients, FilterShape};
 use super::smoothing::SmoothedValue;
-use super::{Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_gain};
+use super::{
+	HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ, Parameter, ParameterValues,
+	SAMPLE_RATE, Unit, decibels_to_gain,
+};
 
 // Slow enough not to follow the zero crossings of a voice.
 const PEAK_FALL_MILLISECONDS: f32 = 10.0;
@@ -17,16 +20,13 @@ const DETECTOR_DESCRIPTIONS: &[&str] = &[
 	"Follows the average power over the RMS window, which is close to loudness. It reacts less to short peaks.",
 ];
 
-const LOWEST_HERTZ: f32 = 20.0;
-const HIGHEST_HERTZ: f32 = 20_000.0;
-
 const RMS_WINDOW_OFFSET: usize = 1;
 const HIGH_PASS_OFFSET: usize = 2;
 const LOW_PASS_OFFSET: usize = 3;
 
 pub(super) fn detector_parameters() -> [Parameter; 4] {
 	let filter = |key, label, default, description| {
-		let range = (LOWEST_HERTZ, HIGHEST_HERTZ);
+		let range = (LOWEST_AUDIBLE_HERTZ, HIGHEST_AUDIBLE_HERTZ);
 		Parameter::number(key, label, Unit::Hertz, range, default)
 			.logarithmic()
 			.with_decimals(0)
@@ -52,13 +52,13 @@ pub(super) fn detector_parameters() -> [Parameter; 4] {
 		filter(
 			"detector_high_pass_hz",
 			"High pass",
-			LOWEST_HERTZ,
+			LOWEST_AUDIBLE_HERTZ,
 			"Only the detector hears the signal through this high pass of 12 dB per octave, so rumble and plosives do not trigger it. The output keeps the full signal. At 20 Hz, it is off.",
 		),
 		filter(
 			"detector_low_pass_hz",
 			"Low pass",
-			HIGHEST_HERTZ,
+			HIGHEST_AUDIBLE_HERTZ,
 			"Only the detector hears the signal through this low pass of 12 dB per octave, so hiss and sibilance do not trigger it. The output keeps the full signal. At 20000 Hz, it is off.",
 		),
 	]
@@ -147,9 +147,9 @@ impl DetectorSettings {
 			is_rms: values.choice(detector_index) == 1,
 			peak_fall: decay(PEAK_FALL_MILLISECONDS),
 			rms_share: 1.0 - decay(values.get(detector_index + RMS_WINDOW_OFFSET)),
-			high_pass: (high_pass > LOWEST_HERTZ)
+			high_pass: (high_pass > LOWEST_AUDIBLE_HERTZ)
 				.then(|| filter(FilterShape::HighPass, high_pass)),
-			low_pass: (low_pass < HIGHEST_HERTZ)
+			low_pass: (low_pass < HIGHEST_AUDIBLE_HERTZ)
 				.then(|| filter(FilterShape::LowPass, low_pass)),
 		}
 	}
