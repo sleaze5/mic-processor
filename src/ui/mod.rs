@@ -67,6 +67,7 @@ const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
 // Fits the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
 const DEFAULT_WINDOW_HEIGHT: Pixels = px(900.0);
+const MIN_WINDOW_SIZE: Pixels = px(560.0);
 // Leaves room for the taskbar on a small display.
 const DISPLAY_MARGIN: Pixels = px(96.0);
 
@@ -82,7 +83,7 @@ pub fn run() {
 			window_bounds: Some(WindowBounds::Windowed(bounds)),
 			show: is_shown,
 			focus: is_shown,
-			window_min_size: Some(size(px(560.0), px(560.0))),
+			window_min_size: Some(size(MIN_WINDOW_SIZE, MIN_WINDOW_SIZE)),
 			titlebar: Some(TitlebarOptions {
 				title: Some(mic_processor::metadata::DISPLAY_NAME.into()),
 				appears_transparent: true,
@@ -107,7 +108,7 @@ pub fn run() {
 	});
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "the scale is from 1 to 2.25")]
+#[expect(clippy::cast_possible_truncation, reason = "The scale is from 1 to 2.25.")]
 fn windows_text_scale() -> f32 {
 	UISettings::new()
 		.and_then(|settings| settings.TextScaleFactor())

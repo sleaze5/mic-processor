@@ -73,7 +73,7 @@ impl TrayMenu {
 
 	#[expect(
 		clippy::cast_possible_truncation,
-		reason = "a menu is smaller than 32767 pixels, and the cast saturates"
+		reason = "A menu is smaller than 32767 pixels, and the cast saturates."
 	)]
 	fn show(&self, window: &Window, cx: &App) {
 		let main_window = self.main_window.read(cx);

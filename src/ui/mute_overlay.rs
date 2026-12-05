@@ -58,7 +58,7 @@ pub struct MuteOverlay {
 impl MuteOverlay {
 	#[expect(
 		clippy::cast_possible_truncation,
-		reason = "the overlay is smaller than 32767 pixels, and the cast saturates"
+		reason = "The overlay is smaller than 32767 pixels, and the cast saturates."
 	)]
 	fn show(&mut self, is_muted: bool, window: &Window, cx: &mut Context<Self>) {
 		self.is_muted = is_muted;
