@@ -312,7 +312,6 @@ impl MainWindow {
 					main_window.follow_signal_view(is_shown);
 					if main_window.controller.poll() {
 						main_window.take_waveform_spans();
-						// A window that draws frames draws the next one on its own.
 						if is_shown && !main_window.is_drawing_frames() {
 							cx.notify();
 						}

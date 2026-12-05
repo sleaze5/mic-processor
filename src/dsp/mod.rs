@@ -1,3 +1,4 @@
+mod atomic_maximum;
 mod biquad;
 mod compressor;
 mod de_esser;
@@ -15,6 +16,7 @@ mod preset;
 mod smoothing;
 mod true_peak_limiter;
 
+pub(crate) use atomic_maximum::AtomicMaximum;
 pub use biquad::{octaves_to_q, q_to_octaves};
 pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};

@@ -1,14 +1,15 @@
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
+use crate::dsp::AtomicMaximum;
+
 #[derive(Default)]
 pub struct ProcessingLoad {
 	busy_nanoseconds: AtomicU64,
-	// A positive `f32` orders like its bits, so `fetch_max` works on them.
-	largest_share_bits: AtomicU32,
+	largest_share: AtomicMaximum,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -27,14 +28,14 @@ impl ProcessingLoad {
 		if !audio.is_zero() {
 			#[expect(clippy::cast_possible_truncation, reason = "A share fits in f32.")]
 			let share = (busy.as_secs_f64() / audio.as_secs_f64()) as f32;
-			self.largest_share_bits.fetch_max(share.to_bits(), Relaxed);
+			self.largest_share.record(share);
 		}
 	}
 
 	pub fn take(&self) -> LoadSample {
 		LoadSample {
 			busy: Duration::from_nanos(self.busy_nanoseconds.swap(0, Relaxed)),
-			largest_share: f32::from_bits(self.largest_share_bits.swap(0, Relaxed)),
+			largest_share: self.largest_share.take(),
 		}
 	}
 }

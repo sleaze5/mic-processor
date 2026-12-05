@@ -94,7 +94,7 @@ impl SharedChannelMix {
 		self.gains.len()
 	}
 
-	// `mix` must have the same channel count.
+	/// `mix` must have the same channel count.
 	pub fn store(&self, mix: &ChannelMix) {
 		for (slot, gain) in self.gains.iter().zip(mix.gains()) {
 			slot.store(gain.to_bits(), Ordering::Relaxed);

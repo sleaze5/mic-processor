@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 use super::PROCESSING_SAMPLE_RATE;
+use crate::dsp::AtomicMaximum;
 use super::load::ProcessingLoad;
 use super::loudness::{Loudness, PublishedLoudness};
 use super::route::frames_duration;
@@ -101,10 +102,9 @@ impl Measurement {
 	}
 }
 
-// A positive `f32` orders like its bits, so the peak can use `fetch_max`.
 #[derive(Default)]
 pub(super) struct LevelMeter {
-	peak: AtomicU32,
+	peak: AtomicMaximum,
 	square_sum: AtomicU32,
 	sample_count: AtomicU64,
 }
@@ -114,7 +114,7 @@ impl LevelMeter {
 		if !measurement.peak.is_finite() || !measurement.square_sum.is_finite() {
 			return;
 		}
-		self.peak.fetch_max(measurement.peak.to_bits(), Relaxed);
+		self.peak.record(measurement.peak);
 		self.square_sum.update(Relaxed, Relaxed, |bits| {
 			(f32::from_bits(bits) + measurement.square_sum).to_bits()
 		});
@@ -122,7 +122,7 @@ impl LevelMeter {
 	}
 
 	fn take(&self) -> SignalLevel {
-		let peak = f32::from_bits(self.peak.swap(0, Relaxed));
+		let peak = self.peak.take();
 		let square_sum = f32::from_bits(self.square_sum.swap(0, Relaxed));
 		let sample_count = self.sample_count.swap(0, Relaxed);
 		let rms = if sample_count == 0 {
