@@ -2,6 +2,7 @@
 
 mod app;
 mod chain_editor;
+mod native_window;
 mod shortcut_hook;
 mod startup;
 mod tray;

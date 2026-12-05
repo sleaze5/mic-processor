@@ -46,7 +46,8 @@ use crate::startup;
 use crate::app::{Microphone, RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
 use crate::shortcut_hook::ShortcutHook;
-use crate::tray::{Tray, WindowHandle};
+use crate::native_window::NativeWindow;
+use crate::tray::Tray;
 use mute_shortcut::ShortcutRecorder;
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
@@ -115,9 +116,9 @@ fn windows_text_scale() -> f32 {
 		.map_or(1.0, |scale| scale as f32)
 }
 
-fn native_handle(window: &Window) -> Option<WindowHandle> {
+fn native_window(window: &Window) -> Option<NativeWindow> {
 	match HasWindowHandle::window_handle(window).ok()?.as_raw() {
-		RawWindowHandle::Win32(handle) => Some(WindowHandle(handle.hwnd.get())),
+		RawWindowHandle::Win32(handle) => Some(NativeWindow(handle.hwnd.get())),
 		_ => None,
 	}
 }
@@ -160,7 +161,7 @@ struct MainWindow {
 	spectrum: DisplayedSpectrum,
 	usage: UsageReadout,
 	last_frame: Option<Instant>,
-	native_handle: Option<WindowHandle>,
+	native_window: Option<NativeWindow>,
 	open_menu: Option<(SelectId, OpenMenu)>,
 	focus_before_menu: Option<FocusHandle>,
 	content_scroll: ScrollHandle,
@@ -189,17 +190,17 @@ struct MainWindow {
 
 impl MainWindow {
 	fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-		let main_window_handle = native_handle(window);
-		let tray = main_window_handle.and_then(Tray::start);
+		let native_main_window = native_window(window);
+		let tray = native_main_window.and_then(Tray::start);
 		if tray.is_some()
-			&& let Some(handle) = main_window_handle
+			&& let Some(handle) = native_main_window
 		{
 			window.on_window_should_close(cx, move |_, _| {
 				handle.hide();
 				false
 			});
 		}
-		let refresh = Self::start_refresh(main_window_handle, cx);
+		let refresh = Self::start_refresh(native_main_window, cx);
 		window.set_rem_size(px(theme::BASE_TEXT_SIZE * windows_text_scale()));
 		let installed_fonts = window.text_system().all_font_names();
 		let icon_font = icons::FONTS
@@ -246,7 +247,7 @@ impl MainWindow {
 			spectrum: DisplayedSpectrum::new(),
 			usage: UsageReadout::new(),
 			last_frame: None,
-			native_handle: main_window_handle,
+			native_window: native_main_window,
 			open_menu: None,
 			focus_before_menu: None,
 			content_scroll,
@@ -276,7 +277,7 @@ impl MainWindow {
 	}
 
 	fn start_refresh(
-		main_window_handle: Option<WindowHandle>,
+		native_main_window: Option<NativeWindow>,
 		cx: &Context<Self>,
 	) -> Task<()> {
 		cx.spawn(async move |this, cx| {
@@ -306,7 +307,7 @@ impl MainWindow {
 					}
 					main_window.usage.follow(main_window.controller.engine());
 					let is_shown =
-						main_window_handle.is_none_or(WindowHandle::is_shown);
+						native_main_window.is_none_or(NativeWindow::is_shown);
 					main_window.follow_signal_view(is_shown);
 					if main_window.controller.poll() {
 						main_window.take_waveform_spans();
@@ -317,7 +318,7 @@ impl MainWindow {
 					}
 					let is_muted = main_window.controller.is_output_muted();
 					let is_visible =
-						main_window_handle.is_some_and(WindowHandle::is_visible);
+						native_main_window.is_some_and(NativeWindow::is_visible);
 					if badged_window.replace((is_muted, is_visible))
 						!= Some((is_muted, is_visible))
 						&& let Some(tray) = &main_window.tray
@@ -368,7 +369,7 @@ impl MainWindow {
 		self.last_frame = Some(now);
 		self.update_signals(seconds);
 		if self.controller.engine().is_some()
-			&& self.native_handle.is_none_or(WindowHandle::is_shown)
+			&& self.native_window.is_none_or(NativeWindow::is_shown)
 		{
 			window.request_animation_frame();
 		}

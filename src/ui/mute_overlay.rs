@@ -5,7 +5,7 @@ use gpui::{
 	WindowOptions, div, prelude::*, px,
 };
 
-use super::{icons, native_handle, theme, windows_text_scale};
+use super::{icons, native_window, theme, windows_text_scale};
 
 const SHOWN_FOR: Duration = Duration::from_millis(1200);
 /// A change while the overlay shows hides it this long first, so that the change
@@ -63,7 +63,7 @@ impl MuteOverlay {
 	fn show(&mut self, is_muted: bool, window: &Window, cx: &mut Context<Self>) {
 		self.is_muted = is_muted;
 		cx.notify();
-		let Some(handle) = native_handle(window) else {
+		let Some(handle) = native_window(window) else {
 			return;
 		};
 		let rem_size = window.rem_size();

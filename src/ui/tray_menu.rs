@@ -6,7 +6,7 @@ use gpui::{
 
 use super::controls::{icon, muted_text, switch_state};
 use super::keyboard::{Control, KeyboardNavigation};
-use super::{MainWindow, icons, native_handle, theme, windows_text_scale};
+use super::{MainWindow, icons, native_window, theme, windows_text_scale};
 
 // Mute, Processing, Monitoring, Profiles, Start with Windows, Open window, and Exit.
 const FIXED_ROW_COUNT: u8 = 7;
@@ -88,7 +88,7 @@ impl TrayMenu {
 			+ frame;
 		let width = theme::TRAY_MENU_WIDTH.to_pixels(rem_size);
 		if let Some(tray) = &main_window.tray
-			&& let Some(handle) = native_handle(window)
+			&& let Some(handle) = native_window(window)
 		{
 			let (width, height) = (f32::from(width.ceil()), f32::from(height.ceil()));
 			tray.show_menu(handle, width as i16, height as i16);
