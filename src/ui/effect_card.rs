@@ -1,4 +1,4 @@
-use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*};
 use mic_processor::dsp::{
 	EffectKind, EffectLevels, EffectState, ParameterKind, noise_suppression,
 };
@@ -359,7 +359,7 @@ fn render_effect_meters(levels: DisplayedEffect, state: &EffectState) -> Div {
 	div()
 		.flex()
 		.flex_col()
-		.gap(px(2.0))
+		.gap(theme::METER_GAP)
 		.child(row("In", level_bar(levels.input)))
 		.child(row("Out", level_bar(levels.output)))
 		.child(row("", level_scale()))

@@ -1,6 +1,6 @@
 use gpui::{
 	Context, Div, DragMoveEvent, IntoElement, Render, SharedString, Window, div,
-	prelude::*, px,
+	prelude::*,
 };
 
 use super::controls::text_tooltip;
@@ -9,6 +9,7 @@ use super::{MainWindow, theme};
 use crate::chain_editor::EffectKey;
 
 const GRIP_ROWS: usize = 3;
+const GRIP_COLUMNS: usize = 2;
 
 #[derive(Clone)]
 struct DraggedEffect {
@@ -36,11 +37,10 @@ impl Render for DragPreview {
 pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
 	let dragged = DraggedEffect { key: view.key, name: view.state.kind().name() };
 	let dot_row = || {
-		div()
-			.flex()
-			.gap(theme::GRIP_GAP)
-			.child(div().size(theme::GRIP_DOT_SIZE).bg(theme::text_faint()))
-			.child(div().size(theme::GRIP_DOT_SIZE).bg(theme::text_faint()))
+		div().flex().gap(theme::GRIP_GAP).children(
+			(0..GRIP_COLUMNS)
+				.map(|_| div().size(theme::GRIP_DOT_SIZE).bg(theme::text_faint())),
+		)
 	};
 	div()
 		.id(view.key.element_id("drag"))
@@ -131,5 +131,5 @@ impl MainWindow {
 }
 
 fn drop_line() -> Div {
-	div().absolute().left_0().w_full().h(px(2.0)).bg(theme::accent())
+	div().absolute().left_0().w_full().h(theme::DROP_LINE_WIDTH).bg(theme::accent())
 }

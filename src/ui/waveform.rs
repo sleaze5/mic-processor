@@ -123,7 +123,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	let paint_line = |offset: Pixels, window: &mut Window| {
 		let line = Bounds {
 			origin: point(bounds.left(), bounds.center().y + offset),
-			size: size(bounds.size.width, px(1.0)),
+			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
 		window.paint_quad(fill(line, theme::border()));
 	};
@@ -171,7 +171,7 @@ fn paint_columns(
 				bounds.center().y - half_height * signed_fraction(range.minimum);
 			let quad = Bounds {
 				origin: point(column_left(column), top),
-				size: size(column_width, (bottom - top).max(px(1.0))),
+				size: size(column_width, (bottom - top).max(theme::LINE_WIDTH)),
 			};
 			window.paint_quad(fill(
 				quad,

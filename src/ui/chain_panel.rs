@@ -1,5 +1,4 @@
 use gpui::{Context, Window, div, prelude::*};
-use mic_processor::engine::PROCESSING_SAMPLE_RATE;
 
 use super::controls::{Panel, Tone, badge, card, card_header, muted_text, notice, switch};
 use super::{MainWindow, icons, theme};
@@ -12,10 +11,10 @@ impl MainWindow {
 	) -> Panel {
 		let profile = self.render_profile(window, cx);
 		let is_processing = self.controller.is_processing();
-		let chain = self.controller.engine().map(|engine| engine.controls().chain());
-		let latency_milliseconds = chain.map(|chain| {
-			chain.latency_samples() as f64 * 1000.0 / f64::from(PROCESSING_SAMPLE_RATE)
-		});
+		let latency_milliseconds = self
+			.controller
+			.engine()
+			.map(|engine| engine.latency_parts().effects.as_secs_f64() * 1000.0);
 		let trailing = div()
 			.flex()
 			.items_center()

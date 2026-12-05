@@ -1,4 +1,4 @@
-use gpui::{Div, Rgba, SharedString, div, prelude::*, px};
+use gpui::{Div, Rgba, SharedString, div, prelude::*};
 
 use crate::ui::{icons, theme};
 
@@ -60,7 +60,7 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
 	div()
 		.flex_none()
 		.px_2()
-		.py(px(2.0))
+		.py(theme::BADGE_PADDING_Y)
 		.rounded(theme::RADIUS)
 		.text_xs()
 		.font_weight(gpui::FontWeight::MEDIUM)

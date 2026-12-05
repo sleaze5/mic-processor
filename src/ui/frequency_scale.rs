@@ -1,4 +1,4 @@
-use gpui::{Bounds, Pixels, Window, fill, point, px, size};
+use gpui::{Bounds, Pixels, Window, fill, point, size};
 
 use super::theme;
 
@@ -25,7 +25,7 @@ pub fn paint_frequency_lines(
 				bounds.left() + bounds.size.width * frequency_fraction(frequency),
 				bounds.top(),
 			),
-			size: size(px(1.0), bounds.size.height),
+			size: size(theme::LINE_WIDTH, bounds.size.height),
 		};
 		window.paint_quad(fill(line, theme::border()));
 	}

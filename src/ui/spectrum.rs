@@ -165,7 +165,7 @@ fn paint_line(
 	color: Rgba,
 	window: &mut Window,
 ) {
-	let mut path = PathBuilder::stroke(px(1.0));
+	let mut path = PathBuilder::stroke(theme::LINE_WIDTH);
 	for (index, point) in curve_points(bounds, levels).into_iter().enumerate() {
 		if index == 0 {
 			path.move_to(point);
@@ -186,7 +186,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 				bounds.left(),
 				bounds.top() + bounds.size.height * level_fraction(decibels),
 			),
-			size: size(bounds.size.width, px(1.0)),
+			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
 		window.paint_quad(fill(line, theme::border()));
 	}

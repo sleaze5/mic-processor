@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{Context, Div, ElementId, SharedString, Stateful, div, prelude::*, px};
+use gpui::{Context, Div, ElementId, SharedString, Stateful, div, prelude::*};
 
 use super::{icon, text_tooltip};
 use crate::ui::keyboard::Control;
@@ -81,7 +81,7 @@ pub fn switch_state(is_on: bool) -> Div {
 			div()
 				.w(theme::SWITCH_WIDTH)
 				.h(theme::SWITCH_HEIGHT)
-				.p(px(2.0))
+				.p(theme::SWITCH_PADDING)
 				.rounded(theme::RADIUS)
 				.bg(track_color)
 				.border_1()

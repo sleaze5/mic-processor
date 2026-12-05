@@ -1,6 +1,6 @@
 use gpui::{
 	Bounds, Div, Hsla, Pixels, SharedString, Window, canvas, div, fill, point,
-	prelude::*, px, relative, size,
+	prelude::*, relative, size,
 };
 
 use mic_processor::dsp::{decibels_to_gain, level_decibels};
@@ -108,7 +108,7 @@ pub fn level_gain_bar(decibels: f32) -> Div {
 				.absolute()
 				.left(relative(0.5))
 				.h_full()
-				.w(px(1.0))
+				.w(theme::LINE_WIDTH)
 				.bg(theme::text_faint()),
 		)
 }
@@ -140,8 +140,10 @@ pub fn level_scale() -> Div {
 	let last = SCALE_DECIBELS.len() - 1;
 	div().relative().h(theme::METER_SCALE_HEIGHT).children(
 		SCALE_DECIBELS.into_iter().enumerate().map(|(index, decibels)| {
-			let tick =
-				div().w(px(1.0)).h(theme::METER_TICK_HEIGHT).bg(theme::text_faint());
+			let tick = div()
+				.w(theme::LINE_WIDTH)
+				.h(theme::METER_TICK_HEIGHT)
+				.bg(theme::text_faint());
 			let text = div()
 				.text_size(theme::METER_LABEL_SIZE)
 				.line_height(theme::METER_LABEL_SIZE)

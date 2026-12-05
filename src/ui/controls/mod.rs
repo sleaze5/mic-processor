@@ -1,16 +1,16 @@
-use gpui::{
-	AnyElement, Bounds, Div, ScrollHandle, Stateful, Window, anchored, canvas,
-	deferred, div, fill, point, prelude::*, px, size,
-};
-
-use super::theme;
-
 mod buttons;
 mod panel;
 mod select;
 mod slider;
 mod text;
 mod tooltip;
+
+use gpui::{
+	AnyElement, Bounds, Div, Pixels, ScrollHandle, Stateful, Window, anchored, canvas,
+	deferred, div, fill, point, prelude::*, px, size,
+};
+
+use super::theme;
 
 pub use buttons::{
 	button, disabled_button, disabled_toggle_button, icon_button, segmented, switch,
@@ -23,13 +23,15 @@ pub use text::{Tone, badge, icon, muted_text, notice, plot_label, toned_text};
 pub use tooltip::{text_tooltip, tooltip_frame, tooltip_surface};
 
 const POINTER_LAYER_PRIORITY: usize = 1;
+// Ignores the rounding of the layout.
+const SCROLL_TOLERANCE: Pixels = px(1.0);
 
 pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
 	canvas(
 		|_, _, _| {},
 		move |bounds, (), window, _| {
 			let hidden_height = scroll.max_offset().height;
-			if hidden_height <= px(1.0) {
+			if hidden_height <= SCROLL_TOLERANCE {
 				return;
 			}
 			let visible_share =

@@ -603,7 +603,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 				bounds.left(),
 				bounds.top() + bounds.size.height * gain_fraction(f32::from(gain)),
 			),
-			size: size(bounds.size.width, px(1.0)),
+			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
 		let color = if gain == 0 { theme::border_strong() } else { theme::border() };
 		window.paint_quad(fill(line, color));
@@ -645,12 +645,16 @@ fn paint_response(
 		let response = Response::of_band(values, band);
 		paint_curve(
 			&|frequency| response.decibels_at(frequency),
-			px(1.0),
+			theme::LINE_WIDTH,
 			theme::text_faint(),
 		);
 	}
 	let response = Response::of_effect(values);
-	paint_curve(&|frequency| response.decibels_at(frequency), px(2.0), theme::accent());
+	paint_curve(
+		&|frequency| response.decibels_at(frequency),
+		theme::CURVE_WIDTH,
+		theme::accent(),
+	);
 }
 
 fn grid_labels() -> Vec<Div> {

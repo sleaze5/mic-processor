@@ -81,8 +81,9 @@ impl TrayMenu {
 		let row_count =
 			usize::from(FIXED_ROW_COUNT) + profile_count.min(MAX_VISIBLE_PROFILES);
 		let rem_size = window.rem_size();
-		let frame = theme::TRAY_MENU_PADDING * 2.0 + px(2.0);
-		let separators = (theme::TRAY_MENU_PADDING * 2.0 + px(1.0)) * SEPARATOR_COUNT;
+		let frame = (theme::TRAY_MENU_PADDING + theme::LINE_WIDTH) * 2.0;
+		let separators =
+			(theme::TRAY_MENU_PADDING * 2.0 + theme::LINE_WIDTH) * SEPARATOR_COUNT;
 		let height = theme::MENU_ROW_HEIGHT.to_pixels(rem_size) * row_count as f32
 			+ separators
 			+ frame;
@@ -274,5 +275,9 @@ fn row(
 }
 
 fn separator() -> Div {
-	div().flex_none().h(px(1.0)).my(theme::TRAY_MENU_PADDING).bg(theme::border_strong())
+	div()
+		.flex_none()
+		.h(theme::LINE_WIDTH)
+		.my(theme::TRAY_MENU_PADDING)
+		.bg(theme::border_strong())
 }

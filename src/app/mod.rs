@@ -1,3 +1,7 @@
+mod effects;
+mod profiles;
+mod windows_audio;
+
 use mic_processor::endpoints::{
 	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointVolume,
 	EndpointWatcher, MonitorBlocker, MuteKeeper, RouteBlocker, RouteSelection,
@@ -13,10 +17,6 @@ use mic_processor::settings::{Settings, SettingsFile, Shortcut, SignalView};
 
 use crate::chain_editor::ChainEditor;
 use crate::startup;
-
-mod effects;
-mod profiles;
-mod windows_audio;
 
 pub use profiles::{ExportScope, ImportSource};
 pub use windows_audio::Microphone;
