@@ -7,7 +7,9 @@ use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::dsp::parametric_eq::{MAX_BANDS, OUTPUT_GAIN, PARAMETERS_PER_BAND, band_key};
+use crate::dsp::parametric_eq::{
+	IS_USED, MAX_BANDS, OUTPUT_GAIN, PARAMETERS_PER_BAND, band_key,
+};
 use crate::dsp::{
 	EffectKind, EffectState, Parameter, ParameterKind, is_switched_on, option_index,
 };
@@ -27,7 +29,6 @@ const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
 	nest_equalizer_bands,
 	move_channel_mix_to_settings,
 ];
-const IS_USED: &str = "is_used";
 /// Before version 5, a band without its switch had the default, which used the
 /// first 4 bands.
 const DEFAULT_BAND_COUNT_BEFORE_VERSION_5: usize = 4;
@@ -296,12 +297,6 @@ fn add_channel_mix(mut document: Map<String, Value>) -> Map<String, Value> {
 	document
 }
 
-/// The settings hold the channel mix from version 6. The old mix stays in the file
-/// until the app moves it, because the settings are a different file.
-fn move_channel_mix_to_settings(document: Map<String, Value>) -> Map<String, Value> {
-	document
-}
-
 fn add_parameter_units(mut document: Map<String, Value>) -> Map<String, Value> {
 	let effects = document.get_mut("effects").and_then(Value::as_array_mut);
 	for effect in effects.into_iter().flatten() {
@@ -379,5 +374,11 @@ fn nest_equalizer_bands(mut document: Map<String, Value>) -> Map<String, Value> 
 			effect.insert("bands".to_owned(), Value::Array(bands));
 		}
 	}
+	document
+}
+
+/// The settings hold the channel mix from version 6. The old mix stays in the file
+/// until the app moves it, because the settings are a different file.
+fn move_channel_mix_to_settings(document: Map<String, Value>) -> Map<String, Value> {
 	document
 }

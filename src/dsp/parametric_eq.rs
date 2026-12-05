@@ -70,6 +70,8 @@ pub enum BandParameter {
 }
 
 pub const PARAMETERS_PER_BAND: usize = 9;
+/// The name of the switch that puts a band in the list.
+pub const IS_USED: &str = "is_used";
 pub const OUTPUT_GAIN: usize = MAX_BANDS * PARAMETERS_PER_BAND;
 
 pub const fn band_parameter(band: usize, parameter: BandParameter) -> usize {
@@ -161,7 +163,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 	let (band_type, frequency) =
 		DEFAULT_BANDS.get(band).copied().unwrap_or((PEAKING, 1000.0));
 	[
-		Parameter::switch(key("is_used"), "Band", band < DEFAULT_BANDS.len())
+		Parameter::switch(key(IS_USED), "Band", band < DEFAULT_BANDS.len())
 			.described("Adds the band to the equalizer. An unused band costs no processing."),
 		Parameter::switch(key("is_on"), "On", true).described(
 			"Turns the band off without losing its values. A band that is off costs no processing.",
