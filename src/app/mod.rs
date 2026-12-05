@@ -294,10 +294,10 @@ impl RouteController {
 		self.save_settings_and_restart();
 	}
 
-	pub fn set_channel_mix(&mut self, mix: ChannelMix, should_save: bool) {
+	pub fn set_channel_mix(&mut self, mix: ChannelMix, is_final: bool) {
 		self.apply_channel_mix(&mix);
 		self.settings.channel_mix = Some(mix);
-		if should_save {
+		if is_final {
 			self.save_settings();
 		}
 	}
