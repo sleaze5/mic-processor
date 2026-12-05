@@ -96,9 +96,11 @@ impl MainWindow {
 			.flex()
 			.items_center()
 			.gap_3()
-			.tooltip(text_tooltip(
-				"The volume of monitoring, from -60 dB to 0 dB. It never changes the output device",
-			))
+			.tooltip(text_tooltip(format!(
+				"The volume of monitoring, from {} dB to {} dB. It never changes the output device",
+				MonitorVolume::LOWEST_DECIBELS,
+				MonitorVolume::HIGHEST_DECIBELS
+			)))
 			.child(div().flex_none().text_xs().child("Volume"))
 			.child(volume_slider)
 			.child(
