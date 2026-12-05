@@ -293,6 +293,7 @@ impl RouteController {
 		has_changed
 	}
 }
+
 /// Keeps the current volume when it already follows the endpoint.
 fn follow_volume(
 	current: Option<EndpointVolume>,

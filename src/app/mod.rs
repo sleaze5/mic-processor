@@ -51,6 +51,7 @@ pub struct RouteController {
 	mute_keepers: Vec<MuteKeeper>,
 	log: Option<Log>,
 }
+
 impl RouteController {
 	pub fn new() -> Self {
 		let settings_file = SettingsFile::in_app_data();
