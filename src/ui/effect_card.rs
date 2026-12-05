@@ -67,7 +67,7 @@ pub(super) struct EffectView {
 
 impl EffectKey {
 	pub(super) fn element_name(self, part: &str) -> SharedString {
-		format!("effect-{}-{part}", self.number()).into()
+		format!("effect-{self}-{part}").into()
 	}
 
 	pub(super) fn element_id(self, part: &str) -> ElementId {

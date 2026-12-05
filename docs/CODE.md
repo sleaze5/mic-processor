@@ -53,6 +53,7 @@ A name tells the reader what the code does without its implementation. A name th
 - Start a boolean with `is`, `has`, `can`, `should`, or `was`, and state it positively: `is_active`, not `not_active`.
 - Name a collection in the plural, such as `endpoints`, and a map by both sides, such as `endpoint_by_id` and `weight_by_channel`.
 - Put computed qualifiers at the end, and include the unit where a value has one: `period_frames`, `duration_milliseconds`, `latency_samples`, and `channel_count`.
+- Name a count with `_count` and a position with `_index`, such as `channel_count` and `band_index`. Do not use `number`, `num`, or `n` for either, because the reader cannot tell which one it means.
 - Use matched opposites consistently: `begin` and `end`, `start` and `stop`, `open` and `close`, `add` and `remove`, `input` and `output`, `capture` and `render`, and `previous` and `next`.
 - Use one verb for each concept across the codebase, such as `read`, `load`, or `find`.
 - Give each variable one purpose. Do not reuse a variable for a second meaning, and do not encode special meanings in values, such as `-1` for an error. Use an `Option` or an enum.
@@ -96,7 +97,9 @@ Tests are welcome where they can catch a real bug. Only good tests are allowed.
 - Do not add abstractions, options, or parameters for hypothetical future needs. Add a parameter only when two callers pass different values.
 - Do not choose behavior by comparing a string, such as the text of an error. Pass the difference as a parameter or an enum value.
 - Search for an existing function before you write one, and reuse or extend it. Never leave two implementations of the same behavior.
+- Do not write a wrapper that only passes a call through to another function. Call that function.
 - Define a type or value that several modules need once, in the module that owns it.
+- Put code that changes together in one module, so that one change touches one module.
 - Set state that must change together in one function or one type, so that no caller can set one part without the other.
 - Put a step that every caller must take, such as a reset before a switch, inside the function that the callers call. A caller must not need to know a call order or a convention.
 - Keep public interfaces and data models minimal, typed, and consistent with existing code.
@@ -116,7 +119,8 @@ Tests are welcome where they can catch a real bug. Only good tests are allowed.
 - [ ] Every error is handled. No `unwrap` exists outside tests, and each `expect` names its invariant.
 - [ ] Each new test checks behavior through a public interface, with an independently known expected value, and is deterministic or marked as a hardware test.
 - [ ] No abstraction, option, or parameter serves only a hypothetical need.
-- [ ] The change reuses existing code and leaves one implementation of each behavior.
+- [ ] The change reuses existing code and leaves one implementation of each behavior, with no pass-through wrapper.
+- [ ] Code that changes together is in one module.
 - [ ] No caller must know a call order or a step that the function it calls could take.
 - [ ] No dead code, commented-out code, or debug output remains. Nothing that the change made unused remains.
 - [ ] The code follows the style of the surrounding code.
