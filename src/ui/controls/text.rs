@@ -23,7 +23,7 @@ pub fn plot_label(text: impl Into<SharedString>) -> Div {
 	div()
 		.absolute()
 		.px_0p5()
-		.rounded_sm()
+		.rounded(theme::RADIUS)
 		.bg(theme::plot_label_background())
 		.text_size(theme::METER_LABEL_SIZE)
 		.line_height(theme::METER_LABEL_SIZE)

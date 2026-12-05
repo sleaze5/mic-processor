@@ -179,7 +179,7 @@ impl MainWindow {
 		let dot = div()
 			.size(theme::STATUS_DOT_SIZE)
 			.flex_none()
-			.rounded_full()
+			.rounded(theme::RADIUS)
 			.border_1()
 			.border_color(dot_color.unwrap_or(theme::control_border()))
 			.when_some(dot_color, Styled::bg);

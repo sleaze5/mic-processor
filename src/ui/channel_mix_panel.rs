@@ -99,7 +99,7 @@ impl MainWindow {
 			return stage;
 		}
 		let effective_percentages = mix.effective_percentages();
-		let mut rows = div().flex().flex_wrap().gap_x_6().gap_y_2();
+		let mut rows = div().flex().flex_wrap().gap_x_4().gap_y_2();
 		for (channel, (weight, effective_percentage)) in
 			mix.weights().iter().zip(&effective_percentages).enumerate()
 		{
