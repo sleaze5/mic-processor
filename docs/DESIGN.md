@@ -1,6 +1,6 @@
 # Design
 
-This file gives the core ideas and the conventions of the UI: visual design, interaction, accessibility, and motion. Write UI text as [WRITING.md](./WRITING.md#ui-text) describes. [ARCHITECTURE.md](./ARCHITECTURE.md#modules) says where UI code goes.
+This file gives the core ideas, the design standards, and the conventions of the UI: visual design, interaction, accessibility, and motion. Write UI text as [WRITING.md](./WRITING.md#ui-text) describes. [ARCHITECTURE.md](./ARCHITECTURE.md#modules) says where UI code goes.
 
 The interface is compact, sharp, technical, dark, quiet, and native, inspired by Zed, LightHost, and Equalizer APO. It uses restrained colors, clear typography, compact spacing, and minimal animation. It never has the complexity of a DAW.
 
@@ -23,8 +23,70 @@ Each component extends the system. Do not optimize one component at the cost of 
 
 ## Theme
 
-- Take every value from `src/ui/theme.rs`: colors, fonts, text sizes, spacing, radii, borders, and durations. Do not write a literal value in a component.
-- Name each theme value by its role.
+- Take every value from `src/ui/theme.rs`: colors, fonts, text sizes, spacing, radii, and borders. Do not write a literal value in a component.
+- Name each theme value by its role, such as `text_muted` or `control_border`, never by its look, such as `gray`.
+- Add a theme value only when parts share it or a rule needs it. A value that only one module uses is a named constant in that module.
+- When a color is near its contrast minimum, a comment on it gives the minimum that it keeps.
+
+## Design standards
+
+These standards give the scales of the theme and the states of every component. The [UI conventions](#ui-conventions) say where to use each one.
+
+### Type
+
+- Titles: the app name, a card, an effect, and a profile use `text_sm`, 0.875 rem, in semibold.
+- Content: a control, a label, a description, and a fact use `text_xs`, 0.75 rem. A button, a segment, and a badge use medium weight.
+- Plots: a plot label, a meter scale, and an EQ node use `METER_LABEL_SIZE`, 0.75 rem.
+- The rem is 16 pixels times the text size of Windows, so every text follows it. No text is smaller than 0.75 rem, which is 12 pixels at 100%.
+- Make hierarchy with the size step, the weight, and the color step, not with more sizes.
+- Write a group title and a node title of the route in semibold `text_muted`, the node title in capitals.
+- Keep the line height at `LINE_HEIGHT`.
+
+### Color roles
+
+- Surfaces: `chrome` for the title bar and the dock, `window_background` for the window, `inset` for plots and the chain, `surface` for panels, `control` for controls, `panel_header` for title strips, and `overlay` for menus and tooltips.
+- Interaction: `hover` for a hovered control, `selected` for a pressed or highlighted control, and `accent_fill` for the selected option.
+- Text: `text` for content, `text_muted` for secondary text, and `text_faint` for exact technical facts and an inactive label.
+- Boundaries: `border` for panels, `border_strong` for menus and tooltips, `control_border` for controls, and `focus_border` for the keyboard focus.
+- Status: `accent` for good or active, `warning` for a state to act on, and `danger` for Muted, each with its tint.
+- Signal: `waveform_input`, `waveform_output`, and the `meter_` zones, only for signals and level meters.
+- Every text color keeps 4.5:1 against each surface that it sits on, also on `hover` and a status tint. Do not put `text_faint` on `selected`, where it falls to 4.3:1.
+- `control_border`, `focus_border`, and the meter colors keep 3:1 against their surface.
+
+### Spacing and size
+
+- Space with the rem steps of GPUI: 0.5 for 2 pixels, 1 for 4, 2 for 8, 3 for 12, and 4 for 16. Use 2 between the parts of a group, 3 between groups, and 4 between columns.
+- `CONTROL_HEIGHT` is the height of a button, a select, a value field, and an icon button, and keeps them at least 24 by 24 pixels. `SEGMENT_HEIGHT` is the height of a segment, a switch, a toggle button, and a slider, which keep 24 pixels with the gap around them.
+
+### States
+
+Every interactive building block shows each state that applies to it, in the same way everywhere.
+
+- Rest: `control` with `control_border`, `inset` behind segments, or no fill for an icon button and a menu row.
+- Hover: the `hover` fill. The track of a switch follows the pointer over its label.
+- Pressed: the `selected` fill.
+- Keyboard focus: `focus_border` as the border, as [Controls](#controls) says.
+- Selected: `accent_fill` with `text`, the accent for an EQ node, or a check in a menu. A selected option does not change on hover.
+- On: the accent in the switch track, or in the border and text of a toggle button.
+- Disabled: `INACTIVE_OPACITY` and a tooltip that says why. It takes no input.
+- Inactive: the label in `text_faint`, while the control keeps its full contrast and stays usable. Its tooltip says when it acts.
+- Warning and error: a `notice` with the warning icon and its recovery action, or `toned_text` next to the part.
+- Empty: one line that says what is missing and how to add it.
+
+### Responsive layout
+
+- The window is at least 560 by 560 pixels. The content scrolls, and the title bar and the dock stay.
+- Parts that share a row stack below their minimum width in the theme: the route nodes below `FLOW_ROW_MIN_WIDTH`, the dock below `DOCK_ROW_MIN_WIDTH`, and groups of parameters below `GROUP_MIN_WIDTH` each.
+- Test each change at the minimum size, at the default size, at a wide size, and at 150% and 200% text size of Windows. No text may clip or overlap, and nothing may scroll sideways.
+- Truncate a long name in one line instead of wrapping it into a control.
+
+### Navigation and interaction
+
+- Tab and Shift+Tab move through the controls in visual order. The focus shows only after a key press, and the content scrolls to keep it in view.
+- An action never depends on hover alone. A tooltip only explains, and the same action has a visible control.
+- An icon-only button names its action in its tooltip.
+- A pointer gesture has a control that does the same: the EQ nodes have the band tabs and sliders, and a drag reorder has Move up and Move down.
+- The tray menu moves with Up and Down and closes with Escape.
 
 ## UI conventions
 
@@ -123,17 +185,22 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 ## Accessibility
 
-- Give all text a contrast ratio of at least 4.5:1 against its background.
+- Give all text a contrast ratio of at least 4.5:1 against its background. A disabled control is the only exception.
 - Give meaningful indicators, such as meters, state indicators, focus borders, and control boundaries, a contrast ratio of at least 3:1 against their background.
+- Do not dim a control that the user can still use with opacity. Dim only its label, as [States](#states) says.
 - Do not rely on color alone. Pair semantic color with text, an icon, or another cue.
 - Make every action available from the keyboard. Keep a visible focus indicator, and keep the focus order the same as the visual order.
 - Give every drag reorder an accessible alternative: Move up and Move down.
+- Keep every target at least 24 by 24 pixels, or that far from the next target.
+- Keep text at 0.75 rem or larger, so that it follows the text size of Windows.
+- GPUI 0.2.2 gives screen readers no names or roles. Until it does, give each control visible text or a tooltip that names it.
 
 ## Motion
 
-- Keep motion short and functional. If the user waits for an animation, it is too slow.
+- Change states at once, with no transition. A hover, a press, a selection, and a menu that opens are instant, because the user repeats them many times.
 - Do not use bounce, spring overshoot, slow fades, or decorative loops.
-- The only continuous motion is real meters, waveforms, and spectra.
+- The only continuous motion is real meters, waveforms, and spectra. They show the signal, so they keep moving when Windows turns off animation effects.
+- If a transition becomes necessary, keep it under 200 ms with an ease-out, take its duration from the theme, and skip it when Windows turns off animation effects.
 - Suspend visualization work while the window is hidden.
 
 ## Design checklist
@@ -145,7 +212,9 @@ Review the full window, then each component in each state, at the real window si
 - [ ] The change follows the [UI conventions](#ui-conventions). Edges share axes, and adjacent text shares a baseline.
 - [ ] Waveforms, meters, and statuses show the real state of the engine. Nothing shows simulated data.
 - [ ] Each exact technical fact is in a faint line or a tooltip next to the part that it describes.
+- [ ] Each interactive part shows its [States](#states), and text, spacing, and sizes follow the [Design standards](#design-standards).
 - [ ] Contrast meets [Accessibility](#accessibility), and no meaning depends on color alone.
+- [ ] The layout holds at the minimum, default, and wide sizes, and at 200% text size of Windows.
 - [ ] Every action works from the keyboard with visible focus, and each drag reorder has Move up and Move down.
 - [ ] Motion is short and functional. Only real meters, waveforms, and spectra move continuously, and they stop while the window is hidden.
 - [ ] Each element has a function. No decoration or repeated values.

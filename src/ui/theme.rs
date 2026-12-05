@@ -150,6 +150,7 @@ pub fn text_muted() -> Rgba {
 	rgb(0x9a_a0_a8)
 }
 
+// Has a contrast of 4.5:1 on every background but `selected`.
 pub fn text_faint() -> Rgba {
 	rgb(0x8a_90_99)
 }
@@ -202,6 +203,7 @@ pub fn warning() -> Rgba {
 	rgb(0xe0_a4_5d)
 }
 
+// Has a contrast of 4.5:1 on its tint over every background.
 pub fn danger() -> Rgba {
 	rgb(0xee_72_72)
 }
