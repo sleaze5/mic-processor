@@ -15,6 +15,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const NO_SHORTCUT: u32 = 0;
+const MODIFIERS_SHIFT: u32 = u16::BITS;
+const VIRTUAL_KEY_MASK: u32 = u16::MAX as u32;
 const KEY_DOWN_BIT: u16 = 0x8000;
 
 // The hook callback has no user data, and the process has one hook.
@@ -48,7 +50,8 @@ impl ShortcutHook {
 
 	pub fn set_mute_shortcut(&self, shortcut: Option<&Shortcut>) {
 		let packed = shortcut.map_or(NO_SHORTCUT, |shortcut| {
-			(shortcut.modifiers().flags() << 16) | u32::from(shortcut.virtual_key())
+			(shortcut.modifiers().flags() << MODIFIERS_SHIFT)
+				| u32::from(shortcut.virtual_key())
 		});
 		self.0.is_shortcut_key_down.store(false, Relaxed);
 		self.0.mute_shortcut.store(packed, Relaxed);
@@ -93,13 +96,13 @@ extern "system" fn follow_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRES
 fn follow_key_event(virtual_key: u32, message: u32) {
 	let state = &HOOK_STATE;
 	let shortcut = state.mute_shortcut.load(Relaxed);
-	if shortcut == NO_SHORTCUT || virtual_key != shortcut & 0xFFFF {
+	if shortcut == NO_SHORTCUT || virtual_key != shortcut & VIRTUAL_KEY_MASK {
 		return;
 	}
 	match message {
 		WM_KEYDOWN | WM_SYSKEYDOWN => {
 			let is_repeat = state.is_shortcut_key_down.swap(true, Relaxed);
-			if !is_repeat && held_modifiers() == shortcut >> 16 {
+			if !is_repeat && held_modifiers() == shortcut >> MODIFIERS_SHIFT {
 				state.mute_presses.fetch_add(1, Relaxed);
 			}
 		},
