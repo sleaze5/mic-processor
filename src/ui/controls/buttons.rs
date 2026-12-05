@@ -6,6 +6,9 @@ use super::{icon, text_tooltip};
 use crate::ui::keyboard::Control;
 use crate::ui::theme;
 
+// Lets the track of a switch follow the pointer over its label.
+const SWITCH_GROUP: &str = "switch";
+
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Control {
 	let label = label.into();
 	Control::new(id, |button| {
@@ -57,6 +60,7 @@ pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Con
 			.cursor_pointer()
 			.text_xs()
 			.text_color(theme::text())
+			.group(SWITCH_GROUP)
 			.when(!label.is_empty(), |switch| switch.child(label))
 			.child(switch_state(is_on))
 	})
@@ -86,6 +90,9 @@ pub fn switch_state(is_on: bool) -> Div {
 				.bg(track_color)
 				.border_1()
 				.border_color(border_color)
+				.when(!is_on, |track| {
+					track.group_hover(SWITCH_GROUP, |track| track.bg(theme::hover()))
+				})
 				.flex()
 				.when(is_on, Styled::justify_end)
 				.child(
@@ -104,7 +111,12 @@ pub fn toggle_button(
 	label: &'static str,
 	is_on: bool,
 ) -> Control {
-	Control::new(id, |button| toggle_face(button, label, is_on).cursor_pointer())
+	Control::new(id, |button| {
+		toggle_face(button, label, is_on)
+			.cursor_pointer()
+			.hover(|button| button.bg(theme::hover()))
+			.active(|button| button.bg(theme::selected()))
+	})
 }
 
 /// A toggle button that shows its state but takes no input, with the reason in its

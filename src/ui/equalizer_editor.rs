@@ -483,9 +483,15 @@ fn render_band_tabs(
 					.border_color(theme::control_border())
 					.text_xs()
 					.cursor_pointer()
-					.text_color(if is_on { theme::text() } else { theme::text_faint() })
-					.when(is_selected, |tab| tab.bg(theme::accent_fill()))
-					.hover(|tab| tab.bg(theme::hover()))
+					.map(|tab| match (is_selected, is_on) {
+						(true, _) => {
+							tab.bg(theme::accent_fill()).text_color(theme::text())
+						},
+						(false, true) => tab.text_color(theme::text()),
+						(false, false) => tab.text_color(theme::text_faint()),
+					})
+					.when(!is_selected, |tab| tab.hover(|tab| tab.bg(theme::hover())))
+					.tooltip(text_tooltip(band_name(band, is_on)))
 					.child((band + 1).to_string())
 			})
 			.on_click(cx.listener(move |main_window, _, _, cx| {
@@ -575,6 +581,11 @@ fn values_at(position: Point<Pixels>, bounds: Bounds<Pixels>) -> (f32, f32) {
 
 fn round_to_tenths(gain: f32) -> f32 {
 	(gain * 10.0).round() / 10.0
+}
+
+fn band_name(band: usize, is_on: bool) -> String {
+	let name = format!("Band {}", band + 1);
+	if is_on { name } else { format!("{name} · Off") }
 }
 
 fn note_name(frequency: f32) -> String {
