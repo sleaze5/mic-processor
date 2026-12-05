@@ -26,7 +26,7 @@ impl RouteController {
 		}
 	}
 
-	pub(super) fn endpoint_volume_mut(
+	fn endpoint_volume_mut(
 		&mut self,
 		microphone: Microphone,
 	) -> &mut Option<EndpointVolume> {
@@ -60,7 +60,7 @@ impl RouteController {
 		}
 	}
 
-	pub(super) fn frozen_volume_mut(
+	fn frozen_volume_mut(
 		&mut self,
 		microphone: Microphone,
 	) -> &mut FrozenVolume {

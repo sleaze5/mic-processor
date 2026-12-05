@@ -146,7 +146,7 @@ impl RouteController {
 		Ok(())
 	}
 
-	pub(super) fn remember_profile(&mut self) {
+	fn remember_profile(&mut self) {
 		self.settings.profile = Some(self.chain_editor.profile_name().to_owned());
 		self.save_settings();
 		self.refresh_profile_names();

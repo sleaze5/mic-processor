@@ -13,7 +13,7 @@ const SILENT_DECIBELS: f32 = -60.0;
 pub(super) const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
 pub(super) const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 
-pub(super) const DETECTORS: &[&str] = &["Peak", "RMS"];
+const DETECTORS: &[&str] = &["Peak", "RMS"];
 const DETECTOR_KEYS: &[&str] = &["peak", "rms"];
 const DETECTOR_DESCRIPTIONS: &[&str] = &[
 	"Follows each peak, and falls to 37% in 10 ms. It reacts to consonants and plosives.",

@@ -528,11 +528,9 @@ impl RouteController {
 		let Some(engine) = &mut self.engine else {
 			return;
 		};
-		if let Err(error) =
-			engine.controls_mut().chain_mut().set_processing(self.is_processing)
-		{
-			self.show_notice(error.to_string());
-		}
+		let outcome =
+			engine.controls_mut().chain_mut().set_processing(self.is_processing);
+		self.show_error(outcome);
 	}
 
 	fn show_error(&mut self, outcome: Result<(), impl std::fmt::Display>) {
@@ -546,7 +544,7 @@ impl RouteController {
 		self.notice = Some(text);
 	}
 
-	pub fn log(&mut self, message: &str, fields: &[(&str, &dyn std::fmt::Display)]) {
+	fn log(&mut self, message: &str, fields: &[(&str, &dyn std::fmt::Display)]) {
 		if let Some(log) = &mut self.log {
 			log.write(message, fields);
 		}

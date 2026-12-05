@@ -284,7 +284,7 @@ impl MainWindow {
 			.into_any_element()
 	}
 
-	pub(super) fn render_value_field(
+	fn render_value_field(
 		&self,
 		id: ParameterId,
 		parameter: &'static Parameter,
