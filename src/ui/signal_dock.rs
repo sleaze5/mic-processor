@@ -9,9 +9,10 @@ use mic_processor::settings::SignalView;
 
 use super::controls::{Tone, badge, muted_text, segmented, text_tooltip};
 use super::formats::rate_and_channels;
+use super::frequency_scale::{HIGHEST_HERTZ, LOWEST_HERTZ};
 use super::meter::{DisplayedLevel, decibel_text, level_bar, level_scale};
 use super::spectrum::spectrum_view;
-use super::waveform::waveform;
+use super::waveform::{WINDOW_SECONDS, waveform};
 use super::{MainWindow, formats, theme};
 
 const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
@@ -126,11 +127,16 @@ impl MainWindow {
 		let (graph, graph_tooltip) = match signal_view {
 			SignalView::Waveform => (
 				waveform(&self.waveform),
-				"The last 5 seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed",
+				format!(
+					"The last {WINDOW_SECONDS} seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed"
+				),
 			),
 			SignalView::Spectrum => (
 				spectrum_view(&self.spectrum),
-				"The level of each frequency, from 20 Hz to 20 kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+				format!(
+					"The level of each frequency, from {LOWEST_HERTZ} Hz to {} kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+					HIGHEST_HERTZ / 1000.0
+				),
 			),
 		};
 		div()
@@ -254,9 +260,7 @@ impl MainWindow {
 					),
 			)
 	}
-}
 
-impl MainWindow {
 	fn render_usage(&self) -> Div {
 		let usage = &self.usage;
 		let app_text = usage.app_share.map_or_else(

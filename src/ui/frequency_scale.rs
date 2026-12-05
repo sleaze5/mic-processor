@@ -2,8 +2,8 @@ use gpui::{Bounds, Pixels, Window, fill, point, px, size};
 
 use super::theme;
 
-const LOWEST_HERTZ: f32 = 20.0;
-const HIGHEST_HERTZ: f32 = 20_000.0;
+pub const LOWEST_HERTZ: f32 = 20.0;
+pub const HIGHEST_HERTZ: f32 = 20_000.0;
 
 /// The position of a frequency on a logarithmic axis from 20 Hz to 20 kHz.
 pub fn frequency_fraction(frequency: f32) -> f32 {

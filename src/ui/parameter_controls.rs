@@ -350,7 +350,7 @@ impl MainWindow {
 	) -> AnyElement {
 		if options.len() <= MAX_SEGMENTS {
 			return segmented(
-				&format!("parameter-{}-{}", id.0.number(), id.1),
+				&element_name(id, "choice"),
 				options,
 				Some(selected),
 				move |main_window: &mut Self, index, cx| {
@@ -363,11 +363,7 @@ impl MainWindow {
 		}
 		let select_id = SelectId::Parameter(id);
 		let setup = SelectSetup {
-			id: SharedString::from(format!(
-				"parameter-select-{}-{}",
-				id.0.number(),
-				id.1
-			)),
+			id: element_name(id, "select"),
 			selected_label: options.get(selected).copied().unwrap_or_default().into(),
 			selected_detail: None,
 			selected_index: Some(selected),
@@ -502,6 +498,10 @@ fn is_value_character(character: char) -> bool {
 	matches!(character, '0'..='9' | '.' | ',' | '-' | '+' | 'k' | 'K')
 }
 
-fn element_id((key, index): ParameterId, part: &str) -> ElementId {
-	key.element_id(&format!("{index}-{part}"))
+fn element_name((key, index): ParameterId, part: &str) -> SharedString {
+	key.element_name(&format!("{index}-{part}"))
+}
+
+fn element_id(id: ParameterId, part: &str) -> ElementId {
+	element_name(id, part).into()
 }

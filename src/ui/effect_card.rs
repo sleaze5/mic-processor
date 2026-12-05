@@ -66,8 +66,12 @@ pub(super) struct EffectView {
 }
 
 impl EffectKey {
+	pub(super) fn element_name(self, part: &str) -> SharedString {
+		format!("effect-{}-{part}", self.number()).into()
+	}
+
 	pub(super) fn element_id(self, part: &str) -> ElementId {
-		SharedString::from(format!("effect-{}-{part}", self.number())).into()
+		self.element_name(part).into()
 	}
 }
 
@@ -265,7 +269,7 @@ impl MainWindow {
 		let applied = view.state.applied_preset();
 		let select_id = SelectId::Preset(key);
 		let setup = SelectSetup {
-			id: SharedString::from(format!("effect-{}-preset", key.number())),
+			id: key.element_name("preset"),
 			selected_label: applied.map_or("Custom", |preset| preset.name).into(),
 			selected_detail: None,
 			selected_index: applied.and_then(|applied| {
