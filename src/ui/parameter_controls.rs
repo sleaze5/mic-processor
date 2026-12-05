@@ -6,6 +6,7 @@ use gpui::{
 	SharedString, Window, div, prelude::*,
 };
 use mic_processor::dsp::{EffectKind, Parameter, ParameterKind, Unit, noise_suppression};
+use mic_processor::engine::BlockSize;
 
 use super::controls::{
 	SelectOption, SelectSetup, SliderSetup, Tone, group_grid, icon_button, segmented,
@@ -163,10 +164,25 @@ impl MainWindow {
 		}
 		let block_size = self.controller.settings().block_size.sample_count();
 		Some(if noise_suppression::allows_low_latency(block_size) {
-			toned_text("Active: 10 ms less latency", Tone::Good)
-		} else {
 			toned_text(
-				format!("Needs a block size of 480 or 960 samples, not {block_size}"),
+				format!(
+					"Active: {:.0} ms less latency",
+					noise_suppression::FRAME_MILLISECONDS
+				),
+				Tone::Good,
+			)
+		} else {
+			let fitting_sizes: Vec<String> = BlockSize::OPTIONS
+				.iter()
+				.map(|option| option.sample_count())
+				.filter(|samples| noise_suppression::allows_low_latency(*samples))
+				.map(|samples| samples.to_string())
+				.collect();
+			toned_text(
+				format!(
+					"Needs a block size of {} samples, not {block_size}",
+					fitting_sizes.join(" or ")
+				),
 				Tone::Warning,
 			)
 		})

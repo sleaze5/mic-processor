@@ -4,7 +4,8 @@ use nnnoiseless::DenoiseState;
 
 use super::smoothing::SmoothedValue;
 use super::{
-	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+	Effect, EffectMeters, Parameter, ParameterValues, Preset, SAMPLE_RATE,
+	SAMPLE_RATE_HERTZ, Unit, decibels_to_gain,
 };
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
@@ -89,8 +90,12 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 ];
 
-const FRAME_SAMPLES: usize = DenoiseState::FRAME_SIZE;
-const FRAME_MILLISECONDS: f32 = 10.0;
+pub const FRAME_SAMPLES: usize = DenoiseState::FRAME_SIZE;
+pub const FRAME_MILLISECONDS: f32 = FRAME_SAMPLES as f32 * 1000.0 / SAMPLE_RATE;
+// The model skips silence.
+const WARM_UP_BUZZ_HERTZ: usize = 200;
+const WARM_UP_BUZZ_PERIOD_SAMPLES: usize =
+	SAMPLE_RATE_HERTZ as usize / WARM_UP_BUZZ_HERTZ;
 // The model expects the range of 16-bit integers.
 const MODEL_SCALE: f32 = 32_768.0;
 // Enough to touch every lazily created table of the model.
@@ -107,8 +112,8 @@ pub fn warm_up_audio_thread() {
 	for frame in 0..WARM_UP_FRAMES {
 		let mut input = [0.0; FRAME_SAMPLES];
 		for (index, sample) in input.iter_mut().enumerate() {
-			// A 200 Hz buzz, because the model skips silence.
-			let phase = ((frame * FRAME_SAMPLES + index) % 240) as f32 / 240.0;
+			let phase = ((frame * FRAME_SAMPLES + index) % WARM_UP_BUZZ_PERIOD_SAMPLES)
+				as f32 / WARM_UP_BUZZ_PERIOD_SAMPLES as f32;
 			*sample = (phase - 0.5) * MODEL_SCALE / 4.0;
 		}
 		model.process_frame(&mut output, &input);
