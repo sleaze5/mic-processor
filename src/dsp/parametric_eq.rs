@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 use std::sync::{Arc, LazyLock};
 
-use super::biquad::{Biquad, Coefficients, FilterShape, octaves_to_q};
+use super::biquad::{BUTTERWORTH_Q, Biquad, Coefficients, FilterShape, octaves_to_q};
 use super::smoothing::SmoothedValue;
 use super::{Effect, Parameter, ParameterValues, Preset, Unit, decibels_to_gain};
 
@@ -42,7 +42,6 @@ const SLOPES: &[&str] = &["12 dB", "24 dB", "36 dB", "48 dB"];
 const SLOPE_KEYS: &[&str] =
 	&["12_db_per_octave", "24_db_per_octave", "36_db_per_octave", "48_db_per_octave"];
 const MAX_STAGES: usize = 4;
-const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// The Butterworth Q at the 3 decimals of the control.
 const DEFAULT_Q: f32 = 0.707;
 const COEFFICIENT_UPDATE_INTERVAL_SAMPLES: usize = 32;

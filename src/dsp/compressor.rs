@@ -2,8 +2,8 @@ use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
 	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, ReductionGain,
-	decay, level_decibels, detector_parameters, follow, level_parameters,
-	lookahead_parameter, to_samples,
+	SLOW_ATTACK_MILLISECONDS, SLOW_RELEASE_MILLISECONDS, decay, level_decibels,
+	detector_parameters, follow, level_parameters, lookahead_parameter, to_samples,
 };
 use super::smoothing::SmoothedValue;
 use super::{
@@ -129,9 +129,6 @@ pub(super) const PRESETS: &[Preset] = &[
 		],
 	},
 ];
-
-const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
-const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 
 pub(super) struct Compressor {
 	values: Arc<ParameterValues>,

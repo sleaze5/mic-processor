@@ -2,7 +2,10 @@ use std::collections::VecDeque;
 use std::f64::consts::PI;
 use std::sync::{Arc, LazyLock};
 
-use super::dynamics::{LookaheadDelay, decay, lookahead_parameter, to_samples};
+use super::dynamics::{
+	LookaheadDelay, SLOW_ATTACK_MILLISECONDS, SLOW_RELEASE_MILLISECONDS, decay,
+	lookahead_parameter, to_samples,
+};
 use super::smoothing::SmoothedValue;
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
@@ -51,8 +54,6 @@ const CEILING: usize = 1;
 const RELEASE: usize = 2;
 const AUTOMATIC_RELEASE: usize = 3;
 const LOOKAHEAD: usize = 4;
-const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
-const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
