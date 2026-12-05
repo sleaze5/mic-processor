@@ -1,6 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
@@ -14,7 +14,8 @@ use super::chain::{ChainController, ChainProcessor, create_chain};
 use super::channel_mix::{ChannelMixer, SharedChannelMix};
 use super::drift::DriftController;
 use super::load::ProcessingLoad;
-use super::loudness::{Loudness, LoudnessMeter, PublishedLoudness};
+use super::loudness::LoudnessMeter;
+use super::meters::{Measurement, OutputMeters, RouteMeters};
 use super::spectrum::{Spectra, SpectrumFeed, create_spectra};
 use super::waveform::{WaveformProducer, WaveformSpan, Waveforms, create_waveforms};
 use super::{BlockSize, ChannelMix, MonitorVolume, PROCESSING_SAMPLE_RATE, StreamFormat};
@@ -30,6 +31,10 @@ const MAX_RELATIVE_RATIO: f64 = 1.01;
 const MIX_PIECE_FRAMES: usize = 256;
 const JITTER_MARGIN_FRAMES: usize = 96;
 const MONITOR_HANDOVER_CAPACITY: usize = 4;
+const RESAMPLER_OVERSAMPLING_FACTOR: usize = 256;
+// The route mixes the input channels into one before it resamples.
+const PROCESSING_CHANNEL_COUNT: usize = 1;
+const PARTS_PER_MILLION: f64 = 1e6;
 
 #[derive(Clone, Debug)]
 pub struct RouteParameters {
@@ -447,7 +452,7 @@ impl RenderProcessor {
 			let speed = self.drift.update(queued_frames, elapsed_seconds);
 			self.meters
 				.drift_correction_ppm_bits
-				.store(((speed - 1.0) * 1e6).to_bits(), Relaxed);
+				.store(((speed - 1.0) * PARTS_PER_MILLION).to_bits(), Relaxed);
 			// The ratio stays within the range that the resampler was built for.
 			let _ = self.resampler.set_resample_ratio(self.nominal_ratio / speed, true);
 		}
@@ -483,133 +488,6 @@ impl RenderProcessor {
 		);
 		self.resampled_position = 0;
 		self.resampled_length > 0
-	}
-}
-
-#[derive(Default)]
-pub struct RouteMeters {
-	mixed_input: LevelMeter,
-	processed_output: LevelMeter,
-	output: Arc<OutputMeters>,
-	overrun_count: AtomicU64,
-	processing_load: Arc<ProcessingLoad>,
-	loudness: PublishedLoudness,
-}
-
-#[derive(Default)]
-pub struct OutputMeters {
-	queued_frames: AtomicU32,
-	drift_correction_ppm_bits: AtomicU64,
-	underrun_count: AtomicU64,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct SignalLevel {
-	pub peak: f32,
-	pub rms: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct SignalLevels {
-	pub mixed_input: SignalLevel,
-	pub processed_output: SignalLevel,
-}
-
-impl RouteMeters {
-	pub fn take_levels(&self) -> SignalLevels {
-		SignalLevels {
-			mixed_input: self.mixed_input.take(),
-			processed_output: self.processed_output.take(),
-		}
-	}
-
-	pub fn loudness(&self) -> Option<Loudness> {
-		self.loudness.read()
-	}
-
-	pub fn processing_load(&self) -> &ProcessingLoad {
-		&self.processing_load
-	}
-
-	pub fn output(&self) -> &OutputMeters {
-		&self.output
-	}
-
-	pub fn overrun_count(&self) -> u64 {
-		self.overrun_count.load(Relaxed)
-	}
-}
-
-impl OutputMeters {
-	pub fn queue_latency(&self) -> Duration {
-		let queued_frames = self.queued_frames.load(Relaxed);
-		Duration::from_secs_f64(
-			f64::from(queued_frames) / f64::from(PROCESSING_SAMPLE_RATE),
-		)
-	}
-
-	pub fn drift_correction_ppm(&self) -> f64 {
-		f64::from_bits(self.drift_correction_ppm_bits.load(Relaxed))
-	}
-
-	pub fn underrun_count(&self) -> u64 {
-		self.underrun_count.load(Relaxed)
-	}
-}
-
-#[derive(Clone, Copy, Default)]
-struct Measurement {
-	peak: f32,
-	square_sum: f32,
-	sample_count: u64,
-}
-
-impl Measurement {
-	fn of(samples: &[f32]) -> Self {
-		let mut measurement = Self::default();
-		for &sample in samples {
-			measurement.add(sample);
-		}
-		measurement
-	}
-
-	fn add(&mut self, sample: f32) {
-		self.peak = self.peak.max(sample.abs());
-		self.square_sum += sample * sample;
-		self.sample_count += 1;
-	}
-}
-
-// A positive `f32` orders like its bits, so the peak can use `fetch_max`.
-#[derive(Default)]
-struct LevelMeter {
-	peak: AtomicU32,
-	square_sum: AtomicU32,
-	sample_count: AtomicU64,
-}
-
-impl LevelMeter {
-	fn record(&self, measurement: Measurement) {
-		if !measurement.peak.is_finite() || !measurement.square_sum.is_finite() {
-			return;
-		}
-		self.peak.fetch_max(measurement.peak.to_bits(), Relaxed);
-		self.square_sum.update(Relaxed, Relaxed, |bits| {
-			(f32::from_bits(bits) + measurement.square_sum).to_bits()
-		});
-		self.sample_count.fetch_add(measurement.sample_count, Relaxed);
-	}
-
-	fn take(&self) -> SignalLevel {
-		let peak = f32::from_bits(self.peak.swap(0, Relaxed));
-		let square_sum = f32::from_bits(self.square_sum.swap(0, Relaxed));
-		let sample_count = self.sample_count.swap(0, Relaxed);
-		let rms = if sample_count == 0 {
-			0.0
-		} else {
-			(square_sum / sample_count as f32).sqrt()
-		};
-		SignalLevel { peak, rms }
 	}
 }
 
@@ -649,13 +527,13 @@ fn create_resampler(ratio: f64, fixed: FixedAsync) -> Result<Async<f32>, RouteEr
 		RESAMPLER_SINC_LENGTH,
 		WindowFunction::BlackmanHarris2,
 	)
-	.oversampling_factor(256);
+	.oversampling_factor(RESAMPLER_OVERSAMPLING_FACTOR);
 	Ok(Async::new_sinc(
 		ratio,
 		MAX_RELATIVE_RATIO,
 		&parameters,
 		RESAMPLER_CHUNK_FRAMES,
-		1,
+		PROCESSING_CHANNEL_COUNT,
 		fixed,
 	)?)
 }
@@ -663,8 +541,8 @@ fn create_resampler(ratio: f64, fixed: FixedAsync) -> Result<Async<f32>, RouteEr
 fn resample(resampler: &mut Async<f32>, input: &[f32], output: &mut [f32]) -> usize {
 	let output_capacity = output.len();
 	let (Ok(input), Ok(mut output)) = (
-		InterleavedSlice::new(input, 1, input.len()),
-		InterleavedSlice::new_mut(output, 1, output_capacity),
+		InterleavedSlice::new(input, PROCESSING_CHANNEL_COUNT, input.len()),
+		InterleavedSlice::new_mut(output, PROCESSING_CHANNEL_COUNT, output_capacity),
 	) else {
 		return 0;
 	};
