@@ -42,7 +42,7 @@ impl MainWindow {
 				.border_color(theme::border_strong())
 				.child(div().text_sm().child("No effects"))
 				.child(muted_text(
-					"Effects process the mono signal from top to bottom.",
+					"Add an effect below. Effects process the mono signal from top to bottom.",
 				))
 		} else {
 			self.render_effects(&views, window, cx)
