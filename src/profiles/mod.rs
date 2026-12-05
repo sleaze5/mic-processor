@@ -8,7 +8,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::dsp::parametric_eq::{MAX_BANDS, OUTPUT_GAIN, PARAMETERS_PER_BAND, band_key};
-use crate::dsp::{EffectKind, EffectState, Parameter, ParameterKind, option_index};
+use crate::dsp::{
+	EffectKind, EffectState, Parameter, ParameterKind, is_switched_on, option_index,
+};
 use crate::engine::ChannelMix;
 use crate::storage::{Migration, deserialize_or_default};
 
@@ -212,7 +214,7 @@ enum StoredValue {
 impl StoredValue {
 	fn new(parameter: &Parameter, value: f32) -> Self {
 		match parameter.kind {
-			ParameterKind::Switch => Self::Switch(value >= 0.5),
+			ParameterKind::Switch => Self::Switch(is_switched_on(value)),
 			ParameterKind::Choice(_) => parameter
 				.option_keys
 				.get(option_index(value))
@@ -240,7 +242,7 @@ impl Serialize for ProfileEffect {
 				.filter(|band| {
 					self.parameters
 						.get(&band_key(*band, IS_USED))
-						.is_some_and(|value| *value >= 0.5)
+						.is_some_and(|value| is_switched_on(*value))
 				})
 				.map(|band| {
 					let first = band * PARAMETERS_PER_BAND;

@@ -21,7 +21,10 @@ pub use biquad::{octaves_to_q, q_to_octaves};
 pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};
 pub use noise_suppression::warm_up_audio_thread;
-pub use parameter::{Parameter, ParameterKind, ParameterValues, Scale, Unit, option_index};
+pub use parameter::{
+	Parameter, ParameterKind, ParameterValues, Scale, Unit, is_switched_on,
+	option_index,
+};
 pub use preset::Preset;
 
 pub trait Effect: Send {
