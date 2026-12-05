@@ -1,8 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use crate::dsp::loudness::{KWeighting, loudness_of};
-
 use super::PROCESSING_SAMPLE_RATE;
+use crate::dsp::loudness::{KWeighting, loudness_of};
 
 // ITU-R BS.1770 windows: momentary 400 ms, short-term 3 s, every 100 ms.
 const STEP_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize / 10;

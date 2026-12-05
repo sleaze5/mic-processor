@@ -23,8 +23,8 @@ pub use channel_mix::{ChannelMix, InvalidChannelWeight};
 pub use format::{SampleEncoding, StreamFormat};
 pub use load::{LoadSample, ProcessingLoad, ProcessorUsage};
 pub use loudness::Loudness;
-pub use monitor_volume::MonitorVolume;
 pub use meters::{OutputMeters, RouteMeters, SignalLevel, SignalLevels};
+pub use monitor_volume::MonitorVolume;
 pub use route::{
 	CaptureProcessor, RenderProcessor, Route, RouteControls, RouteError,
 	RouteParameters, create_route,

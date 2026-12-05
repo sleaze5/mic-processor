@@ -23,13 +23,12 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::w;
 
-use super::{
-	BlockSize, CaptureMode, CaptureProcessor, ChannelMix, RenderProcessor,
-	RouteControls, RouteError, RouteMeters, RouteParameters, SampleEncoding,
-	StreamFormat, create_route,
-};
-use super::PROCESSING_SAMPLE_RATE;
 use super::route::{RESAMPLER_DELAY_FRAMES, frames_duration};
+use super::{
+	BlockSize, CaptureMode, CaptureProcessor, ChannelMix, PROCESSING_SAMPLE_RATE,
+	RenderProcessor, RouteControls, RouteError, RouteMeters, RouteParameters,
+	SampleEncoding, StreamFormat, create_route,
+};
 use crate::dsp::warm_up_audio_thread;
 use crate::endpoints::EndpointId;
 

@@ -3,10 +3,10 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 use super::PROCESSING_SAMPLE_RATE;
-use crate::dsp::AtomicMaximum;
 use super::load::ProcessingLoad;
 use super::loudness::{Loudness, PublishedLoudness};
 use super::route::frames_duration;
+use crate::dsp::AtomicMaximum;
 
 #[derive(Default)]
 pub struct RouteMeters {

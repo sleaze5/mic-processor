@@ -43,23 +43,23 @@ use mic_processor::settings::SignalView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
-use crate::startup;
 use crate::app::{Microphone, RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
-use crate::shortcut_hook::ShortcutHook;
 use crate::native_window::NativeWindow;
+use crate::shortcut_hook::ShortcutHook;
+use crate::startup;
 use crate::tray::Tray;
-use mute_shortcut::ShortcutRecorder;
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
 use equalizer_editor::BandId;
 use keyboard::KeyboardNavigation;
+use meter::DisplayedLevel;
+use mute_shortcut::ShortcutRecorder;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
 use signal_dock::UsageReadout;
 use spectrum::DisplayedSpectrum;
 use title_bar::{TitleBarStatus, title_bar};
-use meter::DisplayedLevel;
 use waveform::WaveformHistory;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(33);

@@ -1,6 +1,6 @@
-use crate::dsp::decibels_to_gain;
-
 use serde::{Deserialize, Serialize};
+
+use crate::dsp::decibels_to_gain;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(from = "f32", into = "f32")]

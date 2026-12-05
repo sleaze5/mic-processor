@@ -9,10 +9,9 @@ use mic_processor::settings::SignalView;
 
 use super::controls::{Tone, badge, muted_text, segmented, text_tooltip};
 use super::formats::rate_and_channels;
-use super::meter::{decibel_text, level_bar, level_scale};
+use super::meter::{DisplayedLevel, decibel_text, level_bar, level_scale};
 use super::spectrum::spectrum_view;
 use super::waveform::waveform;
-use super::meter::DisplayedLevel;
 use super::{MainWindow, formats, theme};
 
 const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
