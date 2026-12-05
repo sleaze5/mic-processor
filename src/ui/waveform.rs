@@ -13,10 +13,6 @@ use super::theme;
 
 const GRID_DECIBELS: [i16; 3] = [-12, -24, -42];
 pub const WINDOW_SECONDS: f64 = 5.0;
-#[expect(
-	clippy::cast_precision_loss,
-	reason = "The rate and the span length are small integers."
-)]
 const SPANS_PER_SECOND: f64 =
 	PROCESSING_SAMPLE_RATE as f64 / WAVEFORM_SPAN_SAMPLES as f64;
 #[expect(
@@ -61,10 +57,6 @@ impl WaveformHistory {
 		self.received_count += 1;
 	}
 
-	#[expect(
-		clippy::cast_precision_loss,
-		reason = "Counts of spans and block sizes stay far below 2^52."
-	)]
 	pub fn advance(&mut self, seconds: f64, block_size: usize) {
 		let lag_seconds =
 			block_size as f64 / f64::from(PROCESSING_SAMPLE_RATE) + LAG_MARGIN_SECONDS;
@@ -155,7 +147,6 @@ fn grid_fraction(decibels: i16) -> f32 {
 
 // Columns belong to fixed times, so they scroll without shimmer.
 #[expect(
-	clippy::cast_precision_loss,
 	clippy::cast_possible_truncation,
 	clippy::cast_sign_loss,
 	reason = "Widths in device pixels and counts of spans are small positive values."

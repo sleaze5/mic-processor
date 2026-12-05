@@ -98,7 +98,6 @@ impl LoudnessMeter {
 	}
 }
 
-#[expect(clippy::cast_precision_loss, reason = "A window is a small integer.")]
 fn samples_in(steps: usize) -> f64 {
 	(steps * STEP_SAMPLES) as f64
 }

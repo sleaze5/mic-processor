@@ -123,7 +123,6 @@ fn level_fraction(decibels: f32) -> f32 {
 #[expect(
 	clippy::cast_possible_truncation,
 	clippy::cast_sign_loss,
-	clippy::cast_precision_loss,
 	reason = "Bin positions are small positive values."
 )]
 fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {

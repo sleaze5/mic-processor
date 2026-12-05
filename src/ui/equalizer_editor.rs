@@ -328,7 +328,6 @@ impl MainWindow {
 			state.values().reset(band_parameter(band, parameter));
 		}
 		let id = (key, band);
-		#[expect(clippy::cast_precision_loss, reason = "The index of a type is small.")]
 		let peaking = PEAKING as f32;
 		self.change_band(id, BandParameter::Type, peaking, false);
 		self.change_band(id, BandParameter::Frequency, frequency.round(), false);

@@ -50,10 +50,6 @@ impl Default for ProcessorUsage {
 			std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
 		Self {
 			last_reading: process_time().map(|time| (Instant::now(), time)),
-			#[expect(
-				clippy::cast_precision_loss,
-				reason = "A processor count is a small integer."
-			)]
 			logical_processor_count: logical_processor_count as f64,
 		}
 	}

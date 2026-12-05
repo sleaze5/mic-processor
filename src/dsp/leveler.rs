@@ -81,7 +81,6 @@ pub(super) const PRESETS: &[Preset] = &[
 // ITU-R BS.1770 momentary loudness: 400 ms in steps of 10 ms.
 const STEP_SAMPLES: usize = 480;
 const STEPS_PER_WINDOW: usize = 40;
-#[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
 const STEP_SECONDS: f32 = STEP_SAMPLES as f32 / SAMPLE_RATE;
 
 pub(super) struct Leveler {
@@ -118,7 +117,6 @@ impl Leveler {
 	}
 
 	fn finish_step(&mut self) {
-		#[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
 		let step_loudness = loudness_of(self.step_energy / STEP_SAMPLES as f64);
 		let step_energy = self.step_energy;
 		self.step_energy = 0.0;
@@ -138,10 +136,6 @@ impl Leveler {
 		self.window_steps = (self.window_steps + 1).min(STEPS_PER_WINDOW);
 		// Rounding can leave a tiny negative sum after loud audio.
 		self.window_energy = self.window_energy.max(0.0);
-		#[expect(
-			clippy::cast_precision_loss,
-			reason = "The window is a small integer."
-		)]
 		let mean_square = self.window_energy / (STEP_SAMPLES * self.window_steps) as f64;
 		let loudness = loudness_of(mean_square);
 		self.meters.record_loudness(loudness);
@@ -159,7 +153,6 @@ impl Leveler {
 		self.gain_decibels =
 			target + (self.gain_decibels - target) * kept_distance_share;
 		self.meters.record_level_gain(self.gain_decibels);
-		#[expect(clippy::cast_precision_loss, reason = "The step is a small integer.")]
 		let step_count = STEP_SAMPLES as f32;
 		self.gain_step =
 			(decibels_to_gain(self.gain_decibels) - self.gain) / step_count;

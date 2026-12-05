@@ -428,7 +428,6 @@ impl RenderProcessor {
 		let sample_bytes = self.format.encoding.bytes_per_sample();
 		let frame_count = device_buffer.len() / frame_bytes;
 		let target_gain = f32::from_bits(self.target_gain_bits.load(Relaxed));
-		#[expect(clippy::cast_precision_loss, reason = "A period is a small integer.")]
 		let gain_step = (target_gain - self.gain) / frame_count.max(1) as f32;
 		for frame in device_buffer.chunks_exact_mut(frame_bytes) {
 			let sample = if self.is_primed { self.next_sample() } else { 0.0 };
@@ -683,9 +682,5 @@ fn saturating_u32(value: usize) -> u32 {
 }
 
 fn frames_duration(frame_count: usize, sample_rate: u32) -> Duration {
-	#[expect(
-		clippy::cast_precision_loss,
-		reason = "A packet has far fewer than 2^52 frames."
-	)]
 	Duration::from_secs_f64(frame_count as f64 / f64::from(sample_rate))
 }

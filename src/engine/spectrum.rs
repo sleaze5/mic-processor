@@ -15,7 +15,6 @@ pub const SPECTRUM_BINS: usize = TRANSFORM_SAMPLES / 2 + 1;
 const QUEUE_CAPACITY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
 pub const SPECTRUM_FLOOR_DECIBELS: f32 = -150.0;
 
-#[expect(clippy::cast_precision_loss, reason = "Bin indices are small integers.")]
 pub fn bin_frequency(bin: f32) -> f32 {
 	bin * PROCESSING_SAMPLE_RATE as f32 / TRANSFORM_SAMPLES as f32
 }
@@ -208,7 +207,6 @@ pub(crate) fn create_spectra() -> (SpectrumFeed, Spectra) {
 	(feed, spectra)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "Sample indices are small integers.")]
 fn hann_window() -> Vec<f32> {
 	(0..TRANSFORM_SAMPLES)
 		.map(|index| {
