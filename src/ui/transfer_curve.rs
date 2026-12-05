@@ -9,7 +9,6 @@ use super::theme;
 
 const FLOOR_DECIBELS: f32 = -60.0;
 const GRID_DECIBELS: [f32; 3] = [-45.0, -30.0, -15.0];
-const CURVE_STEP_PIXELS: f32 = 2.0;
 
 pub fn transfer_curve(state: EffectState, input_peak: f32) -> Div {
 	div()
@@ -73,7 +72,7 @@ fn paint_curve(bounds: Bounds<Pixels>, state: &EffectState, window: &mut Window)
 		} else {
 			path.line_to(place);
 		}
-		offset += px(CURVE_STEP_PIXELS);
+		offset += theme::CURVE_STEP;
 	}
 	// A path that cannot be built is not painted in this frame.
 	if let Ok(path) = path.build() {

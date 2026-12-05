@@ -7,6 +7,8 @@ pub const BASE_TEXT_SIZE: f32 = 16.0;
 pub const RADIUS: Pixels = px(2.0);
 pub const LINE_WIDTH: Pixels = px(1.0);
 pub const CURVE_WIDTH: Pixels = px(2.0);
+// The distance between the points of a plotted curve.
+pub const CURVE_STEP: Pixels = px(2.0);
 pub const LINE_HEIGHT: f32 = 1.35;
 pub const CONTROL_HEIGHT: Rems = Rems(1.5);
 pub const SEGMENT_HEIGHT: Rems = Rems(1.375);

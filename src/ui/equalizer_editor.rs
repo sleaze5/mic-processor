@@ -36,7 +36,6 @@ const GRID_HERTZ: [(f32, &str); 10] = [
 	(10_000.0, "10k"),
 	(20_000.0, "20k"),
 ];
-const CURVE_STEP_PIXELS: f32 = 2.0;
 const WHEEL_FACTOR: f32 = 1.15;
 // GPUI turns a wheel step in lines into pixels with this line height.
 const WHEEL_LINE_HEIGHT: Pixels = px(16.0);
@@ -633,7 +632,7 @@ fn paint_response(
 			} else {
 				path.line_to(position);
 			}
-			offset += px(CURVE_STEP_PIXELS);
+			offset += theme::CURVE_STEP;
 		}
 		// A path that cannot be built is not painted in this frame.
 		if let Ok(path) = path.build() {

@@ -18,7 +18,6 @@ const LABELED_HERTZ: [(f32, &str); 3] =
 const GRID_DECIBELS: [f32; 3] = [-24.0, -48.0, -72.0];
 const FALL_DECIBELS_PER_SECOND: f32 = 40.0;
 const HELD_FALL_DECIBELS_PER_SECOND: f32 = 10.0;
-const POINT_STEP_PIXELS: f32 = 2.0;
 
 pub struct DisplayedSpectrum {
 	mixed_input: Vec<f32>,
@@ -125,17 +124,18 @@ fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {
 
 fn curve_points(bounds: Bounds<Pixels>, levels: &[f32]) -> Vec<gpui::Point<Pixels>> {
 	let width = f32::from(bounds.size.width);
+	let step = f32::from(theme::CURVE_STEP);
 	let mut points = Vec::new();
 	let mut offset = 0.0;
 	while offset <= width {
 		let low = frequency_at(offset / width);
-		let high = frequency_at(((offset + POINT_STEP_PIXELS) / width).min(1.0));
+		let high = frequency_at(((offset + step) / width).min(1.0));
 		let level = level_between(levels, low, high);
 		points.push(point(
 			bounds.left() + px(offset),
 			bounds.top() + bounds.size.height * level_fraction(level),
 		));
-		offset += POINT_STEP_PIXELS;
+		offset += step;
 	}
 	points
 }
