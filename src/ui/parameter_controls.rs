@@ -23,15 +23,21 @@ pub(super) type ParameterId = (EffectKey, usize);
 
 fn parameter_tooltip(
 	parameter: &'static Parameter,
+	condition: Option<String>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-	move |_, cx| cx.new(|_| ParameterTooltip(parameter)).into()
+	move |_, cx| {
+		cx.new(|_| ParameterTooltip { parameter, condition: condition.clone() }).into()
+	}
 }
 
-struct ParameterTooltip(&'static Parameter);
+struct ParameterTooltip {
+	parameter: &'static Parameter,
+	condition: Option<String>,
+}
 
 impl Render for ParameterTooltip {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-		let parameter = self.0;
+		let parameter = self.parameter;
 		let options: Vec<Div> = match parameter.kind {
 			ParameterKind::Choice(options) => options
 				.iter()
@@ -54,12 +60,22 @@ impl Render for ParameterTooltip {
 					tooltip.child(div().child(parameter.description))
 				})
 				.children(options)
+				.children(self.condition.clone())
 				.child(
 					muted_text(parameter_facts(parameter))
 						.font_family(theme::MONOSPACE_FONT),
 				),
 		)
 	}
+}
+
+fn active_condition(parameters: &[Parameter], parameter: &Parameter) -> Option<String> {
+	let (choice_key, option) = parameter.active_when?;
+	let choice = parameters.iter().find(|choice| choice.key == choice_key)?;
+	let ParameterKind::Choice(options) = choice.kind else {
+		return None;
+	};
+	Some(format!("Acts only when {} is {}", choice.label, options.get(option)?))
 }
 
 fn parameter_facts(parameter: &Parameter) -> String {
@@ -131,7 +147,9 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
-		let parameter = &view.state.values().parameters()[index];
+		let values = view.state.values();
+		let parameters = values.parameters();
+		let parameter = &parameters[index];
 		let id = (view.key, index);
 		let control = self.render_parameter_control(view, index, window, cx);
 		let label = div()
@@ -139,8 +157,14 @@ impl MainWindow {
 			.w(theme::PARAMETER_LABEL_WIDTH)
 			.flex_none()
 			.text_xs()
+			.when(!values.is_active(index), |label| {
+				label.text_color(theme::text_faint())
+			})
 			.child(parameter.label)
-			.tooltip(parameter_tooltip(parameter));
+			.tooltip(parameter_tooltip(
+				parameter,
+				active_condition(parameters, parameter),
+			));
 		div()
 			.flex()
 			.w_full()
@@ -148,9 +172,6 @@ impl MainWindow {
 			.items_center()
 			.gap_2()
 			.min_h(theme::CONTROL_HEIGHT)
-			.when(!view.state.values().is_active(index), |row| {
-				row.opacity(theme::INACTIVE_OPACITY)
-			})
 			.child(label)
 			.child(control)
 			.children(self.render_parameter_status(view, index))

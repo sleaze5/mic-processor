@@ -68,7 +68,8 @@ pub const METER_GAP: Pixels = px(2.0);
 pub const METER_TICK_HEIGHT: Pixels = px(3.0);
 pub const METER_SCALE_HEIGHT: Rems = Rems(1.0);
 pub const METER_LABEL_WIDTH: Rems = Rems(2.0);
-pub const METER_LABEL_SIZE: Rems = Rems(0.6875);
+// The smallest text, which matches the extra small size.
+pub const METER_LABEL_SIZE: Rems = Rems(0.75);
 pub const LEGEND_SIZE: Pixels = px(8.0);
 pub const BADGE_PADDING_Y: Pixels = px(2.0);
 pub const SLIDER_TRACK_HEIGHT: Pixels = px(3.0);
@@ -202,11 +203,11 @@ pub fn warning() -> Rgba {
 }
 
 pub fn danger() -> Rgba {
-	rgb(0xec_6a_6a)
+	rgb(0xee_72_72)
 }
 
 pub fn danger_tint() -> Rgba {
-	rgba(0xec_6a_6a_24)
+	rgba(0xee_72_72_24)
 }
 
 pub fn warning_tint() -> Rgba {
