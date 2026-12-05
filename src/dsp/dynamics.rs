@@ -6,7 +6,6 @@ use super::{Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_gain};
 const PEAK_FALL_MILLISECONDS: f32 = 10.0;
 const MAX_LOOKAHEAD_MILLISECONDS: f32 = 20.0;
 const SILENT_DECIBELS: f32 = -60.0;
-const FLOOR_LEVEL: f32 = 1e-6;
 // The slow envelope of the automatic release.
 pub(super) const SLOW_ATTACK_MILLISECONDS: f32 = 400.0;
 pub(super) const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
@@ -128,10 +127,6 @@ impl LevelDetector {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
-}
-
-pub(super) fn level_decibels(level: f32) -> f32 {
-	20.0 * level.max(FLOOR_LEVEL).log10()
 }
 
 pub(super) struct DetectorSettings {

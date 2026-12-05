@@ -9,6 +9,7 @@ use super::dynamics::{
 use super::smoothing::SmoothedValue;
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+	level_decibels,
 };
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
@@ -200,7 +201,7 @@ impl Effect for TruePeakLimiter {
 			*sample = self.delay.next(input) * gain;
 			self.position += 1;
 		}
-		self.meters.record_gain_reduction(-20.0 * lowest_gain.max(1e-6).log10());
+		self.meters.record_gain_reduction(-level_decibels(lowest_gain));
 	}
 
 	fn reset(&mut self) {

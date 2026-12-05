@@ -38,7 +38,15 @@ pub trait Effect: Send {
 pub const SAMPLE_RATE_HERTZ: u32 = 48_000;
 const SAMPLE_RATE: f32 = SAMPLE_RATE_HERTZ as f32;
 
+// -120 dBFS.
+const FLOOR_LEVEL: f32 = 1e-6;
+
 // `exp` is faster than `powf`.
-fn decibels_to_gain(decibels: f32) -> f32 {
+pub fn decibels_to_gain(decibels: f32) -> f32 {
 	(decibels * (std::f32::consts::LN_10 / 20.0)).exp()
+}
+
+/// Reads a level below -120 dBFS as -120 dBFS.
+pub fn level_decibels(level: f32) -> f32 {
+	20.0 * level.max(FLOOR_LEVEL).log10()
 }

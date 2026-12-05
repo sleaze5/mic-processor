@@ -3,20 +3,65 @@ use gpui::{
 	prelude::*, px, relative, size,
 };
 
-use super::{DisplayedLevel, theme};
+use mic_processor::dsp::{decibels_to_gain, level_decibels};
+use mic_processor::engine::SignalLevel;
+
+use super::theme;
 
 const FLOOR_DECIBELS: f32 = -60.0;
 const WARNING_DECIBELS: f32 = -20.0;
 const DANGER_DECIBELS: f32 = -9.0;
 const MAX_REDUCTION_DECIBELS: f32 = 24.0;
 const SCALE_DECIBELS: [i16; 11] = [-60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 0];
+const PEAK_FALL_DECIBELS_PER_SECOND: f32 = 20.0;
+const RMS_TIME_CONSTANT_SECONDS: f32 = 0.1;
+const PEAK_HOLD_SECONDS: f32 = 1.5;
+const CLIP_HOLD_SECONDS: f32 = 2.0;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DisplayedLevel {
+	pub peak: f32,
+	pub rms: f32,
+	pub held_peak: f32,
+	hold_seconds_left: f32,
+	clip_seconds_left: f32,
+}
+
+impl DisplayedLevel {
+	pub fn follow(self, measured: SignalLevel, seconds: f32) -> Self {
+		let peak_fall = decibels_to_gain(-PEAK_FALL_DECIBELS_PER_SECOND * seconds);
+		let (held_peak, hold_seconds_left) = if measured.peak >= self.held_peak {
+			(measured.peak, PEAK_HOLD_SECONDS)
+		} else if self.hold_seconds_left > 0.0 {
+			(self.held_peak, self.hold_seconds_left - seconds)
+		} else {
+			(self.held_peak * peak_fall, 0.0)
+		};
+		let rms_share = 1.0 - (-seconds / RMS_TIME_CONSTANT_SECONDS).exp();
+		Self {
+			held_peak,
+			hold_seconds_left,
+			peak: measured.peak.max(self.peak * peak_fall),
+			rms: self.rms + (measured.rms - self.rms) * rms_share,
+			clip_seconds_left: if measured.peak >= 1.0 {
+				CLIP_HOLD_SECONDS
+			} else {
+				(self.clip_seconds_left - seconds).max(0.0)
+			},
+		}
+	}
+
+	pub fn is_clipping(self) -> bool {
+		self.clip_seconds_left > 0.0
+	}
+}
 
 pub fn level_fraction(level: f32) -> f32 {
-	decibel_fraction(decibels(level))
+	decibel_fraction(level_decibels(level))
 }
 
 pub fn decibel_text(level: f32) -> SharedString {
-	let decibels = decibels(level);
+	let decibels = level_decibels(level);
 	if decibels <= FLOOR_DECIBELS {
 		"-inf".into()
 	} else {
@@ -153,8 +198,4 @@ fn paint_bar(bounds: Bounds<Pixels>, level: DisplayedLevel, window: &mut Window)
 
 fn decibel_fraction(decibels: f32) -> f32 {
 	((decibels - FLOOR_DECIBELS) / -FLOOR_DECIBELS).clamp(0.0, 1.0)
-}
-
-fn decibels(level: f32) -> f32 {
-	20.0 * level.max(1e-6).log10()
 }

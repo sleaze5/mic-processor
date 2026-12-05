@@ -4,6 +4,7 @@ use gpui::{
 	Bounds, Div, Pixels, Rgba, Window, canvas, div, fill, point, prelude::*, px,
 	relative, size,
 };
+use mic_processor::dsp::decibels_to_gain;
 use mic_processor::engine::{
 	PROCESSING_SAMPLE_RATE, SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan,
 };
@@ -135,7 +136,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 }
 
 fn grid_fraction(decibels: i16) -> f32 {
-	level_fraction(10_f32.powf(f32::from(decibels) / 20.0))
+	level_fraction(decibels_to_gain(f32::from(decibels)))
 }
 
 // Columns belong to fixed times, so they scroll without shimmer.

@@ -12,7 +12,8 @@ use super::formats::rate_and_channels;
 use super::meter::{decibel_text, level_bar, level_scale};
 use super::spectrum::spectrum_view;
 use super::waveform::waveform;
-use super::{DisplayedLevel, MainWindow, formats, theme};
+use super::meter::DisplayedLevel;
+use super::{MainWindow, formats, theme};
 
 const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
 const SIGNAL_VIEW_LABELS: [&str; 2] = ["Waveform", "Spectrum"];

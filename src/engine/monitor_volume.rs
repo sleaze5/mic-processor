@@ -1,3 +1,5 @@
+use crate::dsp::decibels_to_gain;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -20,7 +22,7 @@ impl MonitorVolume {
 	}
 
 	pub fn gain(self) -> f32 {
-		10.0_f32.powf(self.0 / 20.0)
+		decibels_to_gain(self.0)
 	}
 }
 

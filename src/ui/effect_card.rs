@@ -13,7 +13,8 @@ use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
 use super::meter::{level_bar, level_gain_bar, level_scale, reduction_bar, voice_bar};
 use super::transfer_curve::transfer_curve;
-use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
+use super::meter::DisplayedLevel;
+use super::{MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
 const SUMMARY_VALUE_COUNT: usize = 3;

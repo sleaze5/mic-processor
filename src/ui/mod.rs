@@ -37,7 +37,7 @@ use gpui::{
 	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
 	point, prelude::*, px, relative, size,
 };
-use mic_processor::engine::{SignalLevel, Spectra};
+use mic_processor::engine::Spectra;
 use mic_processor::settings::SignalView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
@@ -57,15 +57,12 @@ use profile_panel::ProfileForm;
 use signal_dock::UsageReadout;
 use spectrum::DisplayedSpectrum;
 use title_bar::{TitleBarStatus, title_bar};
+use meter::DisplayedLevel;
 use waveform::WaveformHistory;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(33);
 // A window that drew a frame this recently draws the next one on its own.
 const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
-const PEAK_FALL_DECIBELS_PER_SECOND: f32 = 20.0;
-const RMS_TIME_CONSTANT_SECONDS: f32 = 0.1;
-const PEAK_HOLD_SECONDS: f32 = 1.5;
-const CLIP_HOLD_SECONDS: f32 = 2.0;
 
 // Fits the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
@@ -135,48 +132,6 @@ enum SelectId {
 	Profile,
 	Preset(EffectKey),
 	Parameter(ParameterId),
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct DisplayedLevel {
-	peak: f32,
-	rms: f32,
-	held_peak: f32,
-	hold_seconds_left: f32,
-	clip_seconds_left: f32,
-}
-
-impl DisplayedLevel {
-	fn follow(self, measured: SignalLevel, seconds: f32) -> Self {
-		let peak_fall = decibels_to_factor(-PEAK_FALL_DECIBELS_PER_SECOND * seconds);
-		let (held_peak, hold_seconds_left) = if measured.peak >= self.held_peak {
-			(measured.peak, PEAK_HOLD_SECONDS)
-		} else if self.hold_seconds_left > 0.0 {
-			(self.held_peak, self.hold_seconds_left - seconds)
-		} else {
-			(self.held_peak * peak_fall, 0.0)
-		};
-		let rms_share = 1.0 - (-seconds / RMS_TIME_CONSTANT_SECONDS).exp();
-		Self {
-			held_peak,
-			hold_seconds_left,
-			peak: measured.peak.max(self.peak * peak_fall),
-			rms: self.rms + (measured.rms - self.rms) * rms_share,
-			clip_seconds_left: if measured.peak >= 1.0 {
-				CLIP_HOLD_SECONDS
-			} else {
-				(self.clip_seconds_left - seconds).max(0.0)
-			},
-		}
-	}
-
-	fn is_clipping(self) -> bool {
-		self.clip_seconds_left > 0.0
-	}
-}
-
-fn decibels_to_factor(decibels: f32) -> f32 {
-	10_f32.powf(decibels / 20.0)
 }
 
 #[derive(Default)]
