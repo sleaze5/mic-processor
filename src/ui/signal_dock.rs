@@ -196,7 +196,7 @@ impl MainWindow {
 		let (underrun_count, overrun_count) =
 			(meters.output().underrun_count(), meters.overrun_count());
 		let dropout_count = underrun_count + overrun_count;
-		let latency = engine.latency_parts(self.controller.settings().block_size);
+		let latency = engine.latency_parts();
 		let latency_text = format!(
 			"Block {}, effects {}, queue {}, resampling {}, and device periods {}. Drift correction {:+.1} ppm. The cable and the recording app add their own buffers",
 			formats::milliseconds(latency.block),

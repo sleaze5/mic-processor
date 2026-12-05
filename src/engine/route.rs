@@ -681,6 +681,6 @@ fn saturating_u32(value: usize) -> u32 {
 	u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-fn frames_duration(frame_count: usize, sample_rate: u32) -> Duration {
+pub(super) fn frames_duration(frame_count: usize, sample_rate: u32) -> Duration {
 	Duration::from_secs_f64(frame_count as f64 / f64::from(sample_rate))
 }

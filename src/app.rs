@@ -455,13 +455,10 @@ impl RouteController {
 			.as_ref()
 			.map(|engine| engine.details().input_format.channel_count)
 			.or_else(|| self.endpoint(self.settings.input.as_ref())?.channel_count)?;
-		Some(
-			self.settings
-				.channel_mix
-				.clone()
-				.filter(|mix| mix.channel_count() == channel_count)
-				.unwrap_or_else(|| ChannelMix::equal(channel_count)),
-		)
+		Some(ChannelMix::saved_or_equal(
+			self.settings.channel_mix.as_ref(),
+			channel_count,
+		))
 	}
 
 	pub fn take_waveform_span(&mut self) -> Option<WaveformSpan> {
@@ -1076,7 +1073,7 @@ impl RouteController {
 						("capture_mode", &format!("{:?}", details.active_capture_mode)),
 						("input_format", &format!("{:?}", details.input_format)),
 						("output_format", &format!("{:?}", details.output_format)),
-						("block_size", &self.settings.block_size.sample_count()),
+						("block_size", &details.block_size.sample_count()),
 					],
 				);
 				engine.controls().set_monitor_volume(self.settings.monitor_volume);
