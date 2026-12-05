@@ -2,6 +2,8 @@ use std::f64::consts::{LN_2, PI};
 
 use super::SAMPLE_RATE;
 
+pub(super) const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FilterShape {
 	Peaking,
@@ -11,6 +13,12 @@ pub(super) enum FilterShape {
 	LowPass,
 	Notch,
 	BandPass,
+}
+
+impl FilterShape {
+	pub fn has_gain(self) -> bool {
+		matches!(self, Self::Peaking | Self::LowShelf | Self::HighShelf)
+	}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

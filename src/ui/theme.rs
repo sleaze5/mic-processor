@@ -5,6 +5,10 @@ pub const CAPTION_BUTTON_WIDTH: Pixels = px(46.0);
 pub const CAPTION_GLYPH_SIZE: Pixels = px(10.0);
 pub const BASE_TEXT_SIZE: f32 = 16.0;
 pub const RADIUS: Pixels = px(2.0);
+pub const LINE_WIDTH: Pixels = px(1.0);
+pub const CURVE_WIDTH: Pixels = px(2.0);
+// The distance between the points of a plotted curve.
+pub const CURVE_STEP: Pixels = px(2.0);
 pub const LINE_HEIGHT: f32 = 1.35;
 pub const CONTROL_HEIGHT: Rems = Rems(1.5);
 pub const SEGMENT_HEIGHT: Rems = Rems(1.375);
@@ -25,6 +29,7 @@ pub const DRAG_STRIP_WIDTH: Pixels = px(20.0);
 pub const GRIP_DOT_SIZE: Pixels = px(2.0);
 pub const GRIP_GAP: Pixels = px(3.0);
 pub const DROP_LINE_OFFSET: Pixels = px(5.0);
+pub const DROP_LINE_WIDTH: Pixels = px(2.0);
 pub const TRANSFER_CURVE_SIZE: Rems = Rems(8.0);
 pub const CURVE_MARK_SIZE: Pixels = px(6.0);
 pub const EQUALIZER_HEIGHT: Rems = Rems(15.0);
@@ -63,14 +68,17 @@ pub const METER_GAP: Pixels = px(2.0);
 pub const METER_TICK_HEIGHT: Pixels = px(3.0);
 pub const METER_SCALE_HEIGHT: Rems = Rems(1.0);
 pub const METER_LABEL_WIDTH: Rems = Rems(2.0);
-pub const METER_LABEL_SIZE: Rems = Rems(0.6875);
+// The smallest text, which matches the extra small size.
+pub const METER_LABEL_SIZE: Rems = Rems(0.75);
 pub const LEGEND_SIZE: Pixels = px(8.0);
+pub const BADGE_PADDING_Y: Pixels = px(2.0);
 pub const SLIDER_TRACK_HEIGHT: Pixels = px(3.0);
 pub const SLIDER_THUMB_WIDTH: Pixels = px(6.0);
 pub const SLIDER_THUMB_HEIGHT: Pixels = px(14.0);
 pub const SCROLL_INDICATOR_WIDTH: Pixels = px(4.0);
 pub const SWITCH_WIDTH: Pixels = px(28.0);
 pub const SWITCH_HEIGHT: Pixels = px(14.0);
+pub const SWITCH_PADDING: Pixels = px(2.0);
 pub const SWITCH_THUMB_WIDTH: Pixels = px(10.0);
 pub const SWITCH_THUMB_HEIGHT: Pixels = px(8.0);
 // Every Windows version has Consolas.
@@ -142,6 +150,7 @@ pub fn text_muted() -> Rgba {
 	rgb(0x9a_a0_a8)
 }
 
+// Has a contrast of 4.5:1 on every background but `selected`.
 pub fn text_faint() -> Rgba {
 	rgb(0x8a_90_99)
 }
@@ -194,12 +203,13 @@ pub fn warning() -> Rgba {
 	rgb(0xe0_a4_5d)
 }
 
+// Has a contrast of 4.5:1 on its tint over every background.
 pub fn danger() -> Rgba {
-	rgb(0xec_6a_6a)
+	rgb(0xee_72_72)
 }
 
 pub fn danger_tint() -> Rgba {
-	rgba(0xec_6a_6a_24)
+	rgba(0xee_72_72_24)
 }
 
 pub fn warning_tint() -> Rgba {

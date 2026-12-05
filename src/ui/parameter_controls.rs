@@ -6,6 +6,7 @@ use gpui::{
 	SharedString, Window, div, prelude::*,
 };
 use mic_processor::dsp::{EffectKind, Parameter, ParameterKind, Unit, noise_suppression};
+use mic_processor::engine::BlockSize;
 
 use super::controls::{
 	SelectOption, SelectSetup, SliderSetup, Tone, group_grid, icon_button, segmented,
@@ -22,15 +23,21 @@ pub(super) type ParameterId = (EffectKey, usize);
 
 fn parameter_tooltip(
 	parameter: &'static Parameter,
+	condition: Option<String>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-	move |_, cx| cx.new(|_| ParameterTooltip(parameter)).into()
+	move |_, cx| {
+		cx.new(|_| ParameterTooltip { parameter, condition: condition.clone() }).into()
+	}
 }
 
-struct ParameterTooltip(&'static Parameter);
+struct ParameterTooltip {
+	parameter: &'static Parameter,
+	condition: Option<String>,
+}
 
 impl Render for ParameterTooltip {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-		let parameter = self.0;
+		let parameter = self.parameter;
 		let options: Vec<Div> = match parameter.kind {
 			ParameterKind::Choice(options) => options
 				.iter()
@@ -53,12 +60,22 @@ impl Render for ParameterTooltip {
 					tooltip.child(div().child(parameter.description))
 				})
 				.children(options)
+				.children(self.condition.clone())
 				.child(
 					muted_text(parameter_facts(parameter))
 						.font_family(theme::MONOSPACE_FONT),
 				),
 		)
 	}
+}
+
+fn active_condition(parameters: &[Parameter], parameter: &Parameter) -> Option<String> {
+	let (choice_key, option) = parameter.active_when?;
+	let choice = parameters.iter().find(|choice| choice.key == choice_key)?;
+	let ParameterKind::Choice(options) = choice.kind else {
+		return None;
+	};
+	Some(format!("Acts only when {} is {}", choice.label, options.get(option)?))
 }
 
 fn parameter_facts(parameter: &Parameter) -> String {
@@ -130,7 +147,9 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
-		let parameter = &view.state.values().parameters()[index];
+		let values = view.state.values();
+		let parameters = values.parameters();
+		let parameter = &parameters[index];
 		let id = (view.key, index);
 		let control = self.render_parameter_control(view, index, window, cx);
 		let label = div()
@@ -138,8 +157,14 @@ impl MainWindow {
 			.w(theme::PARAMETER_LABEL_WIDTH)
 			.flex_none()
 			.text_xs()
+			.when(!values.is_active(index), |label| {
+				label.text_color(theme::text_faint())
+			})
 			.child(parameter.label)
-			.tooltip(parameter_tooltip(parameter));
+			.tooltip(parameter_tooltip(
+				parameter,
+				active_condition(parameters, parameter),
+			));
 		div()
 			.flex()
 			.w_full()
@@ -147,9 +172,6 @@ impl MainWindow {
 			.items_center()
 			.gap_2()
 			.min_h(theme::CONTROL_HEIGHT)
-			.when(!view.state.values().is_active(index), |row| {
-				row.opacity(theme::INACTIVE_OPACITY)
-			})
 			.child(label)
 			.child(control)
 			.children(self.render_parameter_status(view, index))
@@ -163,10 +185,25 @@ impl MainWindow {
 		}
 		let block_size = self.controller.settings().block_size.sample_count();
 		Some(if noise_suppression::allows_low_latency(block_size) {
-			toned_text("Active: 10 ms less latency", Tone::Good)
-		} else {
 			toned_text(
-				format!("Needs a block size of 480 or 960 samples, not {block_size}"),
+				format!(
+					"Active: {:.0} ms less latency",
+					noise_suppression::FRAME_MILLISECONDS
+				),
+				Tone::Good,
+			)
+		} else {
+			let fitting_sizes: Vec<String> = BlockSize::OPTIONS
+				.iter()
+				.map(|option| option.sample_count())
+				.filter(|samples| noise_suppression::allows_low_latency(*samples))
+				.map(|samples| samples.to_string())
+				.collect();
+			toned_text(
+				format!(
+					"Needs a block size of {} samples, not {block_size}",
+					fitting_sizes.join(" or ")
+				),
 				Tone::Warning,
 			)
 		})
@@ -268,7 +305,7 @@ impl MainWindow {
 			.into_any_element()
 	}
 
-	pub(super) fn render_value_field(
+	fn render_value_field(
 		&self,
 		id: ParameterId,
 		parameter: &'static Parameter,
@@ -334,7 +371,7 @@ impl MainWindow {
 	) -> AnyElement {
 		if options.len() <= MAX_SEGMENTS {
 			return segmented(
-				&format!("parameter-{}-{}", id.0.number(), id.1),
+				&element_name(id, "choice"),
 				options,
 				Some(selected),
 				move |main_window: &mut Self, index, cx| {
@@ -347,11 +384,7 @@ impl MainWindow {
 		}
 		let select_id = SelectId::Parameter(id);
 		let setup = SelectSetup {
-			id: SharedString::from(format!(
-				"parameter-select-{}-{}",
-				id.0.number(),
-				id.1
-			)),
+			id: element_name(id, "select"),
 			selected_label: options.get(selected).copied().unwrap_or_default().into(),
 			selected_detail: None,
 			selected_index: Some(selected),
@@ -414,10 +447,9 @@ impl MainWindow {
 			return;
 		};
 		let (key, index) = edit.parameter;
-		let value =
-			self.controller.effects().iter().find(|effect| effect.key == key).and_then(
-				|effect| effect.state.values().parameters()[index].parse(&edit.text),
-			);
+		let value = self.controller.effect(key).and_then(|effect| {
+			effect.state.values().parameters()[index].parse(&edit.text)
+		});
 		if let Some(value) = value {
 			self.change_parameter(edit.parameter, value, true);
 		}
@@ -487,6 +519,10 @@ fn is_value_character(character: char) -> bool {
 	matches!(character, '0'..='9' | '.' | ',' | '-' | '+' | 'k' | 'K')
 }
 
-fn element_id((key, index): ParameterId, part: &str) -> ElementId {
-	key.element_id(&format!("{index}-{part}"))
+fn element_name((key, index): ParameterId, part: &str) -> SharedString {
+	key.element_name(&format!("{index}-{part}"))
+}
+
+fn element_id(id: ParameterId, part: &str) -> ElementId {
+	element_name(id, part).into()
 }

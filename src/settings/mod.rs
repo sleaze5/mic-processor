@@ -9,11 +9,11 @@ use serde_json::{Map, Value};
 
 use crate::endpoints::{Cable, EndpointId, FrozenVolume};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
-pub use shortcut::{Shortcut, ShortcutError, ShortcutModifiers};
-
 use crate::storage::{
-	Migration, VersionedFile, find_data_directory, deserialize_or_default,
+	Migration, VersionedFile, deserialize_or_default, find_data_directory,
 };
+
+pub use shortcut::{Shortcut, ShortcutError, ShortcutModifiers};
 
 const SETTINGS_VERSION: u32 = 14;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
@@ -143,18 +143,8 @@ fn add_signal_view(mut document: Map<String, Value>) -> Map<String, Value> {
 	document
 }
 
-fn add_default_while_running(mut document: Map<String, Value>) -> Map<String, Value> {
-	document.insert("is_default_while_running".to_owned(), Value::from(false));
-	document
-}
-
-fn add_mute_shortcut(mut document: Map<String, Value>) -> Map<String, Value> {
-	document.insert("mute_shortcut".to_owned(), Value::Null);
-	document
-}
-
-fn add_output_mute(mut document: Map<String, Value>) -> Map<String, Value> {
-	document.insert("is_output_muted".to_owned(), Value::from(false));
+fn add_monitor_volume(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("monitor_volume".to_owned(), Value::from(0.0));
 	document
 }
 
@@ -163,8 +153,18 @@ fn add_full_volume(mut document: Map<String, Value>) -> Map<String, Value> {
 	document
 }
 
-fn add_monitor_volume(mut document: Map<String, Value>) -> Map<String, Value> {
-	document.insert("monitor_volume".to_owned(), Value::from(0.0));
+fn add_default_while_running(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("is_default_while_running".to_owned(), Value::from(false));
+	document
+}
+
+fn add_output_mute(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("is_output_muted".to_owned(), Value::from(false));
+	document
+}
+
+fn add_mute_shortcut(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("mute_shortcut".to_owned(), Value::Null);
 	document
 }
 
@@ -188,19 +188,6 @@ fn add_volumes_before_mute(mut document: Map<String, Value>) -> Map<String, Valu
 	document
 		.insert("volumes_before_mute_percent".to_owned(), Value::Object(Map::new()));
 	document
-}
-
-fn deserialize_volumes<'de, D: Deserializer<'de>>(
-	deserializer: D,
-) -> Result<BTreeMap<EndpointId, f32>, D::Error> {
-	let volumes: BTreeMap<EndpointId, Value> = deserialize_or_default(deserializer)?;
-	Ok(volumes
-		.into_iter()
-		.filter_map(|(endpoint, volume)| {
-			let percent = f32::deserialize(volume).ok()?;
-			Some((endpoint, percent.clamp(0.0, 100.0)))
-		})
-		.collect())
 }
 
 fn add_input_full_volume(mut document: Map<String, Value>) -> Map<String, Value> {
@@ -243,6 +230,19 @@ fn freeze_volumes(mut document: Map<String, Value>) -> Map<String, Value> {
 	}
 	document.remove("is_virtual_microphone_default_while_running");
 	document
+}
+
+fn deserialize_volumes<'de, D: Deserializer<'de>>(
+	deserializer: D,
+) -> Result<BTreeMap<EndpointId, f32>, D::Error> {
+	let volumes: BTreeMap<EndpointId, Value> = deserialize_or_default(deserializer)?;
+	Ok(volumes
+		.into_iter()
+		.filter_map(|(endpoint, volume)| {
+			let percent = f32::deserialize(volume).ok()?;
+			Some((endpoint, percent.clamp(0.0, 100.0)))
+		})
+		.collect())
 }
 
 fn deserialize_frozen<'de, D: Deserializer<'de>>(

@@ -194,7 +194,7 @@ impl Parameter {
 			ParameterKind::Choice(options) => {
 				value.round().clamp(0.0, options.len().saturating_sub(1) as f32)
 			},
-			ParameterKind::Switch => f32::from(value >= 0.5),
+			ParameterKind::Switch => f32::from(is_switched_on(value)),
 		})
 	}
 
@@ -238,7 +238,9 @@ impl Parameter {
 			ParameterKind::Choice(options) => {
 				options.get(option_index(value)).copied().unwrap_or_default().to_owned()
 			},
-			ParameterKind::Switch => if value >= 0.5 { "On" } else { "Off" }.to_owned(),
+			ParameterKind::Switch => {
+				if is_switched_on(value) { "On" } else { "Off" }.to_owned()
+			},
 		}
 	}
 
@@ -291,7 +293,7 @@ impl ParameterValues {
 	}
 
 	pub fn is_on(&self, index: usize) -> bool {
-		self.get(index) >= 0.5
+		is_switched_on(self.get(index))
 	}
 
 	pub fn is_active(&self, index: usize) -> bool {
@@ -337,6 +339,10 @@ impl ParameterValues {
 )]
 pub fn option_index(value: f32) -> usize {
 	value.round() as usize
+}
+
+pub fn is_switched_on(value: f32) -> bool {
+	value >= 0.5
 }
 
 /// Profiles store a value with the decimals that its control shows.

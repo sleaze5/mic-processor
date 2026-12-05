@@ -1,5 +1,7 @@
 use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*};
-use mic_processor::dsp::noise_suppression::allows_low_latency;
+use mic_processor::dsp::noise_suppression::{
+	FRAME_MILLISECONDS, FRAME_SAMPLES, allows_low_latency,
+};
 use mic_processor::engine::{BlockSize, CaptureMode};
 
 use super::controls::{
@@ -85,8 +87,10 @@ impl MainWindow {
 						detail: format!("{:.2} ms", option.duration_milliseconds())
 							.into(),
 						description: if fits_frames {
-							"A multiple of the 480 samples of RNNoise, so Low latency saves 10 ms."
-								.into()
+							format!(
+								"A multiple of the {FRAME_SAMPLES} samples of RNNoise, so Low latency saves {FRAME_MILLISECONDS:.0} ms."
+							)
+							.into()
 						} else {
 							SharedString::default()
 						},

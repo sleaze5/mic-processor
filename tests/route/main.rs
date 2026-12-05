@@ -4,6 +4,7 @@ mod simulation;
 use std::time::Duration;
 
 use mic_processor::engine::{BlockSize, ChannelMix, PROCESSING_SAMPLE_RATE, SampleEncoding};
+
 use simulation::{
 	RouteScenario, SimulatedDevice, amplitude_at, decibels, run_route, sine,
 	tone_frequency,

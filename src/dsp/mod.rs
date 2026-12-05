@@ -1,3 +1,4 @@
+mod atomic_maximum;
 mod biquad;
 mod compressor;
 mod de_esser;
@@ -15,11 +16,15 @@ mod preset;
 mod smoothing;
 mod true_peak_limiter;
 
+pub(crate) use atomic_maximum::AtomicMaximum;
 pub use biquad::{octaves_to_q, q_to_octaves};
 pub use effect_meters::{EffectLevels, EffectMeters};
 pub use effect_state::{EffectKind, EffectState};
 pub use noise_suppression::warm_up_audio_thread;
-pub use parameter::{Parameter, ParameterKind, ParameterValues, Scale, Unit, option_index};
+pub use parameter::{
+	Parameter, ParameterKind, ParameterValues, Scale, Unit, is_switched_on,
+	option_index,
+};
 pub use preset::Preset;
 
 pub trait Effect: Send {
@@ -37,8 +42,18 @@ pub trait Effect: Send {
 
 pub const SAMPLE_RATE_HERTZ: u32 = 48_000;
 const SAMPLE_RATE: f32 = SAMPLE_RATE_HERTZ as f32;
+pub const LOWEST_AUDIBLE_HERTZ: f32 = 20.0;
+pub const HIGHEST_AUDIBLE_HERTZ: f32 = 20_000.0;
+
+// -120 dBFS.
+const FLOOR_LEVEL: f32 = 1e-6;
 
 // `exp` is faster than `powf`.
-fn decibels_to_gain(decibels: f32) -> f32 {
+pub fn decibels_to_gain(decibels: f32) -> f32 {
 	(decibels * (std::f32::consts::LN_10 / 20.0)).exp()
+}
+
+/// Reads a level below -120 dBFS as -120 dBFS.
+pub fn level_decibels(level: f32) -> f32 {
+	20.0 * level.max(FLOOR_LEVEL).log10()
 }

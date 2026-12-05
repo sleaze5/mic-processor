@@ -9,7 +9,6 @@ use super::theme;
 
 const FLOOR_DECIBELS: f32 = -60.0;
 const GRID_DECIBELS: [f32; 3] = [-45.0, -30.0, -15.0];
-const CURVE_STEP_PIXELS: f32 = 2.0;
 
 pub fn transfer_curve(state: EffectState, input_peak: f32) -> Div {
 	div()
@@ -47,11 +46,11 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 		for line in [
 			Bounds {
 				origin: point(place.x, bounds.top()),
-				size: size(px(1.0), bounds.size.height),
+				size: size(theme::LINE_WIDTH, bounds.size.height),
 			},
 			Bounds {
 				origin: point(bounds.left(), place.y),
-				size: size(bounds.size.width, px(1.0)),
+				size: size(bounds.size.width, theme::LINE_WIDTH),
 			},
 		] {
 			window.paint_quad(fill(line, theme::border()));
@@ -60,7 +59,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 }
 
 fn paint_curve(bounds: Bounds<Pixels>, state: &EffectState, window: &mut Window) {
-	let mut path = PathBuilder::stroke(px(2.0));
+	let mut path = PathBuilder::stroke(theme::CURVE_WIDTH);
 	let mut offset = px(0.0);
 	while offset <= bounds.size.width {
 		let input = FLOOR_DECIBELS * (1.0 - offset / bounds.size.width);
@@ -73,7 +72,7 @@ fn paint_curve(bounds: Bounds<Pixels>, state: &EffectState, window: &mut Window)
 		} else {
 			path.line_to(place);
 		}
-		offset += px(CURVE_STEP_PIXELS);
+		offset += theme::CURVE_STEP;
 	}
 	// A path that cannot be built is not painted in this frame.
 	if let Ok(path) = path.build() {

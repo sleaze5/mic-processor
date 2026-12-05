@@ -99,53 +99,53 @@ impl MainWindow {
 		flow_node(node_header("Process", node_facts(rate)))
 			.child(self.render_block_size(window, cx))
 			.child(match self.controller.engine() {
-				Some(engine) => self.render_latency_parts(engine),
+				Some(engine) => latency_parts_view(engine),
 				None => muted_text("The route is not running.").into_any_element(),
 			})
 	}
+}
 
-	fn render_latency_parts(&self, engine: &Engine) -> AnyElement {
-		let latency = engine.latency_parts(self.controller.settings().block_size);
-		let row = |label: &'static str, value: String| {
-			div()
-				.flex()
-				.justify_between()
-				.gap_2()
-				.child(div().text_color(theme::text_muted()).child(label))
-				.child(value)
-		};
+fn latency_parts_view(engine: &Engine) -> AnyElement {
+	let latency = engine.latency_parts();
+	let row = |label: &'static str, value: String| {
 		div()
-			.id("latency-parts")
 			.flex()
-			.flex_col()
-			.gap_0p5()
-			.pt_3()
-			.border_t_1()
-			.border_color(theme::border())
-			.text_xs()
-			.font_family(theme::MONOSPACE_FONT)
-			.tooltip(text_tooltip(
-				"The delay from the input device to the output device. The cable and the recording app add their own buffers",
-			))
-			.child(row("Block", formats::milliseconds(latency.block)))
-			.child(row("Effects", formats::milliseconds(latency.effects)))
-			.child(row("Queue", formats::milliseconds(latency.queue)))
-			.child(row("Resampling", formats::milliseconds(latency.resampling)))
-			.child(row("Devices", formats::milliseconds(latency.device_periods)))
-			.child(
-				row("Latency", formats::milliseconds(latency.total()))
-					.pt_1()
-					.mt_0p5()
-					.border_t_1()
-					.border_color(theme::border())
-					.font_weight(gpui::FontWeight::SEMIBOLD),
-			)
-			.child(row(
-				"Drift",
-				format!("{:+.1} ppm", engine.meters().output().drift_correction_ppm()),
-			))
-			.into_any_element()
-	}
+			.justify_between()
+			.gap_2()
+			.child(div().text_color(theme::text_muted()).child(label))
+			.child(value)
+	};
+	div()
+		.id("latency-parts")
+		.flex()
+		.flex_col()
+		.gap_0p5()
+		.pt_3()
+		.border_t_1()
+		.border_color(theme::border())
+		.text_xs()
+		.font_family(theme::MONOSPACE_FONT)
+		.tooltip(text_tooltip(
+			"The delay from the input device to the output device. The cable and the recording app add their own buffers",
+		))
+		.child(row("Block", formats::milliseconds(latency.block)))
+		.child(row("Effects", formats::milliseconds(latency.effects)))
+		.child(row("Queue", formats::milliseconds(latency.queue)))
+		.child(row("Resampling", formats::milliseconds(latency.resampling)))
+		.child(row("Devices", formats::milliseconds(latency.device_periods)))
+		.child(
+			row("Latency", formats::milliseconds(latency.total()))
+				.pt_1()
+				.mt_0p5()
+				.border_t_1()
+				.border_color(theme::border())
+				.font_weight(gpui::FontWeight::SEMIBOLD),
+		)
+		.child(row(
+			"Drift",
+			format!("{:+.1} ppm", engine.meters().output().drift_correction_ppm()),
+		))
+		.into_any_element()
 }
 
 /// The title of a node and the facts of its signal, such as its format.
@@ -194,7 +194,8 @@ fn connector(direction: Direction, is_flowing: bool) -> AnyElement {
 		.text_sm()
 		.text_color(if is_flowing { theme::accent() } else { theme::text_faint() });
 	match direction {
-		// The column stretches with the nodes, and the arrow lines up with their titles.
+		// The column stretches with the nodes, and the arrow lines up with their
+		// titles.
 		Direction::Across => div()
 			.flex()
 			.flex_col()

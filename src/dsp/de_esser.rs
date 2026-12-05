@@ -1,6 +1,6 @@
 use std::sync::{Arc, LazyLock};
 
-use super::biquad::{Biquad, Coefficients, FilterShape};
+use super::biquad::{BUTTERWORTH_Q, Biquad, Coefficients, FilterShape};
 use super::dynamics::{ReductionGain, decay, follow};
 use super::smoothing::SmoothedValue;
 use super::{
@@ -74,7 +74,6 @@ pub(super) const PRESETS: &[Preset] = &[
 const ATTACK_MILLISECONDS: f32 = 0.5;
 // A power average, because a peak detector reads high frequencies low.
 const AVERAGE_MILLISECONDS: f32 = 5.0;
-const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
 const SHELF_UPDATE_INTERVAL_SAMPLES: usize = 16;
 // -120 dBFS.
 const SILENT_POWER: f32 = 1e-12;

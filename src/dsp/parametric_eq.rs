@@ -1,9 +1,12 @@
 use std::f64::consts::PI;
 use std::sync::{Arc, LazyLock};
 
-use super::biquad::{Biquad, Coefficients, FilterShape, octaves_to_q};
+use super::biquad::{BUTTERWORTH_Q, Biquad, Coefficients, FilterShape, octaves_to_q};
 use super::smoothing::SmoothedValue;
-use super::{Effect, Parameter, ParameterValues, Preset, Unit, decibels_to_gain};
+use super::{
+	Effect, HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ, Parameter, ParameterValues,
+	Preset, Unit, decibels_to_gain,
+};
 
 pub const MAX_BANDS: usize = 16;
 const BAND_TYPES: &[&str] = &[
@@ -27,6 +30,10 @@ const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
 pub const PEAKING: usize = 0;
 const LOW_SHELF: usize = 1;
 const HIGH_SHELF: usize = 2;
+const HIGH_PASS: usize = 3;
+const LOW_PASS: usize = 4;
+const NOTCH: usize = 5;
+const BAND_PASS: usize = 6;
 /// The octaves option of the bandwidth unit.
 pub const OCTAVES: usize = 1;
 const BAND_TYPE_KEYS: &[&str] = &[
@@ -42,12 +49,18 @@ const SLOPES: &[&str] = &["12 dB", "24 dB", "36 dB", "48 dB"];
 const SLOPE_KEYS: &[&str] =
 	&["12_db_per_octave", "24_db_per_octave", "36_db_per_octave", "48_db_per_octave"];
 const MAX_STAGES: usize = 4;
-const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// The Butterworth Q at the 3 decimals of the control.
 const DEFAULT_Q: f32 = 0.707;
 const COEFFICIENT_UPDATE_INTERVAL_SAMPLES: usize = 32;
 // 63% of the way in 10 ms.
 const SMOOTHING_PER_UPDATE: f32 = 0.0645;
+// A smoothed value this close to its goal jumps to it, relative to the goal plus an
+// absolute part for goals near 0.
+const SETTLE_TOLERANCE: f32 = 1e-4;
+// The frequency settles on its own scale, which is logarithmic.
+const FREQUENCY_SETTLE_TOLERANCE: f32 = 1e-3;
+// -180 dB, far below what the graph shows.
+const SILENT_MAGNITUDE: f64 = 1e-9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BandParameter {
@@ -64,6 +77,8 @@ pub enum BandParameter {
 }
 
 pub const PARAMETERS_PER_BAND: usize = 9;
+/// The name of the switch that puts a band in the list.
+pub const IS_USED: &str = "is_used";
 pub const OUTPUT_GAIN: usize = MAX_BANDS * PARAMETERS_PER_BAND;
 
 pub const fn band_parameter(band: usize, parameter: BandParameter) -> usize {
@@ -84,7 +99,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Rumble cut",
 		description: "Removes rumble and handling noise below 80 Hz.",
 		values: &[
-			("band_1_type", 3.0),
+			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 80.0),
 			("band_1_slope", 1.0),
 		],
@@ -93,7 +108,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Voice clarity",
 		description: "Removes rumble, lowers boxy sound at 300 Hz, and adds presence.",
 		values: &[
-			("band_1_type", 3.0),
+			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 80.0),
 			("band_1_slope", 1.0),
 			("band_2_gain_db", -3.0),
@@ -121,7 +136,7 @@ pub(super) const PRESETS: &[Preset] = &[
 		name: "Broadcast",
 		description: "A full and forward voice, without rumble.",
 		values: &[
-			("band_1_type", 3.0),
+			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 90.0),
 			("band_1_slope", 1.0),
 			("band_2_frequency_hz", 200.0),
@@ -155,7 +170,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 	let (band_type, frequency) =
 		DEFAULT_BANDS.get(band).copied().unwrap_or((PEAKING, 1000.0));
 	[
-		Parameter::switch(key("is_used"), "Band", band < DEFAULT_BANDS.len())
+		Parameter::switch(key(IS_USED), "Band", band < DEFAULT_BANDS.len())
 			.described("Adds the band to the equalizer. An unused band costs no processing."),
 		Parameter::switch(key("is_on"), "On", true).described(
 			"Turns the band off without losing its values. A band that is off costs no processing.",
@@ -167,7 +182,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			key("frequency_hz"),
 			"Frequency",
 			Unit::Hertz,
-			(20.0, 20_000.0),
+			(LOWEST_AUDIBLE_HERTZ, HIGHEST_AUDIBLE_HERTZ),
 			frequency,
 		)
 		.logarithmic()
@@ -204,10 +219,7 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 }
 
 pub fn has_gain(band_type: usize) -> bool {
-	matches!(
-		shape_of(band_type),
-		FilterShape::Peaking | FilterShape::LowShelf | FilterShape::HighShelf
-	)
+	shape_of(band_type).has_gain()
 }
 
 pub fn has_slope(band_type: usize) -> bool {
@@ -218,10 +230,10 @@ fn shape_of(band_type: usize) -> FilterShape {
 	match band_type {
 		LOW_SHELF => FilterShape::LowShelf,
 		HIGH_SHELF => FilterShape::HighShelf,
-		3 => FilterShape::HighPass,
-		4 => FilterShape::LowPass,
-		5 => FilterShape::Notch,
-		6 => FilterShape::BandPass,
+		HIGH_PASS => FilterShape::HighPass,
+		LOW_PASS => FilterShape::LowPass,
+		NOTCH => FilterShape::Notch,
+		BAND_PASS => FilterShape::BandPass,
 		_ => FilterShape::Peaking,
 	}
 }
@@ -258,7 +270,7 @@ impl Response {
 
 #[expect(clippy::cast_possible_truncation, reason = "A level in dB fits in f32.")]
 fn to_decibels(magnitude: f64) -> f32 {
-	(20.0 * magnitude.max(1e-9).log10()) as f32
+	(20.0 * magnitude.max(SILENT_MAGNITUDE).log10()) as f32
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -317,11 +329,7 @@ impl BandTarget {
 
 	// At 0 dB the numerator equals the denominator, so the memory stays clear.
 	fn is_identity(&self) -> bool {
-		let FilterKind { shape, .. } = self.kind;
-		matches!(
-			shape,
-			FilterShape::Peaking | FilterShape::LowShelf | FilterShape::HighShelf
-		) && self.gain_decibels == 0.0
+		self.kind.shape.has_gain() && self.gain_decibels == 0.0
 	}
 
 	fn follow(&mut self, target: &Self) -> bool {
@@ -330,10 +338,13 @@ impl BandTarget {
 		}
 		let step = |current: f32, goal: f32| {
 			let next = current + (goal - current) * SMOOTHING_PER_UPDATE;
-			if (goal - next).abs() < goal.abs() * 1e-4 + 1e-4 { goal } else { next }
+			let tolerance = (goal.abs() + 1.0) * SETTLE_TOLERANCE;
+			if (goal - next).abs() < tolerance { goal } else { next }
 		};
 		self.frequency = step(self.frequency.ln(), target.frequency.ln()).exp();
-		if (self.frequency - target.frequency).abs() < target.frequency * 1e-3 {
+		if (self.frequency - target.frequency).abs()
+			< target.frequency * FREQUENCY_SETTLE_TOLERANCE
+		{
 			self.frequency = target.frequency;
 		}
 		self.gain_decibels = step(self.gain_decibels, target.gain_decibels);

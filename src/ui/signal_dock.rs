@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
+use mic_processor::dsp::{HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ};
 use mic_processor::engine::{
 	Engine, Loudness, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails,
 	StreamFormat,
@@ -9,10 +10,10 @@ use mic_processor::settings::SignalView;
 
 use super::controls::{Tone, badge, muted_text, segmented, text_tooltip};
 use super::formats::rate_and_channels;
-use super::meter::{decibel_text, level_bar, level_scale};
+use super::meter::{DisplayedLevel, decibel_text, level_bar, level_scale};
 use super::spectrum::spectrum_view;
-use super::waveform::waveform;
-use super::{DisplayedLevel, MainWindow, formats, theme};
+use super::waveform::{WINDOW_SECONDS, waveform};
+use super::{MainWindow, formats, theme};
 
 const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
 const SIGNAL_VIEW_LABELS: [&str; 2] = ["Waveform", "Spectrum"];
@@ -126,11 +127,16 @@ impl MainWindow {
 		let (graph, graph_tooltip) = match signal_view {
 			SignalView::Waveform => (
 				waveform(&self.waveform),
-				"The last 5 seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed",
+				format!(
+					"The last {WINDOW_SECONDS} seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed"
+				),
 			),
 			SignalView::Spectrum => (
 				spectrum_view(&self.spectrum),
-				"The level of each frequency, from 20 Hz to 20 kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+				format!(
+					"The level of each frequency, from {LOWEST_AUDIBLE_HERTZ} Hz to {} kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+					HIGHEST_AUDIBLE_HERTZ / 1000.0
+				),
 			),
 		};
 		div()
@@ -196,7 +202,7 @@ impl MainWindow {
 		let (underrun_count, overrun_count) =
 			(meters.output().underrun_count(), meters.overrun_count());
 		let dropout_count = underrun_count + overrun_count;
-		let latency = engine.latency_parts(self.controller.settings().block_size);
+		let latency = engine.latency_parts();
 		let latency_text = format!(
 			"Block {}, effects {}, queue {}, resampling {}, and device periods {}. Drift correction {:+.1} ppm. The cable and the recording app add their own buffers",
 			formats::milliseconds(latency.block),
@@ -254,9 +260,7 @@ impl MainWindow {
 					),
 			)
 	}
-}
 
-impl MainWindow {
 	fn render_usage(&self) -> Div {
 		let usage = &self.usage;
 		let app_text = usage.app_share.map_or_else(

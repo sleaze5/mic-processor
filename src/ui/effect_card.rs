@@ -1,4 +1,4 @@
-use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*};
 use mic_processor::dsp::{
 	EffectKind, EffectLevels, EffectState, ParameterKind, noise_suppression,
 };
@@ -11,9 +11,11 @@ use super::controls::{
 use super::effect_drag::drag_strip;
 use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
-use super::meter::{level_bar, level_gain_bar, level_scale, reduction_bar, voice_bar};
+use super::meter::{
+	DisplayedLevel, level_bar, level_gain_bar, level_scale, reduction_bar, voice_bar,
+};
 use super::transfer_curve::transfer_curve;
-use super::{DisplayedLevel, MainWindow, SelectId, icons, theme};
+use super::{MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
 
 const SUMMARY_VALUE_COUNT: usize = 3;
@@ -64,8 +66,12 @@ pub(super) struct EffectView {
 }
 
 impl EffectKey {
+	pub(super) fn element_name(self, part: &str) -> SharedString {
+		format!("effect-{self}-{part}").into()
+	}
+
 	pub(super) fn element_id(self, part: &str) -> ElementId {
-		SharedString::from(format!("effect-{}-{part}", self.number())).into()
+		self.element_name(part).into()
 	}
 }
 
@@ -263,7 +269,7 @@ impl MainWindow {
 		let applied = view.state.applied_preset();
 		let select_id = SelectId::Preset(key);
 		let setup = SelectSetup {
-			id: SharedString::from(format!("effect-{}-preset", key.number())),
+			id: key.element_name("preset"),
 			selected_label: applied.map_or("Custom", |preset| preset.name).into(),
 			selected_detail: None,
 			selected_index: applied.and_then(|applied| {
@@ -353,7 +359,7 @@ fn render_effect_meters(levels: DisplayedEffect, state: &EffectState) -> Div {
 	div()
 		.flex()
 		.flex_col()
-		.gap(px(2.0))
+		.gap(theme::METER_GAP)
 		.child(row("In", level_bar(levels.input)))
 		.child(row("Out", level_bar(levels.output)))
 		.child(row("", level_scale()))

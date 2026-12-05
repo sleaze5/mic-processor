@@ -3,8 +3,9 @@ mod common;
 use std::fs;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use common::TestDirectory;
 use mic_processor::logging::{FILE_LIMIT_BYTES, Log};
+
+use common::TestDirectory;
 
 #[test]
 fn line_holds_the_time_in_utc_the_message_and_quoted_fields() {

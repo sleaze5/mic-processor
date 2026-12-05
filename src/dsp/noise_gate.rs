@@ -2,11 +2,12 @@ use std::sync::{Arc, LazyLock};
 
 use super::dynamics::{
 	DetectorSettings, LevelDetector, LookaheadDelay, OutputLevels, ReductionGain,
-	decay, level_decibels, detector_parameters, follow, level_parameters,
-	lookahead_parameter, to_samples,
+	decay, detector_parameters, follow, level_parameters, lookahead_parameter,
+	to_samples,
 };
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, Preset, Unit, decibels_to_gain,
+	level_decibels,
 };
 
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {

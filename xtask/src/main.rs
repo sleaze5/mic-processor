@@ -14,6 +14,8 @@ Tasks:
   test              Run all tests except the hardware tests
   test --hardware   Run all tests, also the hardware tests that need a microphone and VB-CABLE";
 
+const ONE_TEST_AT_A_TIME_ON_SHARED_AUDIO_DEVICES: &str = "--test-threads=1";
+
 type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
 
 fn main() -> ExitCode {
@@ -67,8 +69,6 @@ fn format(is_check_only: bool) -> Result {
 	run_cargo(&arguments)
 }
 
-const ONE_TEST_AT_A_TIME_ON_SHARED_AUDIO_DEVICES: &str = "--test-threads=1";
-
 fn test(should_include_hardware: bool) -> Result {
 	run_cargo(&["test", "--workspace", "--locked"])?;
 	if should_include_hardware {
@@ -84,7 +84,8 @@ fn test(should_include_hardware: bool) -> Result {
 	Ok(())
 }
 
-// The app builds only for Windows. Another host checks it with the Windows SDK of cargo-xwin.
+// The app builds only for Windows. Another host checks it with the Windows SDK of
+// cargo-xwin.
 fn run_clippy(arguments: &[&str]) -> Result {
 	let clippy: &[&str] = if cfg!(windows) {
 		&["clippy"]

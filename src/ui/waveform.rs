@@ -4,19 +4,17 @@ use gpui::{
 	Bounds, Div, Pixels, Rgba, Window, canvas, div, fill, point, prelude::*, px,
 	relative, size,
 };
+use mic_processor::dsp::decibels_to_gain;
 use mic_processor::engine::{
 	PROCESSING_SAMPLE_RATE, SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan,
 };
 
+use super::controls::plot_label;
 use super::meter::level_fraction;
 use super::theme;
 
 const GRID_DECIBELS: [i16; 3] = [-12, -24, -42];
 pub const WINDOW_SECONDS: f64 = 5.0;
-#[expect(
-	clippy::cast_precision_loss,
-	reason = "The rate and the span length are small integers."
-)]
 const SPANS_PER_SECOND: f64 =
 	PROCESSING_SAMPLE_RATE as f64 / WAVEFORM_SPAN_SAMPLES as f64;
 #[expect(
@@ -61,10 +59,6 @@ impl WaveformHistory {
 		self.received_count += 1;
 	}
 
-	#[expect(
-		clippy::cast_precision_loss,
-		reason = "Counts of spans and block sizes stay far below 2^52."
-	)]
 	pub fn advance(&mut self, seconds: f64, block_size: usize) {
 		let lag_seconds =
 			block_size as f64 / f64::from(PROCESSING_SAMPLE_RATE) + LAG_MARGIN_SECONDS;
@@ -117,17 +111,9 @@ pub fn waveform(history: &WaveformHistory) -> Div {
 	);
 	div().relative().size_full().child(plot.size_full()).children(
 		GRID_DECIBELS.into_iter().map(|decibels| {
-			div()
-				.absolute()
+			plot_label(decibels.to_string())
 				.left_1()
 				.top(relative(0.5 - grid_fraction(decibels) / 2.0))
-				.px_0p5()
-				.rounded_sm()
-				.bg(theme::plot_label_background())
-				.text_size(theme::METER_LABEL_SIZE)
-				.line_height(theme::METER_LABEL_SIZE)
-				.text_color(theme::text_muted())
-				.child(decibels.to_string())
 		}),
 	)
 }
@@ -137,7 +123,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	let paint_line = |offset: Pixels, window: &mut Window| {
 		let line = Bounds {
 			origin: point(bounds.left(), bounds.center().y + offset),
-			size: size(bounds.size.width, px(1.0)),
+			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
 		window.paint_quad(fill(line, theme::border()));
 	};
@@ -150,12 +136,11 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 }
 
 fn grid_fraction(decibels: i16) -> f32 {
-	level_fraction(10_f32.powf(f32::from(decibels) / 20.0))
+	level_fraction(decibels_to_gain(f32::from(decibels)))
 }
 
 // Columns belong to fixed times, so they scroll without shimmer.
 #[expect(
-	clippy::cast_precision_loss,
 	clippy::cast_possible_truncation,
 	clippy::cast_sign_loss,
 	reason = "Widths in device pixels and counts of spans are small positive values."
@@ -186,7 +171,7 @@ fn paint_columns(
 				bounds.center().y - half_height * signed_fraction(range.minimum);
 			let quad = Bounds {
 				origin: point(column_left(column), top),
-				size: size(column_width, (bottom - top).max(px(1.0))),
+				size: size(column_width, (bottom - top).max(theme::LINE_WIDTH)),
 			};
 			window.paint_quad(fill(
 				quad,

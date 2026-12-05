@@ -12,9 +12,8 @@ use super::controls::{
 	muted_text, segmented, select, toned_text,
 };
 use super::text_field::{TextField, TextFieldEvent};
-use crate::app::{ExportScope, ImportSource, RouteController};
-
 use super::{EffectPanels, MainWindow, SelectId, icons, theme};
+use crate::app::{ExportScope, ImportSource, RouteController};
 
 #[derive(Clone, Copy)]
 enum ProfileAction {

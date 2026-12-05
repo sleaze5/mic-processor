@@ -2,8 +2,10 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use super::PROCESSING_SAMPLE_RATE;
 
-// 2 ms, finer than one column of a wide dock.
-pub const WAVEFORM_SPAN_SAMPLES: usize = 96;
+// Finer than one column of a wide dock.
+const SPAN_MILLISECONDS: usize = 2;
+pub const WAVEFORM_SPAN_SAMPLES: usize =
+	PROCESSING_SAMPLE_RATE as usize * SPAN_MILLISECONDS / 1000;
 const QUEUE_CAPACITY_SPANS: usize =
 	PROCESSING_SAMPLE_RATE as usize / WAVEFORM_SPAN_SAMPLES;
 

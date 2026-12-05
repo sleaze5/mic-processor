@@ -23,13 +23,12 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::w;
 
+use super::route::{RESAMPLER_DELAY_FRAMES, frames_duration};
 use super::{
-	BlockSize, CaptureMode, CaptureProcessor, ChannelMix, RenderProcessor,
-	RouteControls, RouteError, RouteMeters, RouteParameters, SampleEncoding,
-	StreamFormat, create_route,
+	BlockSize, CaptureMode, CaptureProcessor, ChannelMix, PROCESSING_SAMPLE_RATE,
+	RenderProcessor, RouteControls, RouteError, RouteMeters, RouteParameters,
+	SampleEncoding, StreamFormat, create_route,
 };
-use super::PROCESSING_SAMPLE_RATE;
-use super::route::RESAMPLER_DELAY_FRAMES;
 use crate::dsp::warm_up_audio_thread;
 use crate::endpoints::EndpointId;
 
@@ -54,6 +53,7 @@ pub struct RouteDetails {
 	pub output_format: StreamFormat,
 	pub capture_period_frames: usize,
 	pub render_period_frames: usize,
+	pub block_size: BlockSize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,18 +106,16 @@ impl Engine {
 		)?;
 		let capture_stream = capture.wait_until_opened()?;
 		let render_stream = render.wait_until_opened()?;
-		let channel_count = capture_stream.format.channel_count;
 		let processing = create_route(&RouteParameters {
 			input_format: capture_stream.format,
 			output_format: render_stream.format,
 			capture_period_frames: capture_stream.period_frames,
 			render_period_frames: render_stream.period_frames,
 			block_size: route.block_size,
-			channel_mix: route
-				.channel_mix
-				.clone()
-				.filter(|mix| mix.channel_count() == channel_count)
-				.unwrap_or_else(|| ChannelMix::equal(channel_count)),
+			channel_mix: ChannelMix::saved_or_equal(
+				route.channel_mix.as_ref(),
+				capture_stream.format.channel_count,
+			),
 			is_output_muted: route.is_output_muted,
 		})?;
 		capture.run(processing.capture)?;
@@ -132,6 +130,7 @@ impl Engine {
 				output_format: render_stream.format,
 				capture_period_frames: capture_stream.period_frames,
 				render_period_frames: render_stream.period_frames,
+				block_size: route.block_size,
 			},
 			failure,
 			monitor: None,
@@ -181,34 +180,29 @@ impl Engine {
 		self.details
 	}
 
-	pub fn latency_parts(&self, block_size: BlockSize) -> LatencyParts {
+	pub fn latency_parts(&self) -> LatencyParts {
 		let details = self.details;
 		let input_rate = details.input_format.sample_rate;
 		let output_rate = details.output_format.sample_rate;
 		let input_resampling = if input_rate == PROCESSING_SAMPLE_RATE {
 			Duration::ZERO
 		} else {
-			frames_to_duration(RESAMPLER_DELAY_FRAMES, input_rate)
+			frames_duration(RESAMPLER_DELAY_FRAMES, input_rate)
 		};
 		LatencyParts {
-			block: frames_to_duration(
-				block_size.sample_count(),
+			block: frames_duration(
+				details.block_size.sample_count(),
 				PROCESSING_SAMPLE_RATE,
 			),
-			effects: frames_to_duration(
+			effects: frames_duration(
 				self.controls.chain().latency_samples(),
 				PROCESSING_SAMPLE_RATE,
 			),
 			queue: self.meters.output().queue_latency(),
 			resampling: input_resampling
-				+ frames_to_duration(RESAMPLER_DELAY_FRAMES, PROCESSING_SAMPLE_RATE),
-			device_periods: frames_to_duration(
-				details.capture_period_frames,
-				input_rate,
-			) + frames_to_duration(
-				details.render_period_frames,
-				output_rate,
-			),
+				+ frames_duration(RESAMPLER_DELAY_FRAMES, PROCESSING_SAMPLE_RATE),
+			device_periods: frames_duration(details.capture_period_frames, input_rate)
+				+ frames_duration(details.render_period_frames, output_rate),
 		}
 	}
 
@@ -227,10 +221,6 @@ impl Engine {
 
 fn read_failure(failure: &Mutex<Option<EngineError>>) -> Option<EngineError> {
 	failure.lock().ok().and_then(|failure| failure.clone())
-}
-
-fn frames_to_duration(frames: usize, sample_rate: u32) -> Duration {
-	Duration::from_secs_f64(frames as f64 / f64::from(sample_rate))
 }
 
 #[derive(Default)]
@@ -263,7 +253,8 @@ impl StreamThreads {
 					{
 						Ok(stream) => stream,
 						Err(error) => {
-							// If the send fails, the closed channel still stops the engine.
+							// If the send fails, the closed channel still stops the
+							// engine.
 							let error = EngineError::from_wasapi(role, error);
 							let _ = opened_sender.send(Err(error));
 							return;

@@ -19,6 +19,14 @@ impl ChannelMix {
 		Self { weights: vec![Self::MAX_WEIGHT / channel_count as f32; channel_count] }
 	}
 
+	/// Falls back to an equal mix when the saved mix has another channel count.
+	pub fn saved_or_equal(saved: Option<&Self>, channel_count: usize) -> Self {
+		saved
+			.filter(|mix| mix.channel_count() == channel_count)
+			.cloned()
+			.unwrap_or_else(|| Self::equal(channel_count))
+	}
+
 	pub fn single_channel(channel_index: usize, channel_count: usize) -> Self {
 		let mut weights = vec![0.0; channel_count];
 		weights[channel_index] = Self::MAX_WEIGHT;
@@ -86,7 +94,7 @@ impl SharedChannelMix {
 		self.gains.len()
 	}
 
-	// `mix` must have the same channel count.
+	/// `mix` must have the same channel count.
 	pub fn store(&self, mix: &ChannelMix) {
 		for (slot, gain) in self.gains.iter().zip(mix.gains()) {
 			slot.store(gain.to_bits(), Ordering::Relaxed);

@@ -82,13 +82,13 @@ fn microphone_reaches_the_virtual_microphone_only_while_the_route_runs() {
 		.expect("VB-CABLE is installed");
 	let input = find_test_input(&endpoints);
 	let virtual_microphone =
-		cable.virtual_microphone.clone().expect("VB-CABLE has a virtual microphone");
+		cable.virtual_microphone.expect("VB-CABLE has a virtual microphone");
 	assert_ne!(input, virtual_microphone, "select a physical microphone");
 
 	let engine = Engine::start(&EngineRoute {
 		input,
 		capture_mode: CaptureMode::SharedRaw,
-		output: cable.output.clone(),
+		output: cable.output,
 		block_size: BlockSize::default(),
 		channel_mix: None,
 		is_output_muted: false,

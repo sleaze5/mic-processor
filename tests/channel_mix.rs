@@ -30,6 +30,15 @@ fn equal_mix_shares_every_channel() {
 }
 
 #[test]
+fn saved_mix_is_kept_only_for_its_channel_count() {
+	let saved = ChannelMix::single_channel(1, 2);
+
+	assert_eq!(ChannelMix::saved_or_equal(Some(&saved), 2), saved);
+	assert_eq!(ChannelMix::saved_or_equal(Some(&saved), 4), ChannelMix::equal(4));
+	assert_eq!(ChannelMix::saved_or_equal(None, 1), ChannelMix::equal(1));
+}
+
+#[test]
 fn single_channel_mix_takes_only_that_channel() {
 	let right_only = ChannelMix::single_channel(1, 2);
 

@@ -6,10 +6,10 @@ use mic_processor::engine::{
 	SPECTRUM_BINS, SPECTRUM_FLOOR_DECIBELS, Spectrum, bin_frequency,
 };
 
+use super::controls::plot_label;
+use super::frequency_scale::{frequency_at, frequency_fraction, paint_frequency_lines};
 use super::theme;
 
-const LOWEST_HERTZ: f32 = 20.0;
-const HIGHEST_HERTZ: f32 = 20_000.0;
 const LOWEST_DECIBELS: f32 = -90.0;
 const GRID_HERTZ: [f32; 9] =
 	[50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0, 20_000.0];
@@ -18,7 +18,6 @@ const LABELED_HERTZ: [(f32, &str); 3] =
 const GRID_DECIBELS: [f32; 3] = [-24.0, -48.0, -72.0];
 const FALL_DECIBELS_PER_SECOND: f32 = 40.0;
 const HELD_FALL_DECIBELS_PER_SECOND: f32 = 10.0;
-const POINT_STEP_PIXELS: f32 = 2.0;
 
 pub struct DisplayedSpectrum {
 	mixed_input: Vec<f32>,
@@ -80,40 +79,21 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 			paint_line(bounds, &levels.held_output, theme::accent(), window);
 		},
 	);
-	let label = |text: &'static str| {
-		div()
-			.absolute()
-			.px_0p5()
-			.rounded_sm()
-			.bg(theme::plot_label_background())
-			.text_size(theme::METER_LABEL_SIZE)
-			.line_height(theme::METER_LABEL_SIZE)
-			.text_color(theme::text_muted())
-			.child(text)
-	};
 	div()
 		.relative()
 		.size_full()
 		.child(plot.size_full())
 		.children(LABELED_HERTZ.into_iter().map(|(frequency, text)| {
-			label(text)
+			plot_label(text)
 				.bottom_0p5()
 				.left(relative(frequency_fraction(frequency)))
 				.ml_1()
 		}))
 		.children(GRID_DECIBELS.into_iter().zip(["-24", "-48", "-72"]).map(
 			|(decibels, text)| {
-				label(text).left_1().top(relative(level_fraction(decibels)))
+				plot_label(text).left_1().top(relative(level_fraction(decibels)))
 			},
 		))
-}
-
-fn frequency_fraction(frequency: f32) -> f32 {
-	(frequency / LOWEST_HERTZ).ln() / (HIGHEST_HERTZ / LOWEST_HERTZ).ln()
-}
-
-fn frequency_at(fraction: f32) -> f32 {
-	LOWEST_HERTZ * (HIGHEST_HERTZ / LOWEST_HERTZ).powf(fraction)
 }
 
 fn level_fraction(decibels: f32) -> f32 {
@@ -123,7 +103,6 @@ fn level_fraction(decibels: f32) -> f32 {
 #[expect(
 	clippy::cast_possible_truncation,
 	clippy::cast_sign_loss,
-	clippy::cast_precision_loss,
 	reason = "Bin positions are small positive values."
 )]
 fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {
@@ -145,17 +124,18 @@ fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {
 
 fn curve_points(bounds: Bounds<Pixels>, levels: &[f32]) -> Vec<gpui::Point<Pixels>> {
 	let width = f32::from(bounds.size.width);
+	let step = f32::from(theme::CURVE_STEP);
 	let mut points = Vec::new();
 	let mut offset = 0.0;
 	while offset <= width {
 		let low = frequency_at(offset / width);
-		let high = frequency_at(((offset + POINT_STEP_PIXELS) / width).min(1.0));
+		let high = frequency_at(((offset + step) / width).min(1.0));
 		let level = level_between(levels, low, high);
 		points.push(point(
 			bounds.left() + px(offset),
 			bounds.top() + bounds.size.height * level_fraction(level),
 		));
-		offset += POINT_STEP_PIXELS;
+		offset += step;
 	}
 	points
 }
@@ -185,7 +165,7 @@ fn paint_line(
 	color: Rgba,
 	window: &mut Window,
 ) {
-	let mut path = PathBuilder::stroke(px(1.0));
+	let mut path = PathBuilder::stroke(theme::LINE_WIDTH);
 	for (index, point) in curve_points(bounds, levels).into_iter().enumerate() {
 		if index == 0 {
 			path.move_to(point);
@@ -199,23 +179,14 @@ fn paint_line(
 }
 
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
-	for frequency in GRID_HERTZ {
-		let line = Bounds {
-			origin: point(
-				bounds.left() + bounds.size.width * frequency_fraction(frequency),
-				bounds.top(),
-			),
-			size: size(px(1.0), bounds.size.height),
-		};
-		window.paint_quad(fill(line, theme::border()));
-	}
+	paint_frequency_lines(bounds, GRID_HERTZ, window);
 	for decibels in GRID_DECIBELS {
 		let line = Bounds {
 			origin: point(
 				bounds.left(),
 				bounds.top() + bounds.size.height * level_fraction(decibels),
 			),
-			size: size(bounds.size.width, px(1.0)),
+			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
 		window.paint_quad(fill(line, theme::border()));
 	}

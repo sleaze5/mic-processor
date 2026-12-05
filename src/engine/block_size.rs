@@ -1,8 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::PROCESSING_SAMPLE_RATE;
-
-const RNNOISE_FRAME_SAMPLES: usize = 480;
+use crate::dsp::noise_suppression;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(into = "usize")]
@@ -43,7 +42,7 @@ impl BlockSize {
 
 impl Default for BlockSize {
 	fn default() -> Self {
-		Self(RNNOISE_FRAME_SAMPLES)
+		Self(noise_suppression::FRAME_SAMPLES)
 	}
 }
 

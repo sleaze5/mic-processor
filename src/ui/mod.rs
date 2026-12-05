@@ -7,6 +7,7 @@ mod effect_card;
 mod effect_drag;
 mod equalizer_editor;
 mod formats;
+mod frequency_scale;
 mod icons;
 mod keyboard;
 mod meter;
@@ -37,21 +38,23 @@ use gpui::{
 	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
 	point, prelude::*, px, relative, size,
 };
-use mic_processor::engine::{SignalLevel, Spectra};
+use mic_processor::engine::Spectra;
 use mic_processor::settings::SignalView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
-use crate::startup;
 use crate::app::{Microphone, RouteController, RouteStatus};
 use crate::chain_editor::EffectKey;
+use crate::native_window::NativeWindow;
 use crate::shortcut_hook::ShortcutHook;
-use crate::tray::{Tray, WindowHandle};
-use mute_shortcut::ShortcutRecorder;
+use crate::startup;
+use crate::tray::Tray;
 use controls::{OpenMenu, SelectEvent};
 use effect_card::DisplayedEffect;
 use equalizer_editor::BandId;
 use keyboard::KeyboardNavigation;
+use meter::DisplayedLevel;
+use mute_shortcut::ShortcutRecorder;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
 use signal_dock::UsageReadout;
@@ -62,14 +65,11 @@ use waveform::WaveformHistory;
 const POLL_INTERVAL: Duration = Duration::from_millis(33);
 // A window that drew a frame this recently draws the next one on its own.
 const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
-const PEAK_FALL_DECIBELS_PER_SECOND: f32 = 20.0;
-const RMS_TIME_CONSTANT_SECONDS: f32 = 0.1;
-const PEAK_HOLD_SECONDS: f32 = 1.5;
-const CLIP_HOLD_SECONDS: f32 = 2.0;
 
 // Fits the input and output cards side by side.
 const DEFAULT_WINDOW_WIDTH: Pixels = px(960.0);
 const DEFAULT_WINDOW_HEIGHT: Pixels = px(900.0);
+const MIN_WINDOW_SIZE: Pixels = px(560.0);
 // Leaves room for the taskbar on a small display.
 const DISPLAY_MARGIN: Pixels = px(96.0);
 
@@ -85,7 +85,7 @@ pub fn run() {
 			window_bounds: Some(WindowBounds::Windowed(bounds)),
 			show: is_shown,
 			focus: is_shown,
-			window_min_size: Some(size(px(560.0), px(560.0))),
+			window_min_size: Some(size(MIN_WINDOW_SIZE, MIN_WINDOW_SIZE)),
 			titlebar: Some(TitlebarOptions {
 				title: Some(mic_processor::metadata::DISPLAY_NAME.into()),
 				appears_transparent: true,
@@ -110,16 +110,16 @@ pub fn run() {
 	});
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "the scale is from 1 to 2.25")]
+#[expect(clippy::cast_possible_truncation, reason = "The scale is from 1 to 2.25.")]
 fn windows_text_scale() -> f32 {
 	UISettings::new()
 		.and_then(|settings| settings.TextScaleFactor())
 		.map_or(1.0, |scale| scale as f32)
 }
 
-fn native_handle(window: &Window) -> Option<WindowHandle> {
+fn native_window(window: &Window) -> Option<NativeWindow> {
 	match HasWindowHandle::window_handle(window).ok()?.as_raw() {
-		RawWindowHandle::Win32(handle) => Some(WindowHandle(handle.hwnd.get())),
+		RawWindowHandle::Win32(handle) => Some(NativeWindow(handle.hwnd.get())),
 		_ => None,
 	}
 }
@@ -135,48 +135,6 @@ enum SelectId {
 	Profile,
 	Preset(EffectKey),
 	Parameter(ParameterId),
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct DisplayedLevel {
-	peak: f32,
-	rms: f32,
-	held_peak: f32,
-	hold_seconds_left: f32,
-	clip_seconds_left: f32,
-}
-
-impl DisplayedLevel {
-	fn follow(self, measured: SignalLevel, seconds: f32) -> Self {
-		let peak_fall = decibels_to_factor(-PEAK_FALL_DECIBELS_PER_SECOND * seconds);
-		let (held_peak, hold_seconds_left) = if measured.peak >= self.held_peak {
-			(measured.peak, PEAK_HOLD_SECONDS)
-		} else if self.hold_seconds_left > 0.0 {
-			(self.held_peak, self.hold_seconds_left - seconds)
-		} else {
-			(self.held_peak * peak_fall, 0.0)
-		};
-		let rms_share = 1.0 - (-seconds / RMS_TIME_CONSTANT_SECONDS).exp();
-		Self {
-			held_peak,
-			hold_seconds_left,
-			peak: measured.peak.max(self.peak * peak_fall),
-			rms: self.rms + (measured.rms - self.rms) * rms_share,
-			clip_seconds_left: if measured.peak >= 1.0 {
-				CLIP_HOLD_SECONDS
-			} else {
-				(self.clip_seconds_left - seconds).max(0.0)
-			},
-		}
-	}
-
-	fn is_clipping(self) -> bool {
-		self.clip_seconds_left > 0.0
-	}
-}
-
-fn decibels_to_factor(decibels: f32) -> f32 {
-	10_f32.powf(decibels / 20.0)
 }
 
 #[derive(Default)]
@@ -204,7 +162,7 @@ struct MainWindow {
 	spectrum: DisplayedSpectrum,
 	usage: UsageReadout,
 	last_frame: Option<Instant>,
-	native_handle: Option<WindowHandle>,
+	native_window: Option<NativeWindow>,
 	open_menu: Option<(SelectId, OpenMenu)>,
 	focus_before_menu: Option<FocusHandle>,
 	content_scroll: ScrollHandle,
@@ -233,17 +191,17 @@ struct MainWindow {
 
 impl MainWindow {
 	fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-		let main_window_handle = native_handle(window);
-		let tray = main_window_handle.and_then(Tray::start);
+		let native_main_window = native_window(window);
+		let tray = native_main_window.and_then(Tray::start);
 		if tray.is_some()
-			&& let Some(handle) = main_window_handle
+			&& let Some(handle) = native_main_window
 		{
 			window.on_window_should_close(cx, move |_, _| {
 				handle.hide();
 				false
 			});
 		}
-		let refresh = Self::start_refresh(main_window_handle, cx);
+		let refresh = Self::start_refresh(native_main_window, cx);
 		window.set_rem_size(px(theme::BASE_TEXT_SIZE * windows_text_scale()));
 		let installed_fonts = window.text_system().all_font_names();
 		let icon_font = icons::FONTS
@@ -290,7 +248,7 @@ impl MainWindow {
 			spectrum: DisplayedSpectrum::new(),
 			usage: UsageReadout::new(),
 			last_frame: None,
-			native_handle: main_window_handle,
+			native_window: native_main_window,
 			open_menu: None,
 			focus_before_menu: None,
 			content_scroll,
@@ -320,7 +278,7 @@ impl MainWindow {
 	}
 
 	fn start_refresh(
-		main_window_handle: Option<WindowHandle>,
+		native_main_window: Option<NativeWindow>,
 		cx: &Context<Self>,
 	) -> Task<()> {
 		cx.spawn(async move |this, cx| {
@@ -350,20 +308,17 @@ impl MainWindow {
 					}
 					main_window.usage.follow(main_window.controller.engine());
 					let is_shown =
-						main_window_handle.is_none_or(WindowHandle::is_shown);
+						native_main_window.is_none_or(NativeWindow::is_shown);
 					main_window.follow_signal_view(is_shown);
 					if main_window.controller.poll() {
 						main_window.take_waveform_spans();
-						// A window that draws frames draws the next one on its own.
-						if main_window_handle.is_none_or(WindowHandle::is_shown)
-							&& !main_window.is_drawing_frames()
-						{
+						if is_shown && !main_window.is_drawing_frames() {
 							cx.notify();
 						}
 					}
 					let is_muted = main_window.controller.is_output_muted();
 					let is_visible =
-						main_window_handle.is_some_and(WindowHandle::is_visible);
+						native_main_window.is_some_and(NativeWindow::is_visible);
 					if badged_window.replace((is_muted, is_visible))
 						!= Some((is_muted, is_visible))
 						&& let Some(tray) = &main_window.tray
@@ -414,7 +369,7 @@ impl MainWindow {
 		self.last_frame = Some(now);
 		self.update_signals(seconds);
 		if self.controller.engine().is_some()
-			&& self.native_handle.is_none_or(WindowHandle::is_shown)
+			&& self.native_window.is_none_or(NativeWindow::is_shown)
 		{
 			window.request_animation_frame();
 		}

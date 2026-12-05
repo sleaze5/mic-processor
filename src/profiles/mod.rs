@@ -7,8 +7,12 @@ use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::dsp::parametric_eq::{MAX_BANDS, OUTPUT_GAIN, PARAMETERS_PER_BAND, band_key};
-use crate::dsp::{EffectKind, EffectState, Parameter, ParameterKind, option_index};
+use crate::dsp::parametric_eq::{
+	IS_USED, MAX_BANDS, OUTPUT_GAIN, PARAMETERS_PER_BAND, band_key,
+};
+use crate::dsp::{
+	EffectKind, EffectState, Parameter, ParameterKind, is_switched_on, option_index,
+};
 use crate::engine::ChannelMix;
 use crate::storage::{Migration, deserialize_or_default};
 
@@ -25,7 +29,6 @@ const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
 	nest_equalizer_bands,
 	move_channel_mix_to_settings,
 ];
-const IS_USED: &str = "is_used";
 /// Before version 5, a band without its switch had the default, which used the
 /// first 4 bands.
 const DEFAULT_BAND_COUNT_BEFORE_VERSION_5: usize = 4;
@@ -212,7 +215,7 @@ enum StoredValue {
 impl StoredValue {
 	fn new(parameter: &Parameter, value: f32) -> Self {
 		match parameter.kind {
-			ParameterKind::Switch => Self::Switch(value >= 0.5),
+			ParameterKind::Switch => Self::Switch(is_switched_on(value)),
 			ParameterKind::Choice(_) => parameter
 				.option_keys
 				.get(option_index(value))
@@ -240,7 +243,7 @@ impl Serialize for ProfileEffect {
 				.filter(|band| {
 					self.parameters
 						.get(&band_key(*band, IS_USED))
-						.is_some_and(|value| *value >= 0.5)
+						.is_some_and(|value| is_switched_on(*value))
 				})
 				.map(|band| {
 					let first = band * PARAMETERS_PER_BAND;
@@ -291,12 +294,6 @@ fn negate_gate_hysteresis(mut document: Map<String, Value>) -> Map<String, Value
 
 fn add_channel_mix(mut document: Map<String, Value>) -> Map<String, Value> {
 	document.insert("channel_mix".to_owned(), Value::Null);
-	document
-}
-
-/// The settings hold the channel mix from version 6. The old mix stays in the file
-/// until the app moves it, because the settings are a different file.
-fn move_channel_mix_to_settings(document: Map<String, Value>) -> Map<String, Value> {
 	document
 }
 
@@ -377,5 +374,11 @@ fn nest_equalizer_bands(mut document: Map<String, Value>) -> Map<String, Value> 
 			effect.insert("bands".to_owned(), Value::Array(bands));
 		}
 	}
+	document
+}
+
+/// The settings hold the channel mix from version 6. The old mix stays in the file
+/// until the app moves it, because the settings are a different file.
+fn move_channel_mix_to_settings(document: Map<String, Value>) -> Map<String, Value> {
 	document
 }

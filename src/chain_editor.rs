@@ -1,3 +1,5 @@
+use std::fmt;
+
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::{ChainController, ChainError, ChannelMix, EffectId};
 use mic_processor::profiles::{
@@ -7,9 +9,9 @@ use mic_processor::profiles::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectKey(u64);
 
-impl EffectKey {
-	pub fn number(self) -> u64 {
-		self.0
+impl fmt::Display for EffectKey {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		self.0.fmt(formatter)
 	}
 }
 

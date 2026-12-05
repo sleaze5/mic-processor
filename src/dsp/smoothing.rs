@@ -1,11 +1,13 @@
-// 20 ms at 48 kHz.
-const RAMP_SAMPLES: u16 = 960;
+use super::SAMPLE_RATE_HERTZ;
+
+const RAMP_MILLISECONDS: u32 = 20;
+const RAMP_SAMPLES: u32 = SAMPLE_RATE_HERTZ * RAMP_MILLISECONDS / 1000;
 
 pub(crate) struct SmoothedValue {
 	current: f32,
 	target: f32,
 	step: f32,
-	remaining_samples: u16,
+	remaining_samples: u32,
 }
 
 impl SmoothedValue {
@@ -23,7 +25,7 @@ impl SmoothedValue {
 		}
 		self.target = target;
 		self.remaining_samples = RAMP_SAMPLES;
-		self.step = (target - self.current) / f32::from(RAMP_SAMPLES);
+		self.step = (target - self.current) / RAMP_SAMPLES as f32;
 	}
 
 	pub fn next(&mut self) -> f32 {
