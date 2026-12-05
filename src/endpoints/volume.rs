@@ -60,8 +60,7 @@ impl EndpointVolume {
 			ChangeFlag { is_changed: Arc::clone(&is_changed), ignores_app: false }
 				.into();
 		// SAFETY: The volume holds the callback until drop unregisters it.
-		unsafe { volume.RegisterControlChangeNotify(&callback) }
-			.map_err(wasapi::WasapiError::from)?;
+		unsafe { volume.RegisterControlChangeNotify(&callback) }?;
 		let mut endpoint_volume = Self {
 			endpoint: endpoint.clone(),
 			frozen,
@@ -92,17 +91,13 @@ impl EndpointVolume {
 		volume_scalar: f32,
 	) -> Result<(), EndpointListError> {
 		let volume_scalar = volume_scalar.clamp(0.0, 1.0);
-		// SAFETY: The interface is valid while `self` lives.
-		unsafe { self.volume.SetMasterVolumeLevelScalar(volume_scalar, &APP_CONTEXT) }
-			.map_err(wasapi::WasapiError::from)?;
+		set_volume_scalar(&self.volume, volume_scalar)?;
 		self.state.volume_scalar = volume_scalar;
 		Ok(())
 	}
 
 	pub fn set_muted(&mut self, is_muted: bool) -> Result<(), EndpointListError> {
-		// SAFETY: The interface is valid while `self` lives.
-		unsafe { self.volume.SetMute(is_muted, &APP_CONTEXT) }
-			.map_err(wasapi::WasapiError::from)?;
+		set_mute(&self.volume, is_muted)?;
 		self.state.is_muted = is_muted;
 		Ok(())
 	}
@@ -174,15 +169,13 @@ impl MuteKeeper {
 	pub fn start(endpoint: &EndpointId) -> Result<Self, EndpointListError> {
 		let volume = activate_volume(endpoint)?;
 		// SAFETY: The interface is valid in this scope.
-		let volume_before = unsafe { volume.GetMasterVolumeLevelScalar() }
-			.map_err(wasapi::WasapiError::from)?;
+		let volume_before = unsafe { volume.GetMasterVolumeLevelScalar() }?;
 		let is_changed = Arc::new(AtomicBool::new(false));
 		let callback: IAudioEndpointVolumeCallback =
 			ChangeFlag { is_changed: Arc::clone(&is_changed), ignores_app: true }
 				.into();
 		// SAFETY: The volume holds the callback until drop unregisters it.
-		unsafe { volume.RegisterControlChangeNotify(&callback) }
-			.map_err(wasapi::WasapiError::from)?;
+		unsafe { volume.RegisterControlChangeNotify(&callback) }?;
 		let keeper = Self {
 			endpoint: endpoint.clone(),
 			volume,
@@ -224,13 +217,8 @@ impl MuteKeeper {
 	}
 
 	fn silence(&self) -> Result<(), EndpointListError> {
-		// SAFETY: The interface is valid while `self` lives.
-		unsafe { self.volume.SetMasterVolumeLevelScalar(0.0, &APP_CONTEXT) }
-			.map_err(wasapi::WasapiError::from)?;
-		// SAFETY: As above.
-		unsafe { self.volume.SetMute(true, &APP_CONTEXT) }
-			.map_err(wasapi::WasapiError::from)?;
-		Ok(())
+		set_volume_scalar(&self.volume, 0.0)?;
+		set_mute(&self.volume, true)
 	}
 }
 
@@ -249,14 +237,28 @@ pub fn unmute_endpoint(
 ) -> Result<(), EndpointListError> {
 	let volume = activate_volume(endpoint)?;
 	if let Some(volume_scalar) = volume_scalar {
-		let volume_scalar = volume_scalar.clamp(0.0, 1.0);
-		// SAFETY: The interface is valid in this scope.
-		unsafe { volume.SetMasterVolumeLevelScalar(volume_scalar, &APP_CONTEXT) }
-			.map_err(wasapi::WasapiError::from)?;
+		set_volume_scalar(&volume, volume_scalar.clamp(0.0, 1.0))?;
 	}
-	// SAFETY: As above.
-	unsafe { volume.SetMute(false, &APP_CONTEXT) }
-		.map_err(wasapi::WasapiError::from)?;
+	set_mute(&volume, false)
+}
+
+/// Marks the change as the app's own.
+fn set_volume_scalar(
+	volume: &IAudioEndpointVolume,
+	volume_scalar: f32,
+) -> Result<(), EndpointListError> {
+	// SAFETY: The caller holds the interface for the duration of the call.
+	unsafe { volume.SetMasterVolumeLevelScalar(volume_scalar, &APP_CONTEXT) }?;
+	Ok(())
+}
+
+/// Marks the change as the app's own.
+fn set_mute(
+	volume: &IAudioEndpointVolume,
+	is_muted: bool,
+) -> Result<(), EndpointListError> {
+	// SAFETY: The caller holds the interface for the duration of the call.
+	unsafe { volume.SetMute(is_muted, &APP_CONTEXT) }?;
 	Ok(())
 }
 
@@ -265,12 +267,7 @@ fn activate_volume(
 ) -> Result<IAudioEndpointVolume, EndpointListError> {
 	let device = create_enumerator()?.get_device(endpoint.as_str())?;
 	// SAFETY: The device outlives the call. Every endpoint has this interface.
-	let volume = unsafe {
-		device
-			.as_immdevice()
-			.Activate(CLSCTX_ALL, None)
-			.map_err(wasapi::WasapiError::from)?
-	};
+	let volume = unsafe { device.as_immdevice().Activate(CLSCTX_ALL, None) }?;
 	Ok(volume)
 }
 

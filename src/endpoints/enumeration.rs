@@ -75,6 +75,12 @@ impl From<WasapiError> for EndpointListError {
 	}
 }
 
+impl From<windows::core::Error> for EndpointListError {
+	fn from(error: windows::core::Error) -> Self {
+		Self(WasapiError::from(error))
+	}
+}
+
 impl fmt::Display for EndpointListError {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		formatter.write_str("Could not list the audio devices. Try again.")

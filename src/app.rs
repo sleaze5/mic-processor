@@ -286,7 +286,10 @@ impl RouteController {
 		let names: Vec<String> = failed
 			.iter()
 			.map(|(endpoint, error)| {
-				self.log("could not change the mute", &[("error", error)]);
+				self.log(
+					"could not change the mute",
+					&[("error", &format!("{error:?}"))],
+				);
 				self.endpoint(Some(endpoint)).map_or_else(
 					|| "the output device".to_owned(),
 					|endpoint| endpoint.name.clone(),
@@ -331,7 +334,10 @@ impl RouteController {
 			volume.set_volume_scalar(percent / 100.0)
 		});
 		if let Some(Err(error)) = outcome {
-			self.log("could not change the volume", &[("error", &error)]);
+			self.log(
+				"could not change the volume",
+				&[("error", &format!("{error:?}"))],
+			);
 		}
 		if is_final {
 			self.save_settings();
@@ -350,7 +356,10 @@ impl RouteController {
 			volume.set_muted(is_muted)
 		});
 		if let Some(Err(error)) = outcome {
-			self.log("could not change the windows mute", &[("error", &error)]);
+			self.log(
+				"could not change the windows mute",
+				&[("error", &format!("{error:?}"))],
+			);
 		}
 	}
 
@@ -412,7 +421,10 @@ impl RouteController {
 			let (volume, failure) = follow_volume(current, endpoint, frozen);
 			*self.endpoint_volume_mut(microphone) = volume;
 			if let Some(error) = failure {
-				self.log("could not follow the volume", &[("error", &error)]);
+				self.log(
+					"could not follow the volume",
+					&[("error", &format!("{error:?}"))],
+				);
 			}
 		}
 	}
@@ -940,7 +952,10 @@ impl RouteController {
 			Err(error) => {
 				self.engine = None;
 				self.status = RouteStatus::Failed(error.to_string());
-				self.log("could not list the devices", &[("error", &error)]);
+				self.log(
+					"could not list the devices",
+					&[("error", &format!("{error:?}"))],
+				);
 				false
 			},
 		}
