@@ -97,8 +97,7 @@ impl ChainEditor {
 		let profile = self
 			.library
 			.as_ref()
-			.map(|library| library.load(&self.profile_name))
-			.unwrap_or_default();
+			.map_or_default(|library| library.load(&self.profile_name));
 		self.effects = profile
 			.effects
 			.iter()

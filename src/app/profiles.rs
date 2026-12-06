@@ -154,7 +154,7 @@ impl RouteController {
 
 	pub(super) fn refresh_profile_names(&mut self) {
 		self.profile_names =
-			self.chain_editor.library().map(ProfileLibrary::names).unwrap_or_default();
+			self.chain_editor.library().map_or_default(ProfileLibrary::names);
 		let current = self.chain_editor.profile_name().to_owned();
 		if !self.profile_names.contains(&current) {
 			self.profile_names.push(current);

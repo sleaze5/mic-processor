@@ -224,8 +224,7 @@ impl MainWindow {
 		let name = form
 			.name
 			.as_ref()
-			.map(|(field, _)| field.read(cx).text().to_owned())
-			.unwrap_or_default();
+			.map_or_default(|(field, _)| field.read(cx).text().to_owned());
 		let action = form.action;
 		let outcome = match action {
 			ProfileAction::Rename => self.controller.rename_profile(&name),
@@ -504,8 +503,7 @@ fn list_names(names: &[String]) -> String {
 
 fn documents_directory() -> PathBuf {
 	std::env::var_os("USERPROFILE")
-		.map(|profile| PathBuf::from(profile).join("Documents"))
-		.unwrap_or_default()
+		.map_or_default(|profile| PathBuf::from(profile).join("Documents"))
 }
 
 fn with_json_extension(path: PathBuf) -> PathBuf {

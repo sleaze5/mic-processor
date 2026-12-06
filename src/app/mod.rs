@@ -55,8 +55,7 @@ pub struct RouteController {
 impl RouteController {
 	pub fn new() -> Self {
 		let settings_file = SettingsFile::in_app_data();
-		let settings =
-			settings_file.as_ref().map(SettingsFile::load).unwrap_or_default();
+		let settings = settings_file.as_ref().map_or_default(SettingsFile::load);
 		let chain_editor = ChainEditor::load(settings.profile.as_deref());
 		let mut controller = Self {
 			settings_file,
@@ -228,11 +227,8 @@ impl RouteController {
 		}
 		let has_volume_change = self.follow_volume_changes();
 		self.keep_windows_mute();
-		let format_changes = self
-			.watcher
-			.as_ref()
-			.map(EndpointWatcher::take_format_changes)
-			.unwrap_or_default();
+		let format_changes =
+			self.watcher.as_ref().map_or_default(EndpointWatcher::take_format_changes);
 		let has_format_change = !format_changes.is_empty();
 		if has_format_change {
 			self.follow_format_changes(&format_changes);

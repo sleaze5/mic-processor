@@ -79,8 +79,7 @@ impl MainWindow {
 				let detail = self
 					.controller
 					.endpoint(Some(virtual_microphone))
-					.map(formats::endpoint_format)
-					.unwrap_or_default();
+					.map_or_default(formats::endpoint_format);
 				div()
 					.flex()
 					.flex_col()

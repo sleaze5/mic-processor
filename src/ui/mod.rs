@@ -393,8 +393,7 @@ impl MainWindow {
 		let measured = self
 			.controller
 			.engine()
-			.map(|engine| engine.meters().take_levels())
-			.unwrap_or_default();
+			.map_or_default(|engine| engine.meters().take_levels());
 		let [mixed_input, processed_output] = self.displayed_levels;
 		self.displayed_levels = [
 			mixed_input.follow(measured.mixed_input, seconds),
