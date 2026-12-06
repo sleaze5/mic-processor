@@ -10,7 +10,7 @@ A native Windows app that processes your microphone with a chain of studio effec
 
 [![Latest release](https://img.shields.io/github/v/release/sleaze5/mic-processor?include_prereleases&label=release)](https://github.com/sleaze5/mic-processor/releases) [![CI](https://img.shields.io/github/actions/workflow/status/sleaze5/mic-processor/ci.yml?branch=main&label=CI)](https://github.com/sleaze5/mic-processor/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/sleaze5/mic-processor)](LICENSE)
 
-[![Download for Windows x64](https://img.shields.io/badge/Windows-x64-0969da?style=for-the-badge&labelColor=24292f&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B)](https://github.com/sleaze5/mic-processor/releases/latest/download/mic-processor.exe)
+[![Download for Windows x64](https://img.shields.io/badge/Windows-x64-0969da?style=for-the-badge&labelColor=24292f&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B)](https://github.com/sleaze5/mic-processor/releases/latest)
 
 [All releases](https://github.com/sleaze5/mic-processor/releases) | [Getting started](#getting-started) | [Effects](#effects) | [Building from source](#building-from-source)
 
@@ -47,7 +47,7 @@ Sleaze's Mic Processor replaces Equalizer APO, LightHost, SoundVolumeView, NirCm
 ## Getting started
 
 1. Install a cable, such as [VB-CABLE](https://vb-audio.com/Cable/). The app does not include one.
-2. Download [`mic-processor.exe`](https://github.com/sleaze5/mic-processor/releases/latest/download/mic-processor.exe) and run it. It needs no installer.
+2. Download `mic-processor-<version>-amd64.exe` from the [latest release](https://github.com/sleaze5/mic-processor/releases/latest) and run it. It needs no installer.
 3. Select your microphone as the input device, and CABLE Input as the output device.
 4. In Discord, OBS, or any other app, select CABLE Output as the microphone. Or select **Set as default microphone** in the app.
 

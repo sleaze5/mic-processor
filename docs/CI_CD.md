@@ -39,6 +39,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 ## Releases
 
 - A release contains only the executable, `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `THIRD_PARTY_LICENSES.txt`.
+- Name the executable of a release `mic-processor-<version>-amd64.exe`, such as `mic-processor-0.1.0-amd64.exe`.
 - A release never contains a driver.
 - To release, change the version in `Cargo.toml` on `main`. The release workflow publishes the release with the tag `v<version>`, and generated notes. A version with a `-PRERELEASE` suffix publishes a pre-release.
 - To add notes before the generated ones, commit `.github/release-notes/v<version>.md` before the version changes.
