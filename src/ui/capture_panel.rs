@@ -95,6 +95,7 @@ impl MainWindow {
 							SharedString::default()
 						},
 						tone: if fits_frames { Tone::Good } else { Tone::Neutral },
+						..SelectOption::default()
 					}
 				})
 				.collect(),

@@ -19,7 +19,7 @@ mod true_peak_limiter;
 pub(crate) use atomic_maximum::AtomicMaximum;
 pub use biquad::{octaves_to_q, q_to_octaves};
 pub use effect_meters::{EffectLevels, EffectMeters};
-pub use effect_state::{EffectKind, EffectState};
+pub use effect_state::{EffectCategory, EffectKind, EffectState};
 pub use noise_suppression::warm_up_audio_thread;
 pub use parameter::{
 	Parameter, ParameterKind, ParameterValues, Scale, Unit, is_switched_on,

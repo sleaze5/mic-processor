@@ -1,6 +1,7 @@
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*};
 use mic_processor::dsp::{
-	EffectKind, EffectLevels, EffectState, ParameterKind, noise_suppression,
+	EffectCategory, EffectKind, EffectLevels, EffectState, ParameterKind,
+	noise_suppression,
 };
 use mic_processor::engine::SignalLevel;
 
@@ -315,9 +316,9 @@ impl MainWindow {
 			selected_label: "Add effect".into(),
 			selected_detail: None,
 			selected_index: None,
-			options: EffectKind::ALL
-				.iter()
-				.map(|kind| SelectOption {
+			options: effects_by_category()
+				.map(|(category, kind)| SelectOption {
+					group: category.name().into(),
 					label: kind.name().into(),
 					description: kind.description().into(),
 					..SelectOption::default()
@@ -336,8 +337,8 @@ impl MainWindow {
 					event,
 					window,
 					cx,
-				) && let Some(key) =
-					main_window.controller.add_effect(EffectKind::ALL[index])
+				) && let Some((_, kind)) = effects_by_category().nth(index)
+					&& let Some(key) = main_window.controller.add_effect(kind)
 				{
 					main_window.effect_panels.expanded.insert(key);
 				}
@@ -346,6 +347,12 @@ impl MainWindow {
 			cx,
 		)
 	}
+}
+
+fn effects_by_category() -> impl Iterator<Item = (EffectCategory, EffectKind)> {
+	EffectCategory::ALL
+		.into_iter()
+		.flat_map(|category| category.effects().map(move |kind| (category, kind)))
 }
 
 fn render_effect_meters(levels: DisplayedEffect, state: &EffectState) -> Div {

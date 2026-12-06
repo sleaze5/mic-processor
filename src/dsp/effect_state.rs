@@ -21,17 +21,53 @@ pub enum EffectKind {
 	DeEsser,
 }
 
-impl EffectKind {
+/// Groups the Add effect menu by purpose. It never changes the order of the chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectCategory {
+	Gain,
+	Tone,
+	Dynamics,
+	NoiseReduction,
+	MouthSounds,
+}
+
+impl EffectCategory {
 	/// In the order of the Add effect menu.
+	pub const ALL: [Self; 5] = [
+		Self::Gain,
+		Self::Tone,
+		Self::Dynamics,
+		Self::NoiseReduction,
+		Self::MouthSounds,
+	];
+
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::Gain => "Gain",
+			Self::Tone => "Tone",
+			Self::Dynamics => "Dynamics",
+			Self::NoiseReduction => "Noise reduction",
+			Self::MouthSounds => "Mouth sounds",
+		}
+	}
+
+	/// In the order of [`EffectKind::ALL`].
+	pub fn effects(self) -> impl Iterator<Item = EffectKind> {
+		EffectKind::ALL.into_iter().filter(move |kind| kind.category() == self)
+	}
+}
+
+impl EffectKind {
+	/// In the order of the Add effect menu within each category.
 	pub const ALL: [Self; 8] = [
 		Self::Preamp,
 		Self::ParametricEq,
-		Self::DeEsser,
 		Self::Leveler,
 		Self::Compressor,
+		Self::TruePeakLimiter,
 		Self::NoiseGate,
 		Self::NoiseSuppression,
-		Self::TruePeakLimiter,
+		Self::DeEsser,
 	];
 
 	pub fn name(self) -> &'static str {
@@ -44,6 +80,18 @@ impl EffectKind {
 			Self::ParametricEq => "Parametric EQ",
 			Self::Leveler => "Leveler",
 			Self::DeEsser => "De-esser",
+		}
+	}
+
+	pub fn category(self) -> EffectCategory {
+		match self {
+			Self::Preamp => EffectCategory::Gain,
+			Self::ParametricEq => EffectCategory::Tone,
+			Self::Leveler | Self::Compressor | Self::TruePeakLimiter => {
+				EffectCategory::Dynamics
+			},
+			Self::NoiseGate | Self::NoiseSuppression => EffectCategory::NoiseReduction,
+			Self::DeEsser => EffectCategory::MouthSounds,
 		}
 	}
 

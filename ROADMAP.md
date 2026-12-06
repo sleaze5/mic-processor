@@ -40,10 +40,10 @@ The simulation tests cover the engine. These checks cover what only Windows and 
 
 ## 4. Effects
 
-Each effect gets measurement tests with independent expected values, as the effects of the chain have.
+Each effect gets measurement tests with independent expected values, as the effects of the chain have, and a category in the Add effect menu.
 
-- [ ] Plosive filter: lowers the low rumble of "p" and "b" bursts only while they happen, the low-frequency counterpart of the De-esser.
-- [ ] Hum remover: narrow cuts at 50 Hz or 60 Hz and their first harmonics, for ground loops and USB microphones.
+- [ ] Plosive filter, in Mouth sounds: lowers the low rumble of "p" and "b" bursts only while they happen, the low-frequency counterpart of the De-esser.
+- [ ] Hum remover, in Noise reduction: narrow cuts at 50 Hz or 60 Hz and their first harmonics, for ground loops and USB microphones.
 
 ## 5. Alpha release
 
@@ -52,7 +52,7 @@ Each effect gets measurement tests with independent expected values, as the effe
 
 ## After the alpha
 
-- [ ] Dynamic EQ: EQ bands that cut only while their range is too loud. The De-esser and the Plosive filter cover the usual cases first.
+- [ ] Dynamic EQ, in Tone: EQ bands that cut only while their range is too loud. The De-esser and the Plosive filter cover the usual cases first.
 - [ ] Low-latency shared mode through `IAudioClient3`, measured against the default period.
 - [ ] Raw rendering into the cable, where the cable supports it.
 - [ ] Signed releases and update notices.

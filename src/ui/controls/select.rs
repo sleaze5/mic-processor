@@ -29,17 +29,30 @@ fn remember_trigger_width(id: &SharedString, child_bounds: &[Bounds<Pixels>]) {
 	}
 }
 
-fn menu_widths(id: &SharedString, window: &Window) -> (Pixels, Pixels) {
+struct MenuSize {
+	min_width: Pixels,
+	max_width: Pixels,
+	max_height: Pixels,
+}
+
+fn menu_size(id: &SharedString, window: &Window) -> MenuSize {
 	let trigger_width = TRIGGER_WIDTHS
 		.with_borrow(|widths| widths.get(id).copied())
 		.unwrap_or_default();
 	let rem_size = window.rem_size();
 	let min_width = trigger_width.max(theme::MENU_MIN_WIDTH.to_pixels(rem_size));
-	(min_width, theme::MENU_MAX_WIDTH.to_pixels(rem_size).max(min_width))
+	let window_height = window.viewport_size().height - theme::MENU_MARGIN * 2.0;
+	MenuSize {
+		min_width,
+		max_width: theme::MENU_MAX_WIDTH.to_pixels(rem_size).max(min_width),
+		max_height: theme::MENU_MAX_HEIGHT.to_pixels(rem_size).min(window_height),
+	}
 }
 
 #[derive(Default)]
 pub struct SelectOption {
+	/// The heading above the first option of each run of equal groups.
+	pub group: SharedString,
 	pub label: SharedString,
 	pub detail: SharedString,
 	pub description: SharedString,
@@ -155,10 +168,8 @@ pub fn select<V: 'static>(
 		);
 		let menu_anchor =
 			if setup.should_open_upward { Corner::BottomLeft } else { Corner::TopLeft };
-		let (min_width, max_width) = menu_widths(&setup.id, window);
 		let menu = MenuSetup {
-			min_width,
-			max_width,
+			size: menu_size(&setup.id, window),
 			id: setup.id,
 			options: setup.options,
 			empty_text: setup.empty_text,
@@ -210,8 +221,7 @@ fn select_label(label: SharedString, detail: Option<SharedString>) -> Div {
 
 struct MenuSetup {
 	id: SharedString,
-	min_width: Pixels,
-	max_width: Pixels,
+	size: MenuSize,
 	options: Vec<SelectOption>,
 	empty_text: &'static str,
 	selected_index: Option<usize>,
@@ -244,9 +254,9 @@ where
 		.track_focus(&focus)
 		.track_scroll(&scroll)
 		.my_1()
-		.min_w(setup.min_width)
-		.max_w(setup.max_width)
-		.max_h(theme::MENU_MAX_HEIGHT)
+		.min_w(setup.size.min_width)
+		.max_w(setup.size.max_width)
+		.max_h(setup.size.max_height)
 		.overflow_y_scroll()
 		.p_1()
 		.rounded(theme::RADIUS)
@@ -278,22 +288,16 @@ where
 	if setup.options.is_empty() {
 		return menu.child(muted_text(setup.empty_text).px_2().py_1());
 	}
+	let mut previous_group = SharedString::default();
 	menu.children(setup.options.into_iter().enumerate().map(|(index, option)| {
 		let on_hover = Rc::clone(on_event);
 		let on_choose = Rc::clone(on_event);
 		let is_selected = selected_index == Some(index);
-		div()
-			.id(index)
-			.debug_selector(move || format!("option-{index}"))
-			.flex()
-			.items_center()
-			.gap_2()
-			.px_2()
-			.py_1()
-			.rounded(theme::RADIUS)
-			.text_xs()
-			.cursor_pointer()
-			.when(highlighted_index == index, |row| row.bg(theme::selected()))
+		let starts_group = !option.group.is_empty() && option.group != previous_group;
+		let group_heading =
+			starts_group.then(|| menu_group_heading(option.group.clone(), index));
+		previous_group.clone_from(&option.group);
+		let row = option_row(index, option, highlighted_index)
 			.on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, window, cx| {
 				if highlighted_index != index {
 					on_hover(view, SelectEvent::Highlight(index), window, cx);
@@ -302,29 +306,64 @@ where
 			.on_click(cx.listener(move |view, _, window, cx| {
 				on_choose(view, choose_event(index), window, cx);
 			}))
-			.child(
-				div()
-					.flex()
-					.flex_col()
-					.flex_1()
-					.min_w_0()
-					.child(div().truncate().child(option.label))
-					.when(!option.description.is_empty(), |texts| {
-						texts.child(toned_text(option.description, option.tone))
-					}),
-			)
-			.child(
-				div()
-					.flex_none()
-					.text_xs()
-					.font_family(theme::MONOSPACE_FONT)
-					.text_color(theme::text_muted())
-					.child(option.detail),
-			)
 			.when(is_selected, |row| {
 				row.child(icon(&setup.icon_font, icons::CHECK, theme::accent()))
-			})
+			});
+		// The heading shares the child of its option, so that each child index stays
+		// the option index that the scroll handle uses.
+		match group_heading {
+			Some(heading) => {
+				div().flex().flex_col().child(heading).child(row).into_any_element()
+			},
+			None => row.into_any_element(),
+		}
 	}))
+}
+
+fn option_row(
+	index: usize,
+	option: SelectOption,
+	highlighted_index: usize,
+) -> Stateful<Div> {
+	div()
+		.id(index)
+		.debug_selector(move || format!("option-{index}"))
+		.flex()
+		.items_center()
+		.gap_2()
+		.px_2()
+		.py_1()
+		.rounded(theme::RADIUS)
+		.text_xs()
+		.cursor_pointer()
+		.when(highlighted_index == index, |row| row.bg(theme::selected()))
+		.child(
+			div()
+				.flex()
+				.flex_col()
+				.flex_1()
+				.min_w_0()
+				.child(div().truncate().child(option.label))
+				.when(!option.description.is_empty(), |texts| {
+					texts.child(toned_text(option.description, option.tone))
+				}),
+		)
+		.child(
+			div()
+				.flex_none()
+				.text_xs()
+				.font_family(theme::MONOSPACE_FONT)
+				.text_color(theme::text_muted())
+				.child(option.detail),
+		)
+}
+
+fn menu_group_heading(group: SharedString, option_index: usize) -> Div {
+	div()
+		.px_2()
+		.pb_1()
+		.map(|heading| if option_index == 0 { heading.pt_1() } else { heading.pt_2() })
+		.child(muted_text(group).font_weight(gpui::FontWeight::SEMIBOLD))
 }
 
 fn highlighted_after(

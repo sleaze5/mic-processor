@@ -183,6 +183,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 
 - effect: One of the eight built-in processors. Not: plugin, filter (for an effect), module.
 - chain: The ordered effects. Not: rack, graph, pipeline.
+- category: A group of effects with the same purpose in the Add effect menu, such as Dynamics. It never sets the order of the chain. Not: type, family, section.
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.
 - monitoring: The app plays the processed signal on a monitor device, so that the user can listen to it. Not: listening, sidetone, loopback.
 - profile: A saved set of sound settings. Not: preset (for a user profile), config.
