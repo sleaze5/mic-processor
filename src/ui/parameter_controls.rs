@@ -287,10 +287,12 @@ impl MainWindow {
 						icons::RESET,
 						"Reset",
 					)
-					.on_click(cx.listener(move |main_window, _, _, cx| {
-						main_window.change_parameter(id, parameter.default, true);
-						cx.notify();
-					})),
+					.on_click(cx.listener(
+						move |main_window, _, _, cx| {
+							main_window.change_parameter(id, parameter.default, true);
+							cx.notify();
+						},
+					)),
 				)
 			});
 		div()

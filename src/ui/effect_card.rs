@@ -226,11 +226,13 @@ impl MainWindow {
 						icons::RESET,
 						"Reset effect",
 					)
-					.on_click(cx.listener(move |main_window, _, _, cx| {
-						main_window.controller.reset_effect(key);
-						main_window.effect_panels.selected_bands.remove(&key);
-						cx.notify();
-					})),
+					.on_click(cx.listener(
+						move |main_window, _, _, cx| {
+							main_window.controller.reset_effect(key);
+							main_window.effect_panels.selected_bands.remove(&key);
+							cx.notify();
+						},
+					)),
 				)
 			},
 		)

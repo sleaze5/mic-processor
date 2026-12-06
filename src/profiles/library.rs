@@ -49,7 +49,7 @@ impl ProfileLibrary {
 	}
 
 	pub fn load(&self, name: &str) -> Profile {
-		self.file(name).map(|file| file.load()).unwrap_or_default()
+		self.file(name).map_or_default(|file| file.load())
 	}
 
 	pub fn save(&self, name: &str, profile: &Profile) -> Result<(), ProfileError> {

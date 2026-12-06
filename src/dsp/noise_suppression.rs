@@ -113,7 +113,8 @@ pub fn warm_up_audio_thread() {
 		let mut input = [0.0; FRAME_SAMPLES];
 		for (index, sample) in input.iter_mut().enumerate() {
 			let phase = ((frame * FRAME_SAMPLES + index) % WARM_UP_BUZZ_PERIOD_SAMPLES)
-				as f32 / WARM_UP_BUZZ_PERIOD_SAMPLES as f32;
+				as f32
+				/ WARM_UP_BUZZ_PERIOD_SAMPLES as f32;
 			*sample = (phase - 0.5) * MODEL_SCALE / 4.0;
 		}
 		model.process_frame(&mut output, &input);

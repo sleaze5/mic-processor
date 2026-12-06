@@ -178,7 +178,8 @@ impl Effect for DeEsser {
 			)]
 			let high = self
 				.detector_high_pass
-				.next(f64::from(input), &self.detector_coefficients) as f32;
+				.next(f64::from(input), &self.detector_coefficients)
+				as f32;
 			self.full_power += (input * input - self.full_power) * average_share;
 			self.high_power += (high * high - self.high_power) * average_share;
 			let limit = self.full_power * threshold_power;
@@ -203,7 +204,8 @@ impl Effect for DeEsser {
 					clippy::cast_possible_truncation,
 					reason = "A sample fits in f32."
 				)]
-				let shelved = self.shelf.next(f64::from(input), &self.shelf_coefficients) as f32;
+				let shelved =
+					self.shelf.next(f64::from(input), &self.shelf_coefficients) as f32;
 				shelved
 			} else {
 				input
