@@ -23,7 +23,7 @@ Sleaze's Mic Processor replaces Equalizer APO, LightHost, SoundVolumeView, NirCm
 - **Route:** Captures your microphone, runs it through the effect chain, and renders it to a cable such as [VB-CABLE](https://vb-audio.com/Cable/).
     - Corrects the clock drift between the two devices.
     - Opens the input device in Shared Raw, Shared, or Exclusive mode.
-- **Effect chain:** Eight built-in effects with presets. Drag to reorder them, and bypass one effect or the whole chain.
+- **Effect chain:** Eight built-in effects with presets, grouped by purpose. Drag to reorder them, and bypass one effect or the whole chain.
 - **Profiles:** Save sets of sound settings and switch between them. Export them as JSON and import them on another computer.
 - **Signal dock:** See the waveform, spectrum, peak, and loudness of the input and the processed output.
 - **Monitoring:** Listen to the processed signal on headphones with its own volume.
@@ -33,16 +33,18 @@ Sleaze's Mic Processor replaces Equalizer APO, LightHost, SoundVolumeView, NirCm
 
 ## Effects
 
-| Effect | What it does |
-| --- | --- |
-| **Preamp** | Sets the input gain, inverts the polarity, and removes DC offset. |
-| **Parametric EQ** | Shapes the tone with up to 16 bands: peaking, shelf, high pass, low pass, notch, and band-pass. Drag the bands on the graph. |
-| **De-esser** | Lowers harsh "s" and "sh" sounds above a frequency, across the whole signal or only in the high band. |
-| **Leveler** | Keeps your voice at a target loudness in LUFS, and holds the gain during pauses so the room noise never rises. |
-| **Noise Gate / Expander** | Lowers or silences room sound between words, such as a fan. |
-| **Compressor** | Evens out the level of your voice, with automatic release and makeup gain. |
-| **True Peak Limiter** | Stops peaks above a ceiling in dBTP, with oversampled peak detection and lookahead. |
-| **RNNoise Suppression** | Removes background noise with the RNNoise neural network, with a mix control and a low-latency mode. |
+The categories group the effects in the Add effect menu. The chain runs the effects in any order that you set.
+
+| Category | Effect | What it does |
+| --- | --- | --- |
+| Gain | **Preamp** | Changes the level, inverts the polarity, and removes DC offset. |
+| Tone | **Parametric EQ** | Raises or lowers frequency ranges with up to 16 bands: peaking, shelf, high pass, low pass, notch, and band-pass. |
+| Dynamics | **Leveler** | Moves the loudness slowly toward a target in LUFS, except during pauses. |
+| Dynamics | **Compressor** | Lowers the level above a threshold by a ratio, with automatic release and makeup gain. |
+| Dynamics | **True Peak Limiter** | Keeps true peaks below a ceiling in dBTP, with 8x oversampled peak detection and lookahead. |
+| Noise reduction | **Noise Gate / Expander** | Lowers the sound below a threshold, by a fixed range or by a ratio. |
+| Noise reduction | **RNNoise Suppression** | Removes noise with the RNNoise neural network, and can keep only the voice. |
+| Mouth sounds | **De-esser** | Lowers sibilance above a frequency, in that band or in the whole signal. |
 
 ## Getting started
 
