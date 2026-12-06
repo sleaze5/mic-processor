@@ -3,26 +3,54 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "LICENSE", ".gitignore", ".editorconfig"]
+    paths-ignore: ["**.md", "docs/**", "assets/**", "LICENSE", ".gitignore", ".editorconfig"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "LICENSE", ".gitignore", ".editorconfig"]
   workflow_dispatch:
-  # The release runs the same checks before it builds.
   workflow_call:
 
 permissions:
   contents: read
 
-# A new push cancels the running check of a pull request, but not of main. A called workflow
-# takes the name of its caller, so the checks of a release never cancel those of the push.
+# A new push cancels the running check of a pull request, but not of main. A called workflow takes
+# the name of its caller, so a release never cancels the checks of its push.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 jobs:
+  # A required check must report on every pull request, so a pull request skips the jobs instead of
+  # the workflow when it changes only files that the build does not read.
+  changes:
+    name: Changes
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - name: Check whether the build reads a changed file
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true
+          if [ -n "$PR" ]; then
+            files=$(gh api "repos/$REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')
+            if ! grep -qvE '\.md$|^docs/|^assets/|^LICENSE$|^\.gitignore$|^\.editorconfig$' <<< "$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   # Formatting compiles only xtask, so the quickest runner does it.
   format:
     name: Format
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/xtask.yml
     with:
       task: format --check
@@ -33,6 +61,8 @@ jobs:
   # Larger runners need a paid plan.
   clippy:
     name: Clippy
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/xtask.yml
     with:
       task: check
@@ -40,21 +70,42 @@ jobs:
 
   test:
     name: Tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/xtask.yml
     with:
       task: test
       runner: windows-latest
 
+  # Fails on a dependency with a license that about.toml does not accept.
+  licenses:
+    name: Licenses
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+        with:
+          needs-compilation: false
+      - uses: ./.github/actions/third-party-licenses
+        with:
+          output: ${{ runner.temp }}/THIRD_PARTY_LICENSES.txt
+
   # The single check that branch protection requires.
   result:
     name: CI result
     if: always()
-    needs: [format, clippy, test]
+    needs: [changes, format, clippy, test, licenses]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check every job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          [ "${{ needs.format.result }}" = success ] \
-            && [ "${{ needs.clippy.result }}" = success ] \
-            && [ "${{ needs.test.result }}" = success ]
+          jq -e '.changes.result == "success"' <<< "$NEEDS"
+          if [ "$(jq -r .changes.outputs.code <<< "$NEEDS")" = true ]; then
+            jq -e 'del(.changes) | all(.[]; .result == "success")' <<< "$NEEDS"
+          fi

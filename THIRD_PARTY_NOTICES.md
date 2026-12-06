@@ -1,6 +1,6 @@
 # Third-party notices
 
-This file holds the notices of the third-party code and models that a release contains. [docs/CI_CD.md](./docs/CI_CD.md#dependencies) gives the rules.
+This file holds the notices of the third-party models that a release contains. `THIRD_PARTY_LICENSES.txt` in each release holds the license texts of every crate. [docs/CI_CD.md](./docs/CI_CD.md#dependencies) gives the rules.
 
 ## nnnoiseless and the RNNoise model
 

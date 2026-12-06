@@ -1,0 +1,15 @@
+Third-party licenses for Sleaze's Mic Processor
+
+Sleaze's Mic Processor includes the third-party crates below. Each section lists
+the crates that use one license text, followed by that text.
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+
+{{#each used_by}}
+{{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

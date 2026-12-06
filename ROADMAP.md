@@ -2,7 +2,7 @@
 
 This file lists the work that remains until an alpha replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and the microphone startup scripts in daily use. [AGENTS.md](./AGENTS.md) gives the rules, and [docs/AUDIO.md](./docs/AUDIO.md) gives the audio requirements that each step must meet.
 
-The route, the chain of eight effects, profiles, monitoring, the signal dock, the tray, logging, and CI are built. An item leaves this file when it is done. An item that needs real devices is done only after a check on real devices.
+The route, the chain of eight effects, profiles, monitoring, the signal dock, the tray, logging, CI, and the release workflow are built. An item leaves this file when it is done. An item that needs real devices is done only after a check on real devices.
 
 ## 1. Checks on real devices
 
@@ -47,8 +47,6 @@ Each effect gets measurement tests with independent expected values, as the effe
 
 ## 5. Alpha release
 
-- [ ] Collect the license notices of every dependency in the release, such as GPUI and `windows`. `THIRD_PARTY_NOTICES.md` holds only RNNoise so far.
-- [ ] A release workflow that builds `mic-processor.exe` and packages it with `LICENSE` and the third-party license notices.
 - [ ] Version `0.1.0-alpha.1` in `Cargo.toml`.
 - [ ] Daily use for one week without Equalizer APO, LightHost, SoundVolumeView, NirCmd, or the startup scripts.
 

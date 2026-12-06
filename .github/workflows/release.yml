@@ -1,5 +1,4 @@
-# A push to main that changes the version in Cargo.toml publishes a release with the tag
-# v<version>. A push that keeps a released version does nothing.
+# Publishes v<version> when the version in Cargo.toml has no tag yet.
 name: Release
 
 on:
@@ -70,6 +69,9 @@ jobs:
     name: CI
     needs: version
     if: needs.version.outputs.is-new == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/ci.yml
 
   publish:
@@ -88,7 +90,7 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      # The token stays out of the checkout, so no build script can read it.
+      # Without the token in the checkout, no build script can read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -104,7 +106,10 @@ jobs:
           target=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
           mkdir -p "$RUNNER_TEMP/release"
           cp "$target/release/mic-processor.exe" LICENSE THIRD_PARTY_NOTICES.md "$RUNNER_TEMP/release/"
-          ls -l "$RUNNER_TEMP/release"
+
+      - uses: ./.github/actions/third-party-licenses
+        with:
+          output: ${{ runner.temp }}/release/THIRD_PARTY_LICENSES.txt
 
       - name: Publish the release
         env:
@@ -117,6 +122,7 @@ jobs:
             "$release/mic-processor.exe"
             "$release/LICENSE"
             "$release/THIRD_PARTY_NOTICES.md"
+            "$release/THIRD_PARTY_LICENSES.txt"
             --target "$GITHUB_SHA"
             --title "$TAG"
             --generate-notes
@@ -124,7 +130,6 @@ jobs:
           if [ "$PRERELEASE" = true ]; then
             arguments+=(--prerelease)
           fi
-          # .github/release-notes/<tag>.md adds notes before the generated ones.
           notes=".github/release-notes/$TAG.md"
           if [ -f "$notes" ]; then
             arguments+=(--notes-file "$notes")

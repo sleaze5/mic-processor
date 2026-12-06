@@ -1,0 +1,21 @@
+name: Collect the third-party licenses
+description: Writes the license texts of every crate in the release, and fails on a license that about.toml does not accept.
+
+inputs:
+  output:
+    description: The path of the license file.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-about
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-about@0.9.3
+
+    - name: Write the license file
+      shell: bash
+      run: cargo about generate --locked --fail about.hbs --output-file "$OUTPUT"
+      env:
+        OUTPUT: ${{ inputs.output }}
