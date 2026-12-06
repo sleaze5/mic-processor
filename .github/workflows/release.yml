@@ -6,6 +6,11 @@ on:
     branches: [main]
     paths: [Cargo.toml]
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build the release from any branch without publishing it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,12 +22,12 @@ concurrency:
 jobs:
   version:
     name: Read the version
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
-      is-new: ${{ steps.version.outputs.is-new }}
+      build: ${{ steps.version.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,9 +37,10 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run || false }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
+          if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "Run the release from main." >&2
             exit 1
           fi
@@ -48,9 +54,9 @@ jobs:
           # release to an existing tag and ignore --target.
           if output=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
             echo "::notice::$tag is already released. Change the version in Cargo.toml to release."
-            is_new=false
+            build=$DRY_RUN
           elif grep -q "HTTP 404" <<< "$output"; then
-            is_new=true
+            build=true
           else
             printf 'Could not check whether tag %s exists:\n%s\n' "$tag" "$output" >&2
             exit 1
@@ -62,20 +68,20 @@ jobs:
           {
             echo "tag=$tag"
             echo "prerelease=$prerelease"
-            echo "is-new=$is_new"
+            echo "build=$build"
           } >> "$GITHUB_OUTPUT"
 
   ci:
     name: CI
     needs: version
-    if: needs.version.outputs.is-new == 'true'
+    if: needs.version.outputs.build == 'true'
     permissions:
       contents: read
       pull-requests: read
     uses: ./.github/workflows/ci.yml
 
   publish:
-    name: Build and publish ${{ needs.version.outputs.tag }}
+    name: ${{ inputs.dry-run && 'Build' || 'Build and publish' }} ${{ needs.version.outputs.tag }}
     needs: [version, ci]
     runs-on: windows-latest
     timeout-minutes: 60
@@ -112,6 +118,7 @@ jobs:
           output: ${{ runner.temp }}/release/THIRD_PARTY_LICENSES.txt
 
       - name: Publish the release
+        if: ${{ !inputs.dry-run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
