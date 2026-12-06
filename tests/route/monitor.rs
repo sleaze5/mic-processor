@@ -172,7 +172,8 @@ fn spectrum_reads_a_tone_at_its_level_and_frequency() {
 		route.capture.process(&bin_tone_packet(period));
 	}
 
-	let spectrum = route.controls.spectra_mut().take_spectrum().expect("85 ms passed");
+	let spectra = route.controls.spectra_mut().take_spectra();
+	let spectrum = spectra.last().expect("85 ms passed");
 
 	// An amplitude of 0.5 is 6.02 dB below full scale.
 	assert!(
@@ -187,6 +188,20 @@ fn spectrum_reads_a_tone_at_its_level_and_frequency() {
 }
 
 #[test]
+fn spectrum_comes_once_for_each_hop_after_the_first_transform() {
+	let mut route = mono_route();
+	route.controls.spectra_mut().set_enabled(true);
+	for period in 0..10 {
+		route.capture.process(&bin_tone_packet(period));
+	}
+
+	let spectra = route.controls.spectra_mut().take_spectra();
+
+	// 4800 samples fill the first 4096-sample transform and one more 512-sample hop.
+	assert_eq!(spectra.len(), 2);
+}
+
+#[test]
 fn spectrum_copies_nothing_while_it_is_off() {
 	let mut route = mono_route();
 	for period in 0..10 {
@@ -195,7 +210,7 @@ fn spectrum_copies_nothing_while_it_is_off() {
 
 	route.controls.spectra_mut().set_enabled(true);
 
-	assert!(route.controls.spectra_mut().take_spectrum().is_none());
+	assert_eq!(route.controls.spectra_mut().take_spectra(), []);
 }
 
 // K-weighting has 0 dB gain at 997 Hz, so the loudness is -20 dB - 3.01 dB.

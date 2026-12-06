@@ -10,7 +10,8 @@ use super::PROCESSING_SAMPLE_RATE;
 
 // 85 ms with 11.7 Hz bins, fine enough for the lowest notes of a voice.
 const TRANSFORM_SAMPLES: usize = 4096;
-const HOP_SAMPLES: usize = TRANSFORM_SAMPLES / 4;
+// 10.7 ms, one column of the spectrogram.
+pub const SPECTRUM_HOP_SAMPLES: usize = TRANSFORM_SAMPLES / 8;
 pub const SPECTRUM_BINS: usize = TRANSFORM_SAMPLES / 2 + 1;
 const QUEUE_CAPACITY_SAMPLES: usize = PROCESSING_SAMPLE_RATE as usize;
 pub const SPECTRUM_FLOOR_DECIBELS: f32 = -150.0;
@@ -82,32 +83,33 @@ impl Spectra {
 		self.is_enabled.store(is_enabled, Relaxed);
 	}
 
-	pub fn take_spectrum(&mut self) -> Option<Spectrum> {
-		let mut spectrum = Spectrum {
-			mixed_input: vec![SPECTRUM_FLOOR_DECIBELS; SPECTRUM_BINS],
-			processed_output: vec![SPECTRUM_FLOOR_DECIBELS; SPECTRUM_BINS],
-		};
-		let mut has_spectrum = false;
+	/// One spectrum for each hop since the last call, the oldest first.
+	pub fn take_spectra(&mut self) -> Vec<Spectrum> {
+		let mut spectra = Vec::new();
 		while self.collect_hop() {
 			if self.filled_samples < TRANSFORM_SAMPLES {
 				continue;
 			}
-			has_spectrum = true;
+			let mut spectrum = Spectrum {
+				mixed_input: vec![SPECTRUM_FLOOR_DECIBELS; SPECTRUM_BINS],
+				processed_output: vec![SPECTRUM_FLOOR_DECIBELS; SPECTRUM_BINS],
+			};
 			self.transform_into(Tap::MixedInput, &mut spectrum.mixed_input);
 			self.transform_into(Tap::ProcessedOutput, &mut spectrum.processed_output);
+			spectra.push(spectrum);
 		}
-		has_spectrum.then_some(spectrum)
+		spectra
 	}
 
 	fn collect_hop(&mut self) -> bool {
-		let taken = (HOP_SAMPLES - self.new_samples)
+		let taken = (SPECTRUM_HOP_SAMPLES - self.new_samples)
 			.min(self.mixed_input.queue.slots())
 			.min(self.processed_output.queue.slots());
 		self.mixed_input.take(taken);
 		self.processed_output.take(taken);
 		self.new_samples += taken;
 		self.filled_samples = (self.filled_samples + taken).min(TRANSFORM_SAMPLES);
-		if self.new_samples == HOP_SAMPLES {
+		if self.new_samples == SPECTRUM_HOP_SAMPLES {
 			self.new_samples = 0;
 			true
 		} else {
@@ -135,8 +137,7 @@ impl Spectra {
 		let window_sum: f32 = self.window.iter().sum();
 		let scale = 2.0 / window_sum;
 		for (level, bin) in levels.iter_mut().zip(&self.bins) {
-			let decibels = 20.0 * (bin.norm() * scale).max(SILENT_BIN_LEVEL).log10();
-			*level = level.max(decibels);
+			*level = 20.0 * (bin.norm() * scale).max(SILENT_BIN_LEVEL).log10();
 		}
 	}
 }

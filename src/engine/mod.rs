@@ -30,7 +30,8 @@ pub use route::{
 	RouteParameters, create_route,
 };
 pub use spectrum::{
-	SPECTRUM_BINS, SPECTRUM_FLOOR_DECIBELS, Spectrum, Spectra, bin_frequency,
+	SPECTRUM_BINS, SPECTRUM_FLOOR_DECIBELS, SPECTRUM_HOP_SAMPLES, Spectrum, Spectra,
+	bin_frequency,
 };
 pub use streams::{
 	Engine, EngineError, EngineRoute, LatencyParts, RouteDetails, StreamRole,
