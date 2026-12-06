@@ -7,13 +7,16 @@ on:
   pull_request:
     paths-ignore: ["**.md", "docs/**", "LICENSE", ".gitignore", ".editorconfig"]
   workflow_dispatch:
+  # The release runs the same checks before it builds.
+  workflow_call:
 
 permissions:
   contents: read
 
-# A new push cancels the running check of a pull request, but not of main.
+# A new push cancels the running check of a pull request, but not of main. A called workflow
+# takes the name of its caller, so the checks of a release never cancel those of the push.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 jobs:

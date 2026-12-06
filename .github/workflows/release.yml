@@ -1,0 +1,132 @@
+# A push to main that changes the version in Cargo.toml publishes a release with the tag
+# v<version>. A push that keeps a released version does nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Read the version
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      is-new: ${{ steps.version.outputs.is-new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the version of Cargo.toml and check that its tag is free
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "Run the release from main." >&2
+            exit 1
+          fi
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Version $version is not MAJOR.MINOR.PATCH with an optional -PRERELEASE suffix." >&2
+            exit 1
+          fi
+          tag="v$version"
+          # Only a confirmed 404 means that the tag is free. gh release create would attach the
+          # release to an existing tag and ignore --target.
+          if output=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
+            echo "::notice::$tag is already released. Change the version in Cargo.toml to release."
+            is_new=false
+          elif grep -q "HTTP 404" <<< "$output"; then
+            is_new=true
+          else
+            printf 'Could not check whether tag %s exists:\n%s\n' "$tag" "$output" >&2
+            exit 1
+          fi
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          {
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+            echo "is-new=$is_new"
+          } >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: version
+    if: needs.version.outputs.is-new == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Build and publish ${{ needs.version.outputs.tag }}
+    needs: [version, ci]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_NET_RETRY: "10"
+      TAG: ${{ needs.version.outputs.tag }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      # The token stays out of the checkout, so no build script can read it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-rust
+
+      - name: Build the release executable
+        run: cargo build --release --locked --package mic-processor
+
+      - name: Collect the release files
+        run: |
+          set -euo pipefail
+          target=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
+          mkdir -p "$RUNNER_TEMP/release"
+          cp "$target/release/mic-processor.exe" LICENSE THIRD_PARTY_NOTICES.md "$RUNNER_TEMP/release/"
+          ls -l "$RUNNER_TEMP/release"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          arguments=(
+            release create "$TAG"
+            "$release/mic-processor.exe"
+            "$release/LICENSE"
+            "$release/THIRD_PARTY_NOTICES.md"
+            --target "$GITHUB_SHA"
+            --title "$TAG"
+            --generate-notes
+          )
+          if [ "$PRERELEASE" = true ]; then
+            arguments+=(--prerelease)
+          fi
+          # .github/release-notes/<tag>.md adds notes before the generated ones.
+          notes=".github/release-notes/$TAG.md"
+          if [ -f "$notes" ]; then
+            arguments+=(--notes-file "$notes")
+          fi
+          gh "${arguments[@]}"

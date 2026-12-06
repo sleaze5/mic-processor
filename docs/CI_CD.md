@@ -22,12 +22,13 @@ GitHub Actions run the format check and Clippy on Linux, and the tests and relea
 
 _Editable list: keep its entries current without confirmation, as [AGENTS.md](../AGENTS.md#changing-the-documentation) describes._
 
-- `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. The format check and Clippy run on the free `ubuntu-latest` runner, and the tests on the free `windows-latest` runner.
+- `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. The format check and Clippy run on the free `ubuntu-latest` runner, and the tests on the free `windows-latest` runner. The release calls it too.
 - `.github/workflows/xtask.yml`: a reusable workflow that runs one `cargo xtask` task on one runner. Each job of CI calls it.
+- `.github/workflows/release.yml`: for each push to `main` that changes `Cargo.toml`, reads the version, and when its tag is free, runs CI, builds the release executable on `windows-latest`, and publishes the release. It can also run by hand from `main`.
 - `.github/workflows/dependabot.yml`: turns on auto-merge with Squash and merge for each pull request of Dependabot. After each push to `main`, it updates each Dependabot branch that is behind `main` and runs CI on it.
 - `.github/dependabot.yml`: opens one weekly pull request for the crates in `Cargo.lock`, one for the toolchain of `rust-toolchain.toml`, and one for the actions, with minor and patch updates only.
 - `.github/actions/setup-rust`: a composite action that every task uses. It creates a dev drive on Windows, turns off real-time scanning, installs the toolchain of `rust-toolchain.toml` with the Windows target, installs `cargo-xwin` on Linux, and restores the caches.
-- `actions/checkout`: checks out the repository.
+- `actions/checkout`: checks out the repository. The release checks out without the token, so no build script can read it.
 - `samypr100/setup-dev-drive`: puts Cargo, rustup, and the target directory on a ReFS dev drive, which builds faster on Windows.
 - `mozilla-actions/sccache-action`: caches each compiled crate in the GitHub Actions cache, shared by every job and branch.
 - `taiki-e/install-action`: installs a pinned `cargo-xwin` from its release binaries.
@@ -38,6 +39,9 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - A release contains only the executable, `LICENSE`, and the third-party license notices.
 - A release never contains a driver.
+- To release, change the version in `Cargo.toml` on `main`. The release workflow publishes the release with the tag `v<version>`, and generated notes. A version with a `-PRERELEASE` suffix publishes a pre-release.
+- To add notes before the generated ones, commit `.github/release-notes/v<version>.md` before the version changes.
+- Never create a release tag by hand. A version that already has a tag does not release.
 
 ## Dependencies
 
