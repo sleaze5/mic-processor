@@ -470,6 +470,7 @@ impl MainWindow {
 			SelectEvent::Open(highlighted_index) => {
 				let menu = OpenMenu {
 					highlighted_index,
+					is_in_submenu: false,
 					focus: cx.focus_handle(),
 					scroll: ScrollHandle::new(),
 				};
@@ -479,9 +480,10 @@ impl MainWindow {
 				self.open_menu = Some((select, menu));
 				None
 			},
-			SelectEvent::Highlight(index) => {
+			SelectEvent::Highlight(index) | SelectEvent::EnterSubmenu(index) => {
 				if let Some((_, menu)) = &mut self.open_menu {
 					menu.highlighted_index = index;
+					menu.is_in_submenu = matches!(event, SelectEvent::EnterSubmenu(_));
 					menu.scroll.scroll_to_item(index);
 				}
 				None
