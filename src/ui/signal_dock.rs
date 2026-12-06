@@ -1,22 +1,44 @@
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Div, Rgba, SharedString, Window, div, prelude::*};
+use gpui::{
+	Context, Div, MouseMoveEvent, Rems, Rgba, SharedString, Window, canvas, div,
+	prelude::*,
+};
 use mic_processor::dsp::{HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ};
 use mic_processor::engine::{
 	Engine, Loudness, PROCESSING_SAMPLE_RATE, ProcessorUsage, RouteDetails,
 	StreamFormat,
 };
-use mic_processor::settings::SignalView;
+use mic_processor::settings::{SignalTap, SignalView};
 
-use super::controls::{Tone, badge, muted_text, segmented, text_tooltip};
+use super::controls::{Tone, badge, muted_text, segmented, switch, text_tooltip};
 use super::formats::rate_and_channels;
-use super::meter::{DisplayedLevel, decibel_text, level_bar, level_scale};
-use super::spectrum::spectrum_view;
-use super::waveform::{WINDOW_SECONDS, waveform};
+use super::meter::{DisplayedLevel, decibel_text, input_level_bar, level_bar, level_scale};
+use super::plot_axes::{
+	AxisLabel, PlotPointer, horizontal_axis, pointer_marker, vertical_axis,
+};
+use super::spectrogram::{
+	spectrogram_frequency_labels, spectrogram_legend, spectrogram_readout,
+	spectrogram_time_labels, spectrogram_view,
+};
+use super::spectrum::{
+	spectrum_frequency_labels, spectrum_level_labels, spectrum_readout, spectrum_view,
+};
+use super::waveform::{
+	WINDOW_SECONDS, waveform, waveform_level_labels, waveform_readout,
+	waveform_time_labels,
+};
 use super::{MainWindow, formats, theme};
 
-const SIGNAL_VIEWS: [SignalView; 2] = [SignalView::Waveform, SignalView::Spectrum];
-const SIGNAL_VIEW_LABELS: [&str; 2] = ["Waveform", "Spectrum"];
+const SIGNAL_VIEWS: [SignalView; 3] =
+	[SignalView::Waveform, SignalView::Spectrum, SignalView::Spectrogram];
+const SIGNAL_VIEW_LABELS: [&str; 3] = ["Waveform", "Spectrum", "Spectrogram"];
+const SIGNAL_TAPS: [SignalTap; 2] = [SignalTap::MixedInput, SignalTap::ProcessedOutput];
+const SIGNAL_TAP_LABELS: [&str; 2] = ["Input", "Output"];
+
+// Fits "10k Hz" and "0 dB" beside the plot.
+const GUTTER_WIDTH: Rems = Rems(3.0);
 
 // The absolute gate of ITU-R BS.1770.
 const SILENT_LOUDNESS: f32 = -70.0;
@@ -123,22 +145,7 @@ impl MainWindow {
 
 	fn render_signals(&self, cx: &Context<Self>) -> Div {
 		let [mixed_input, processed_output] = self.displayed_levels;
-		let signal_view = self.controller.settings().signal_view;
-		let (graph, graph_tooltip) = match signal_view {
-			SignalView::Waveform => (
-				waveform(&self.waveform),
-				format!(
-					"The last {WINDOW_SECONDS} seconds. Each column is the lowest and highest sample of its time. Gray is what the chain removed"
-				),
-			),
-			SignalView::Spectrum => (
-				spectrum_view(&self.spectrum),
-				format!(
-					"The level of each frequency, from {LOWEST_AUDIBLE_HERTZ} Hz to {} kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
-					HIGHEST_AUDIBLE_HERTZ / 1000.0
-				),
-			),
-		};
+		let plot = self.signal_plot();
 		div()
 			.flex()
 			.flex_col()
@@ -147,40 +154,46 @@ impl MainWindow {
 				div()
 					.flex()
 					.flex_wrap()
-					.justify_between()
+					.items_center()
 					.gap_x_4()
-					.child(level_readout(
-						"Mixed input",
-						theme::waveform_input(),
-						mixed_input,
-					))
-					.child(level_readout(
-						"Processed output",
-						theme::waveform_output(),
-						processed_output,
-					))
-					.child(segmented(
-						"signal-view",
-						&SIGNAL_VIEW_LABELS,
-						SIGNAL_VIEWS.iter().position(|view| *view == signal_view),
-						|main_window: &mut Self, index, cx| {
-							main_window.controller.select_signal_view(SIGNAL_VIEWS[index]);
-							cx.notify();
-						},
-						cx,
-					)),
+					.gap_y_2()
+					.child(
+						div()
+							.flex()
+							.flex_wrap()
+							.items_center()
+							.gap_x_4()
+							.gap_y_2()
+							.child(level_readout(
+								"Mixed input",
+								theme::waveform_input(),
+								mixed_input,
+							))
+							.child(level_readout(
+								"Processed output",
+								theme::waveform_output(),
+								processed_output,
+							)),
+					)
+					.child(self.render_signal_view_controls(cx)),
 			)
 			.child(
 				div()
-					.id("waveform")
-					.h(theme::WAVEFORM_HEIGHT)
-					.rounded(theme::RADIUS)
-					.overflow_hidden()
-					.bg(theme::inset())
-					.border_1()
-					.border_color(theme::border())
-					.tooltip(text_tooltip(graph_tooltip))
-					.child(graph),
+					.flex()
+					.flex_col()
+					.gap_1()
+					.child(
+						gutter_row(
+							div()
+								.id("signal-axis")
+								.size_full()
+								.tooltip(text_tooltip(plot.tooltip))
+								.child(vertical_axis(plot.vertical_labels)),
+							self.render_plot_area(plot.graph, plot.readout, cx),
+						)
+						.h(theme::SIGNAL_PLOT_HEIGHT),
+					)
+					.child(gutter_row(div(), horizontal_axis(plot.horizontal_labels))),
 			)
 			.child(
 				div()
@@ -189,14 +202,170 @@ impl MainWindow {
 					.flex_col()
 					.gap(theme::METER_GAP)
 					.tooltip(text_tooltip(
-						"Top: mixed input. Bottom: processed output. The bar is the peak, the dark mark is the RMS level, and the bright mark is the held peak",
+						"In: the mixed input. Out: the processed output, with its green, yellow, and red zones. The bar is the peak, the dark mark is the RMS level, and the bright mark is the held peak",
 					))
-					.child(level_bar(mixed_input))
-					.child(level_bar(processed_output))
-					.child(level_scale()),
+					.child(gutter_row(muted_text("In"), input_level_bar(mixed_input)))
+					.child(gutter_row(muted_text("Out"), level_bar(processed_output)))
+					.child(gutter_row(div(), level_scale())),
 			)
 	}
 
+	fn render_signal_view_controls(&self, cx: &Context<Self>) -> Div {
+		let settings = self.controller.settings();
+		let signal_view = settings.signal_view;
+		let signal_tap = settings.spectrogram_tap;
+		let is_mixed_input_shown = !settings.is_mixed_input_hidden;
+		let signal_choice = if signal_view == SignalView::Spectrogram {
+			div()
+				.flex()
+				.items_center()
+				.gap_3()
+				.child(spectrogram_legend(signal_tap))
+				.child(segmented(
+					"spectrogram-tap",
+					&SIGNAL_TAP_LABELS,
+					SIGNAL_TAPS.iter().position(|tap| *tap == signal_tap),
+					|main_window: &mut Self, index, cx| {
+						main_window
+							.controller
+							.select_spectrogram_tap(SIGNAL_TAPS[index]);
+						cx.notify();
+					},
+					cx,
+				))
+				.into_any_element()
+		} else {
+			div()
+				.id("mixed-input-shown")
+				.tooltip(text_tooltip(
+					"Shows the mixed input in gray behind the processed output",
+				))
+				.child(
+					switch("mixed-input-switch", "Input", is_mixed_input_shown)
+						.on_click(cx.listener(move |main_window, _, _, cx| {
+							main_window
+								.controller
+								.set_mixed_input_hidden(is_mixed_input_shown);
+							cx.notify();
+						})),
+				)
+				.into_any_element()
+		};
+		div()
+			.ml_auto()
+			.flex()
+			.flex_wrap()
+			.justify_end()
+			.items_center()
+			.gap_x_4()
+			.gap_y_2()
+			.child(signal_choice)
+			.child(segmented(
+				"signal-view",
+				&SIGNAL_VIEW_LABELS,
+				SIGNAL_VIEWS.iter().position(|view| *view == signal_view),
+				|main_window: &mut Self, index, cx| {
+					main_window.controller.select_signal_view(SIGNAL_VIEWS[index]);
+					cx.notify();
+				},
+				cx,
+			))
+	}
+
+	fn render_plot_area(
+		&self,
+		graph: Div,
+		readout: Option<(PlotPointer, String, bool)>,
+		cx: &Context<Self>,
+	) -> impl IntoElement {
+		let bounds_for_layout = Rc::clone(&self.plot_bounds);
+		div()
+			.id("signal-plot")
+			.relative()
+			.size_full()
+			.rounded(theme::RADIUS)
+			.overflow_hidden()
+			.bg(theme::inset())
+			.border_1()
+			.border_color(theme::border())
+			.on_mouse_move(cx.listener(|main_window, event: &MouseMoveEvent, _, cx| {
+				main_window.plot_pointer = Some(event.position);
+				cx.notify();
+			}))
+			.on_hover(cx.listener(|main_window, is_hovered: &bool, _, cx| {
+				if !*is_hovered {
+					main_window.plot_pointer = None;
+					cx.notify();
+				}
+			}))
+			.child(graph)
+			.child(
+				canvas(
+					move |bounds, _, _| bounds_for_layout.set(bounds),
+					|_, (), _, _| {},
+				)
+				.absolute()
+				.top_0()
+				.left_0()
+				.size_full(),
+			)
+			.children(readout.map(|(pointer, text, has_horizontal_line)| {
+				pointer_marker(pointer, text, has_horizontal_line)
+			}))
+	}
+
+	fn signal_plot(&self) -> SignalPlot {
+		let settings = self.controller.settings();
+		let is_mixed_input_shown = !settings.is_mixed_input_hidden;
+		let pointer = self
+			.plot_pointer
+			.and_then(|position| PlotPointer::new(position, self.plot_bounds.get()));
+		match settings.signal_view {
+			SignalView::Waveform => SignalPlot {
+				graph: waveform(&self.waveform, is_mixed_input_shown),
+				vertical_labels: waveform_level_labels(),
+				horizontal_labels: waveform_time_labels(),
+				readout: pointer.map(|pointer| {
+					let text =
+						waveform_readout(&self.waveform, pointer, is_mixed_input_shown);
+					(pointer, text, false)
+				}),
+				tooltip: format!(
+					"The last {WINDOW_SECONDS} seconds, on a dBFS scale. Each column is the lowest and highest sample of its time. Gray is what the chain removed"
+				),
+			},
+			SignalView::Spectrum => SignalPlot {
+				graph: spectrum_view(&self.spectrum, is_mixed_input_shown),
+				vertical_labels: spectrum_level_labels(),
+				horizontal_labels: spectrum_frequency_labels(),
+				readout: pointer.map(|pointer| {
+					let text =
+						spectrum_readout(&self.spectrum, pointer, is_mixed_input_shown);
+					(pointer, text, false)
+				}),
+				tooltip: format!(
+					"The level in dB of each frequency, from {LOWEST_AUDIBLE_HERTZ} Hz to {} kHz, where a full-scale sine reads 0 dB. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed",
+					HIGHEST_AUDIBLE_HERTZ / 1000.0
+				),
+			},
+			SignalView::Spectrogram => SignalPlot {
+				graph: spectrogram_view(&self.spectrogram),
+				vertical_labels: spectrogram_frequency_labels(),
+				horizontal_labels: spectrogram_time_labels(),
+				readout: pointer.map(|pointer| {
+					let text = spectrogram_readout(
+						&self.spectrogram,
+						pointer,
+						settings.spectrogram_tap,
+					);
+					(pointer, text, true)
+				}),
+				tooltip: format!(
+					"The level of each frequency in Hz over the last {WINDOW_SECONDS} seconds, as a color from dark to bright. Input or Output selects the signal tap"
+				),
+			},
+		}
+	}
 	fn render_route_facts(&self, engine: &Engine) -> Div {
 		let meters = engine.meters();
 		let (underrun_count, overrun_count) =
@@ -321,8 +490,48 @@ fn loudness_readout(loudness: Loudness) -> impl IntoElement {
 		))
 }
 
+struct SignalPlot {
+	graph: Div,
+	/// For the gutter left of the plot, from the top.
+	vertical_labels: Vec<AxisLabel>,
+	horizontal_labels: Vec<AxisLabel>,
+	/// The pointer, its values, and whether its marker has a horizontal line.
+	readout: Option<(PlotPointer, String, bool)>,
+	tooltip: String,
+}
+
+/// A row with the gutter of the plot, which holds the axis labels and the meter
+/// names right-aligned, and the content in the width of the plot.
+fn gutter_row(gutter: impl IntoElement, content: impl IntoElement) -> Div {
+	div()
+		.flex()
+		.items_center()
+		.gap_2()
+		.child(
+			div()
+				.flex_none()
+				.w(GUTTER_WIDTH)
+				.h_full()
+				.flex()
+				.items_center()
+				.justify_end()
+				.child(gutter),
+		)
+		.child(
+			div()
+				.flex_1()
+				.min_w_0()
+				.h_full()
+				.flex()
+				.flex_col()
+				.justify_center()
+				.child(content),
+		)
+}
+
 fn level_readout(label: &'static str, color: Rgba, level: DisplayedLevel) -> Div {
 	div()
+		.flex_none()
 		.flex()
 		.flex_wrap()
 		.items_center()

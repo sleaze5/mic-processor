@@ -15,7 +15,7 @@ use crate::storage::{
 
 pub use shortcut::{Shortcut, ShortcutError, ShortcutModifiers};
 
-const SETTINGS_VERSION: u32 = 15;
+const SETTINGS_VERSION: u32 = 16;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -31,6 +31,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_channel_mix_and_unmute,
 	freeze_volumes,
 	split_output_cable,
+	add_plotted_signal_taps,
 ];
 
 /// The key before version 10 and the key after it.
@@ -77,6 +78,14 @@ pub struct Settings {
 	pub profile: Option<String>,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub signal_view: SignalView,
+	/// Hides the mixed input from the waveform and the spectrum.
+	#[serde(deserialize_with = "deserialize_or_default")]
+	pub is_mixed_input_hidden: bool,
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "spectrogram_signal_tap"
+	)]
+	pub spectrogram_tap: SignalTap,
 	#[serde(deserialize_with = "deserialize_or_default", rename = "monitor_volume_db")]
 	pub monitor_volume: MonitorVolume,
 	/// The volume and the mute in Windows that the app restores for the input
@@ -107,6 +116,15 @@ pub enum SignalView {
 	#[default]
 	Waveform,
 	Spectrum,
+	Spectrogram,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignalTap {
+	MixedInput,
+	#[default]
+	ProcessedOutput,
 }
 
 pub struct SettingsFile(VersionedFile);
@@ -247,6 +265,13 @@ fn split_output_cable(mut document: Map<String, Value>) -> Map<String, Value> {
 	for key in ["output_device_id", "virtual_microphone_id"] {
 		document.insert(key.to_owned(), cable.remove(key).unwrap_or(Value::Null));
 	}
+	document
+}
+
+fn add_plotted_signal_taps(mut document: Map<String, Value>) -> Map<String, Value> {
+	document.insert("is_mixed_input_hidden".to_owned(), Value::from(false));
+	document
+		.insert("spectrogram_signal_tap".to_owned(), Value::from("processed_output"));
 	document
 }
 

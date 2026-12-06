@@ -14,6 +14,8 @@ members = [ "xtask" ]
 
 [dependencies]
 gpui = "0.2.2"
+# GPUI takes the pixels of an image in the frames of this crate.
+image = { version = "0.25.10", default-features = false }
 # GPUI exposes its window handle through these traits.
 raw-window-handle = "0.6.2"
 rtrb = "0.4.1"

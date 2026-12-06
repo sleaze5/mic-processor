@@ -1,6 +1,6 @@
 use gpui::{
-	Bounds, Div, Hsla, Pixels, SharedString, Window, canvas, div, fill, point,
-	prelude::*, relative, size,
+	Bounds, Div, Hsla, Pixels, Rgba, SharedString, Window, canvas, div, fill, point,
+	prelude::*, px, relative, size,
 };
 use mic_processor::dsp::{decibels_to_gain, level_decibels};
 use mic_processor::engine::SignalLevel;
@@ -8,6 +8,7 @@ use mic_processor::engine::SignalLevel;
 use super::theme;
 
 const FLOOR_DECIBELS: f32 = -60.0;
+const INPUT_BAR_HEIGHT: Pixels = px(4.0);
 const WARNING_DECIBELS: f32 = -20.0;
 const DANGER_DECIBELS: f32 = -9.0;
 const MAX_REDUCTION_DECIBELS: f32 = 24.0;
@@ -72,7 +73,40 @@ pub fn level_bar(level: DisplayedLevel) -> Div {
 	div().h(theme::METER_HEIGHT).child(
 		canvas(
 			|_, _, _| {},
-			move |bounds, (), window, _| paint_bar(bounds, level, window),
+			move |bounds, (), window, _| {
+				let warning = decibel_fraction(WARNING_DECIBELS);
+				let danger = decibel_fraction(DANGER_DECIBELS);
+				let zones = [
+					(0.0, warning, theme::meter_safe_dim(), theme::meter_safe()),
+					(
+						warning,
+						danger,
+						theme::meter_warning_dim(),
+						theme::meter_warning(),
+					),
+					(danger, 1.0, theme::meter_danger_dim(), theme::meter_clip()),
+				];
+				paint_bar(bounds, level, &zones, window);
+			},
+		)
+		.size_full(),
+	)
+}
+
+/// A thinner bar in the gray of the input signal tap, so that it never reads as a
+/// second channel of the output. Only its danger zone is red.
+pub fn input_level_bar(level: DisplayedLevel) -> Div {
+	div().h(INPUT_BAR_HEIGHT).child(
+		canvas(
+			|_, _, _| {},
+			move |bounds, (), window, _| {
+				let danger = decibel_fraction(DANGER_DECIBELS);
+				let zones = [
+					(0.0, danger, theme::control(), theme::waveform_input()),
+					(danger, 1.0, theme::meter_danger_dim(), theme::meter_clip()),
+				];
+				paint_bar(bounds, level, &zones, window);
+			},
 		)
 		.size_full(),
 	)
@@ -163,7 +197,13 @@ pub fn level_scale() -> Div {
 	)
 }
 
-fn paint_bar(bounds: Bounds<Pixels>, level: DisplayedLevel, window: &mut Window) {
+/// Each zone has its start, its end, its color, and its color under the peak.
+fn paint_bar(
+	bounds: Bounds<Pixels>,
+	level: DisplayedLevel,
+	zones: &[(f32, f32, Rgba, Rgba)],
+	window: &mut Window,
+) {
 	let mut paint_span = |start: f32, end: f32, color: Hsla| {
 		let left = bounds.left() + bounds.size.width * start.max(0.0);
 		let right = bounds.left() + bounds.size.width * end;
@@ -175,14 +215,8 @@ fn paint_bar(bounds: Bounds<Pixels>, level: DisplayedLevel, window: &mut Window)
 			window.paint_quad(fill(span, color));
 		}
 	};
-	let warning = decibel_fraction(WARNING_DECIBELS);
-	let danger = decibel_fraction(DANGER_DECIBELS);
 	let peak = level_fraction(level.peak);
-	for (start, end, dim_color, bright_color) in [
-		(0.0, warning, theme::meter_safe_dim(), theme::meter_safe()),
-		(warning, danger, theme::meter_warning_dim(), theme::meter_warning()),
-		(danger, 1.0, theme::meter_danger_dim(), theme::meter_clip()),
-	] {
+	for &(start, end, dim_color, bright_color) in zones {
 		paint_span(start, end, dim_color.into());
 		paint_span(start, peak.min(end), bright_color.into());
 	}

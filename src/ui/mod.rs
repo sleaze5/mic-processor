@@ -16,10 +16,13 @@ mod monitoring_panel;
 mod mute_overlay;
 mod mute_shortcut;
 mod parameter_controls;
+mod playhead;
+mod plot_axes;
 mod profile_panel;
 mod route_notice;
 mod route_panel;
 mod signal_dock;
+mod spectrogram;
 mod spectrum;
 mod text_field;
 mod theme;
@@ -35,9 +38,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-	App, Application, Bounds, Context, FocusHandle, Pixels, ScrollHandle, SharedString,
-	Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-	point, prelude::*, px, relative, size,
+	App, Application, Bounds, Context, FocusHandle, Pixels, Point, ScrollHandle,
+	SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+	WindowOptions, div, point, prelude::*, px, relative, size,
 };
 use mic_processor::engine::Spectra;
 use mic_processor::settings::SignalView;
@@ -60,6 +63,7 @@ use update_check::UpdateCheckState;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
 use signal_dock::UsageReadout;
+use spectrogram::SpectrogramHistory;
 use spectrum::DisplayedSpectrum;
 use title_bar::{TitleBarStatus, title_bar};
 use waveform::WaveformHistory;
@@ -163,6 +167,10 @@ struct MainWindow {
 	displayed_levels: [DisplayedLevel; 2],
 	waveform: WaveformHistory,
 	spectrum: DisplayedSpectrum,
+	spectrogram: SpectrogramHistory,
+	is_spectrum_analyzed: bool,
+	plot_pointer: Option<Point<Pixels>>,
+	plot_bounds: Rc<Cell<Bounds<Pixels>>>,
 	usage: UsageReadout,
 	last_frame: Option<Instant>,
 	native_window: Option<NativeWindow>,
@@ -250,6 +258,10 @@ impl MainWindow {
 			displayed_levels: [DisplayedLevel::default(); 2],
 			waveform: WaveformHistory::new(),
 			spectrum: DisplayedSpectrum::new(),
+			spectrogram: SpectrogramHistory::new(),
+			is_spectrum_analyzed: false,
+			plot_pointer: None,
+			plot_bounds: Rc::default(),
 			usage: UsageReadout::new(),
 			last_frame: None,
 			native_window: native_main_window,
@@ -381,10 +393,14 @@ impl MainWindow {
 	}
 
 	fn follow_signal_view(&mut self, is_shown: bool) {
-		let is_spectrum_shown =
-			is_shown && self.controller.settings().signal_view == SignalView::Spectrum;
+		let is_analyzed =
+			is_shown && self.controller.settings().signal_view != SignalView::Waveform;
+		if is_analyzed && !self.is_spectrum_analyzed {
+			self.spectrogram.clear();
+		}
+		self.is_spectrum_analyzed = is_analyzed;
 		if let Some(spectra) = self.controller.spectra_mut() {
-			spectra.set_enabled(is_spectrum_shown);
+			spectra.set_enabled(is_analyzed);
 		}
 	}
 
@@ -418,13 +434,21 @@ impl MainWindow {
 			})
 			.collect();
 		self.take_waveform_spans();
-		if self.controller.settings().signal_view == SignalView::Spectrum {
+		let signal_view = self.controller.settings().signal_view;
+		if signal_view != SignalView::Waveform {
 			let measured =
-				self.controller.spectra_mut().and_then(Spectra::take_spectrum);
-			self.spectrum.follow(measured.as_ref(), seconds);
+				self.controller.spectra_mut().map_or_default(Spectra::take_spectra);
+			self.spectrum.follow(&measured, seconds);
+			for spectrum in &measured {
+				self.spectrogram.push(spectrum);
+			}
 		}
 		let block_size = self.controller.settings().block_size.sample_count();
 		self.waveform.advance(f64::from(seconds), block_size);
+		self.spectrogram.advance(f64::from(seconds), block_size);
+		if signal_view == SignalView::Spectrogram {
+			self.spectrogram.refresh_tiles(self.controller.settings().spectrogram_tap);
+		}
 	}
 
 	fn open_menu_of(&self, select: SelectId) -> Option<OpenMenu> {
@@ -505,6 +529,7 @@ impl Render for MainWindow {
 		cx: &mut Context<Self>,
 	) -> impl IntoElement {
 		self.draw_frame(window);
+		self.spectrogram.release_retired_images(window);
 		div()
 			.size_full()
 			.capture_any_mouse_down(cx.listener(|main_window, _, _, cx| {

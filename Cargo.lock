@@ -3194,6 +3194,7 @@ name = "mic-processor"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "image",
  "nnnoiseless",
  "raw-window-handle",
  "realfft",

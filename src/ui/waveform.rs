@@ -1,19 +1,22 @@
 use std::collections::VecDeque;
 
 use gpui::{
-	Bounds, Div, Pixels, Rgba, Window, canvas, div, fill, point, prelude::*, px,
-	relative, size,
+	Bounds, Div, Pixels, Rgba, SharedString, Window, canvas, div, fill, point,
+	prelude::*, px, size,
 };
 use mic_processor::dsp::decibels_to_gain;
 use mic_processor::engine::{
 	PROCESSING_SAMPLE_RATE, SampleRange, WAVEFORM_SPAN_SAMPLES, WaveformSpan,
 };
 
-use super::controls::plot_label;
-use super::meter::level_fraction;
+use super::meter::{decibel_text, level_fraction};
+use super::playhead::Playhead;
+use super::plot_axes::{
+	AxisLabel, PlotPointer, paint_time_lines, seconds_ago_text, time_labels,
+};
 use super::theme;
 
-const GRID_DECIBELS: [i16; 3] = [-12, -24, -42];
+const GRID_DECIBELS: [i16; 2] = [-24, -48];
 pub const WINDOW_SECONDS: f64 = 5.0;
 const SPANS_PER_SECOND: f64 =
 	PROCESSING_SAMPLE_RATE as f64 / WAVEFORM_SPAN_SAMPLES as f64;
@@ -30,24 +33,17 @@ const WINDOW_SPANS: usize = (WINDOW_SECONDS * SPANS_PER_SECOND) as usize;
 	reason = "1 second of spans is a small positive count."
 )]
 const CAPACITY_SPANS: usize = WINDOW_SPANS + SPANS_PER_SECOND as usize;
-// Keeps the playhead from waiting for the next block.
-const LAG_MARGIN_SECONDS: f64 = 0.015;
-const SNAP_SECONDS: f64 = 0.1;
-// Absorbs the drift between the device clock and the window clock.
-const CORRECTION_PER_SECOND: f64 = 2.0;
 
 pub struct WaveformHistory {
 	spans: VecDeque<WaveformSpan>,
-	received_count: u64,
-	playhead: f64,
+	playhead: Playhead,
 }
 
 impl WaveformHistory {
 	pub fn new() -> Self {
 		Self {
 			spans: VecDeque::with_capacity(CAPACITY_SPANS),
-			received_count: 0,
-			playhead: 0.0,
+			playhead: Playhead::new(SPANS_PER_SECOND),
 		}
 	}
 
@@ -56,28 +52,56 @@ impl WaveformHistory {
 			self.spans.pop_front();
 		}
 		self.spans.push_back(span);
-		self.received_count += 1;
+		self.playhead.receive_column();
 	}
 
 	pub fn advance(&mut self, seconds: f64, block_size: usize) {
-		let lag_seconds =
-			block_size as f64 / f64::from(PROCESSING_SAMPLE_RATE) + LAG_MARGIN_SECONDS;
-		let target = self.received_count as f64 - lag_seconds * SPANS_PER_SECOND;
-		let moved = self.playhead + seconds * SPANS_PER_SECOND;
-		self.playhead = if (moved - target).abs() > SNAP_SECONDS * SPANS_PER_SECOND {
-			target
-		} else {
-			moved + (target - moved) * (seconds * CORRECTION_PER_SECOND).min(1.0)
-		};
+		self.playhead
+			.advance(seconds, block_size as f64 / f64::from(PROCESSING_SAMPLE_RATE));
+	}
+
+	fn first_index(&self) -> u64 {
+		self.playhead.received_count() - self.spans.len() as u64
 	}
 
 	fn visible(&self) -> VisibleSpans {
-		let first_index = self.received_count - self.spans.len() as u64;
 		VisibleSpans {
 			spans: self.spans.iter().copied().collect(),
-			first_index,
-			playhead: self.playhead,
+			first_index: self.first_index(),
+			playhead: self.playhead.position(),
 		}
+	}
+
+	/// The lowest and highest samples of the time under one point of the plot.
+	#[expect(
+		clippy::cast_possible_truncation,
+		clippy::cast_sign_loss,
+		reason = "Span positions are small positive values."
+	)]
+	fn span_at(&self, pointer: PlotPointer) -> Option<WaveformSpan> {
+		let spans_per_point = WINDOW_SPANS as f64 / f64::from(pointer.plot_width);
+		let center =
+			self.playhead.position() - f64::from(1.0 - pointer.x) * WINDOW_SPANS as f64;
+		let first = (center - spans_per_point / 2.0).floor().max(0.0) as u64;
+		let last = (center + spans_per_point / 2.0).floor().max(0.0) as u64;
+		let first = first.max(self.first_index());
+		(first..=last)
+			.filter_map(|index| self.spans.get((index - self.first_index()) as usize))
+			.copied()
+			.reduce(|merged, span| WaveformSpan {
+				mixed_input: merged_range(merged.mixed_input, span.mixed_input),
+				processed_output: merged_range(
+					merged.processed_output,
+					span.processed_output,
+				),
+			})
+	}
+}
+
+fn merged_range(first: SampleRange, second: SampleRange) -> SampleRange {
+	SampleRange {
+		minimum: first.minimum.min(second.minimum),
+		maximum: first.maximum.max(second.maximum),
 	}
 }
 
@@ -87,19 +111,21 @@ struct VisibleSpans {
 	playhead: f64,
 }
 
-pub fn waveform(history: &WaveformHistory) -> Div {
+pub fn waveform(history: &WaveformHistory, is_mixed_input_shown: bool) -> Div {
 	let visible = history.visible();
 	let plot = canvas(
 		|_, _, _| {},
 		move |bounds, (), window, _| {
 			paint_grid(bounds, window);
-			paint_columns(
-				bounds,
-				&visible,
-				|span| span.mixed_input,
-				theme::waveform_input(),
-				window,
-			);
+			if is_mixed_input_shown {
+				paint_columns(
+					bounds,
+					&visible,
+					|span| span.mixed_input,
+					theme::waveform_input(),
+					window,
+				);
+			}
 			paint_columns(
 				bounds,
 				&visible,
@@ -109,12 +135,41 @@ pub fn waveform(history: &WaveformHistory) -> Div {
 			);
 		},
 	);
-	div().relative().size_full().child(plot.size_full()).children(
-		GRID_DECIBELS.into_iter().map(|decibels| {
-			plot_label(decibels.to_string())
-				.left_1()
-				.top(relative(0.5 - grid_fraction(decibels) / 2.0))
-		}),
+	div().size_full().child(plot.size_full())
+}
+
+pub fn waveform_level_labels() -> Vec<AxisLabel> {
+	let mut labels = vec![AxisLabel::new(0.0, "0 dB"), AxisLabel::new(1.0, "0")];
+	for decibels in GRID_DECIBELS {
+		let offset = grid_fraction(decibels) / 2.0;
+		let text = SharedString::from(decibels.to_string());
+		labels.push(AxisLabel::new(0.5 - offset, text.clone()));
+		labels.push(AxisLabel::new(0.5 + offset, text));
+	}
+	labels
+}
+
+pub fn waveform_time_labels() -> Vec<AxisLabel> {
+	time_labels(WINDOW_SECONDS)
+}
+
+pub fn waveform_readout(
+	history: &WaveformHistory,
+	pointer: PlotPointer,
+	is_mixed_input_shown: bool,
+) -> String {
+	let span = history.span_at(pointer).unwrap_or_default();
+	let peak =
+		|range: SampleRange| decibel_text(range.minimum.abs().max(range.maximum.abs()));
+	let input = if is_mixed_input_shown {
+		format!(" · In {} dB", peak(span.mixed_input))
+	} else {
+		String::new()
+	};
+	format!(
+		"{} · Out {} dB{input}",
+		seconds_ago_text(pointer.x, WINDOW_SECONDS),
+		peak(span.processed_output)
 	)
 }
 
@@ -133,6 +188,7 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 		paint_line(offset, window);
 		paint_line(-offset, window);
 	}
+	paint_time_lines(bounds, WINDOW_SECONDS, window);
 }
 
 fn grid_fraction(decibels: i16) -> f32 {

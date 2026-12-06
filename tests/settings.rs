@@ -5,7 +5,7 @@ use std::fs;
 use mic_processor::endpoints::{EndpointId, FrozenVolume};
 use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 use mic_processor::settings::{
-	Settings, SettingsFile, Shortcut, ShortcutModifiers, SignalView,
+	Settings, SettingsFile, Shortcut, ShortcutModifiers, SignalTap, SignalView,
 };
 
 use common::TestDirectory;
@@ -20,7 +20,9 @@ fn customized_settings() -> Settings {
 		channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
 		monitor: Some(EndpointId::new("{0.0.0.00000000}.{headphones}")),
 		profile: Some("Stream".to_owned()),
-		signal_view: SignalView::Spectrum,
+		signal_view: SignalView::Spectrogram,
+		is_mixed_input_hidden: true,
+		spectrogram_tap: SignalTap::MixedInput,
 		monitor_volume: MonitorVolume::nearest(-12.5),
 		input_frozen: FrozenVolume { volume_percent: Some(85.0), is_muted: None },
 		virtual_microphone_frozen: FrozenVolume {
@@ -76,7 +78,7 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 15,
+			"version": 16,
 			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
 			"output_device_id": "{0.0.0.00000000}.{cable-input}",
@@ -85,7 +87,9 @@ fn saved_file_has_the_versioned_format() {
 			"channel_mix": [70.0, 30.0],
 			"monitor_device_id": "{0.0.0.00000000}.{headphones}",
 			"profile_name": "Stream",
-			"signal_view": "spectrum",
+			"signal_view": "spectrogram",
+			"is_mixed_input_hidden": true,
+			"spectrogram_signal_tap": "mixed_input",
 			"monitor_volume_db": -12.5,
 			"input_microphone_frozen": { "volume_percent": 85.0, "is_muted": null },
 			"virtual_microphone_frozen": { "volume_percent": 100.0, "is_muted": false },
@@ -164,7 +168,7 @@ fn saved_file_has_every_field_also_at_its_default() {
 		&fs::read_to_string(directory.file("settings.json")).unwrap(),
 	)
 	.unwrap();
-	assert_eq!(saved.as_object().unwrap().len(), 16, "{saved}");
+	assert_eq!(saved.as_object().unwrap().len(), 18, "{saved}");
 	assert_eq!(saved["channel_mix"], serde_json::Value::Null);
 	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
 	assert_eq!(saved["block_size_samples"], 480);

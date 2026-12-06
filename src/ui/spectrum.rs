@@ -1,21 +1,33 @@
 use gpui::{
 	Bounds, Div, PathBuilder, Pixels, Rgba, Window, canvas, div, fill, point,
-	prelude::*, px, relative, size,
+	prelude::*, px, size,
 };
+use mic_processor::dsp::LOWEST_AUDIBLE_HERTZ;
 use mic_processor::engine::{
 	SPECTRUM_BINS, SPECTRUM_FLOOR_DECIBELS, Spectrum, bin_frequency,
 };
 
-use super::controls::plot_label;
 use super::frequency_scale::{frequency_at, frequency_fraction, paint_frequency_lines};
+use super::plot_axes::{AxisLabel, PlotPointer, frequency_text};
 use super::theme;
 
 const LOWEST_DECIBELS: f32 = -90.0;
 const GRID_HERTZ: [f32; 9] =
 	[50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0, 20_000.0];
-const LABELED_HERTZ: [(f32, &str); 3] =
-	[(100.0, "100"), (1000.0, "1k"), (10_000.0, "10k")];
-const GRID_DECIBELS: [f32; 3] = [-24.0, -48.0, -72.0];
+// The right edge has no label, so that the unit fits at the minimum width.
+const LABELED_HERTZ: [(f32, &str); 9] = [
+	(LOWEST_AUDIBLE_HERTZ, "20"),
+	(50.0, "50"),
+	(100.0, "100"),
+	(200.0, "200"),
+	(500.0, "500"),
+	(1000.0, "1k"),
+	(2000.0, "2k"),
+	(5000.0, "5k"),
+	(10_000.0, "10k Hz"),
+];
+const GRID_DECIBELS: [f32; 7] = [-12.0, -24.0, -36.0, -48.0, -60.0, -72.0, -84.0];
+const LABELED_DECIBELS: [f32; 5] = [0.0, -24.0, -48.0, -72.0, LOWEST_DECIBELS];
 const FALL_DECIBELS_PER_SECOND: f32 = 40.0;
 const HELD_FALL_DECIBELS_PER_SECOND: f32 = 10.0;
 
@@ -35,17 +47,15 @@ impl DisplayedSpectrum {
 		}
 	}
 
-	pub fn follow(&mut self, measured: Option<&Spectrum>, seconds: f32) {
-		let fall = FALL_DECIBELS_PER_SECOND * seconds;
-		let held_fall = HELD_FALL_DECIBELS_PER_SECOND * seconds;
-		let silent = [SPECTRUM_FLOOR_DECIBELS; SPECTRUM_BINS];
-		let (mixed_input, processed_output) = measured
-			.map_or((&silent[..], &silent[..]), |spectrum| {
-				(&spectrum.mixed_input[..], &spectrum.processed_output[..])
-			});
-		follow_levels(&mut self.mixed_input, mixed_input, fall);
-		follow_levels(&mut self.processed_output, processed_output, fall);
-		follow_levels(&mut self.held_output, processed_output, held_fall);
+	pub fn follow(&mut self, measured: &[Spectrum], seconds: f32) {
+		fall(&mut self.mixed_input, FALL_DECIBELS_PER_SECOND * seconds);
+		fall(&mut self.processed_output, FALL_DECIBELS_PER_SECOND * seconds);
+		fall(&mut self.held_output, HELD_FALL_DECIBELS_PER_SECOND * seconds);
+		for spectrum in measured {
+			raise(&mut self.mixed_input, &spectrum.mixed_input);
+			raise(&mut self.processed_output, &spectrum.processed_output);
+			raise(&mut self.held_output, &spectrum.processed_output);
+		}
 	}
 
 	fn snapshot(&self) -> Self {
@@ -57,19 +67,32 @@ impl DisplayedSpectrum {
 	}
 }
 
-fn follow_levels(displayed: &mut [f32], measured: &[f32], fall: f32) {
-	for (displayed, measured) in displayed.iter_mut().zip(measured) {
-		*displayed = measured.max(*displayed - fall).max(SPECTRUM_FLOOR_DECIBELS);
+fn fall(displayed: &mut [f32], decibels: f32) {
+	for level in displayed {
+		*level = (*level - decibels).max(SPECTRUM_FLOOR_DECIBELS);
 	}
 }
 
-pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
+fn raise(displayed: &mut [f32], measured: &[f32]) {
+	for (displayed, measured) in displayed.iter_mut().zip(measured) {
+		*displayed = displayed.max(*measured);
+	}
+}
+
+pub fn spectrum_view(displayed: &DisplayedSpectrum, is_mixed_input_shown: bool) -> Div {
 	let levels = displayed.snapshot();
 	let plot = canvas(
 		|_, _, _| {},
 		move |bounds, (), window, _| {
 			paint_grid(bounds, window);
-			paint_area(bounds, &levels.mixed_input, theme::waveform_input(), window);
+			if is_mixed_input_shown {
+				paint_area(
+					bounds,
+					&levels.mixed_input,
+					theme::waveform_input(),
+					window,
+				);
+			}
 			paint_area(
 				bounds,
 				&levels.processed_output,
@@ -79,21 +102,54 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum) -> Div {
 			paint_line(bounds, &levels.held_output, theme::accent(), window);
 		},
 	);
-	div()
-		.relative()
-		.size_full()
-		.child(plot.size_full())
-		.children(LABELED_HERTZ.into_iter().map(|(frequency, text)| {
-			plot_label(text)
-				.bottom_0p5()
-				.left(relative(frequency_fraction(frequency)))
-				.ml_1()
-		}))
-		.children(GRID_DECIBELS.into_iter().zip(["-24", "-48", "-72"]).map(
-			|(decibels, text)| {
-				plot_label(text).left_1().top(relative(level_fraction(decibels)))
-			},
-		))
+	div().size_full().child(plot.size_full())
+}
+
+pub fn spectrum_level_labels() -> Vec<AxisLabel> {
+	LABELED_DECIBELS
+		.into_iter()
+		.map(|decibels| {
+			let text =
+				if decibels == 0.0 { "0 dB".to_owned() } else { decibels.to_string() };
+			AxisLabel::new(level_fraction(decibels), text)
+		})
+		.collect()
+}
+
+pub fn spectrum_frequency_labels() -> Vec<AxisLabel> {
+	LABELED_HERTZ
+		.into_iter()
+		.map(|(frequency, text)| AxisLabel::new(frequency_fraction(frequency), text))
+		.collect()
+}
+
+pub fn spectrum_readout(
+	displayed: &DisplayedSpectrum,
+	pointer: PlotPointer,
+	is_mixed_input_shown: bool,
+) -> String {
+	let step = f32::from(theme::CURVE_STEP) / f32::from(pointer.plot_width);
+	let (low, high) =
+		(frequency_at(pointer.x), frequency_at((pointer.x + step).min(1.0)));
+	let level = |levels: &[f32]| level_text(level_between(levels, low, high));
+	let input = if is_mixed_input_shown {
+		format!(" · In {}", level(&displayed.mixed_input))
+	} else {
+		String::new()
+	};
+	format!(
+		"{} · Out {}{input}",
+		frequency_text(frequency_at(pointer.x)),
+		level(&displayed.processed_output)
+	)
+}
+
+pub fn level_text(decibels: f32) -> String {
+	if decibels <= SPECTRUM_FLOOR_DECIBELS {
+		"-inf dB".to_owned()
+	} else {
+		format!("{decibels:.1} dB")
+	}
 }
 
 fn level_fraction(decibels: f32) -> f32 {
@@ -105,7 +161,9 @@ fn level_fraction(decibels: f32) -> f32 {
 	clippy::cast_sign_loss,
 	reason = "Bin positions are small positive values."
 )]
-fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {
+/// The highest level of the bins between two frequencies, or the level between
+/// the two nearest bins when no bin is between them.
+pub fn level_between(levels: &[f32], low_hertz: f32, high_hertz: f32) -> f32 {
 	let bin_width = bin_frequency(1.0);
 	let first = (low_hertz / bin_width).ceil() as usize;
 	let last = ((high_hertz / bin_width).floor() as usize).min(levels.len() - 1);

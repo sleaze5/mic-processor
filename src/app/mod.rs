@@ -13,7 +13,7 @@ use mic_processor::engine::{
 	WaveformSpan,
 };
 use mic_processor::logging::Log;
-use mic_processor::settings::{Settings, SettingsFile, Shortcut, SignalView};
+use mic_processor::settings::{Settings, SettingsFile, Shortcut, SignalTap, SignalView};
 use mic_processor::updates::{UpdateCheck, UpdateCheckError};
 
 use crate::chain_editor::ChainEditor;
@@ -204,6 +204,16 @@ impl RouteController {
 
 	pub fn select_signal_view(&mut self, signal_view: SignalView) {
 		self.settings.signal_view = signal_view;
+		self.save_settings();
+	}
+
+	pub fn set_mixed_input_hidden(&mut self, is_hidden: bool) {
+		self.settings.is_mixed_input_hidden = is_hidden;
+		self.save_settings();
+	}
+
+	pub fn select_spectrogram_tap(&mut self, signal_tap: SignalTap) {
+		self.settings.spectrogram_tap = signal_tap;
 		self.save_settings();
 	}
 
