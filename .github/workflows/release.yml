@@ -1,4 +1,3 @@
-# Publishes v<version> when the version in Cargo.toml has no tag yet.
 name: Release
 
 on:

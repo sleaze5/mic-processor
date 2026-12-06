@@ -77,7 +77,6 @@ jobs:
       task: test
       runner: windows-latest
 
-  # Fails on a dependency with a license that about.toml does not accept.
   licenses:
     name: Licenses
     needs: changes
