@@ -8,7 +8,6 @@ on:
 permissions: {}
 
 jobs:
-  # Branch protection decides when the pull request merges: auto-merge waits for its checks.
   auto-merge:
     name: Auto-merge
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
@@ -24,9 +23,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
 
-  # When branch protection requires an up-to-date branch, each merge leaves the other Dependabot
-  # pull requests behind main. A branch update with the workflow token starts no workflow, so
-  # this job starts CI on the updated branch itself.
+  # A branch update with the workflow token starts no workflow, so this job starts CI itself.
   update-behind:
     name: Update the pull requests that are behind main
     if: github.event_name == 'push'
