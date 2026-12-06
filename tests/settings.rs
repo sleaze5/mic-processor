@@ -164,7 +164,7 @@ fn saved_file_has_every_field_also_at_its_default() {
 		&fs::read_to_string(directory.file("settings.json")).unwrap(),
 	)
 	.unwrap();
-	assert_eq!(saved.as_object().unwrap().len(), 15, "{saved}");
+	assert_eq!(saved.as_object().unwrap().len(), 16, "{saved}");
 	assert_eq!(saved["channel_mix"], serde_json::Value::Null);
 	assert_eq!(saved["input_device_id"], serde_json::Value::Null);
 	assert_eq!(saved["block_size_samples"], 480);
