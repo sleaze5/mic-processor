@@ -24,6 +24,8 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - `.github/workflows/ci.yml`: runs the format check, Clippy, and the tests as parallel jobs for each push to `main` and each pull request that changes more than documents, and passes in the `CI result` job only when all three pass. The format check and Clippy run on the free `ubuntu-latest` runner, and the tests on the free `windows-latest` runner.
 - `.github/workflows/xtask.yml`: a reusable workflow that runs one `cargo xtask` task on one runner. Each job of CI calls it.
+- `.github/workflows/dependabot.yml`: turns on auto-merge with Squash and merge for each pull request of Dependabot. After each push to `main`, it updates each Dependabot branch that is behind `main` and runs CI on it.
+- `.github/dependabot.yml`: opens one weekly pull request for the crates in `Cargo.lock`, one for the toolchain of `rust-toolchain.toml`, and one for the actions, with minor and patch updates only.
 - `.github/actions/setup-rust`: a composite action that every task uses. It creates a dev drive on Windows, turns off real-time scanning, installs the toolchain of `rust-toolchain.toml` with the Windows target, installs `cargo-xwin` on Linux, and restores the caches.
 - `actions/checkout`: checks out the repository.
 - `samypr100/setup-dev-drive`: puts Cargo, rustup, and the target directory on a ReFS dev drive, which builds faster on Windows.
@@ -42,6 +44,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - Add a dependency only when the stack in [AGENTS.md](../AGENTS.md#technology-stack) cannot solve the problem. Justify each addition in the change summary.
 - Before you add a dependency, verify that its license is compatible with MIT. MIT, Apache-2.0, BSD, and Zlib are compatible. Never add GPL or AGPL code.
 - Keep every third-party notice that a license requires.
+- Dependabot takes only minor and patch updates, and each of its pull requests merges by itself once CI passes. Crates update only inside the requirements of `Cargo.toml`, so a 0.x crate never takes a breaking minor version. Change a requirement, a major version, or the `cargo-xwin` pin by hand.
 
 ## CI/CD checklist
 

@@ -1,0 +1,65 @@
+name: Dependabot
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  # Branch protection decides when the pull request merges: auto-merge waits for its checks.
+  auto-merge:
+    name: Auto-merge
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Turn on auto-merge with Squash and merge
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+
+  # When branch protection requires an up-to-date branch, each merge leaves the other Dependabot
+  # pull requests behind main. A branch update with the workflow token starts no workflow, so
+  # this job starts CI on the updated branch itself.
+  update-behind:
+    name: Update the pull requests that are behind main
+    if: github.event_name == 'push'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Update each Dependabot branch that is behind main, and run CI on it
+        run: |
+          prs=$(gh api "repos/$REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.user.login == "dependabot[bot]") | .number')
+          for pr in $prs; do
+            state=$(gh api "repos/$REPOSITORY/pulls/$pr" --jq .mergeable_state)
+            for attempt in $(seq 10); do
+              [ "$state" != unknown ] && break
+              sleep 3
+              state=$(gh api "repos/$REPOSITORY/pulls/$pr" --jq .mergeable_state)
+            done
+            [ "$state" = behind ] || continue
+            old=$(gh api "repos/$REPOSITORY/pulls/$pr" --jq .head.sha)
+            gh api -X PUT "repos/$REPOSITORY/pulls/$pr/update-branch" -f expected_head_sha="$old" || continue
+            for attempt in $(seq 20); do
+              new=$(gh api "repos/$REPOSITORY/pulls/$pr" --jq .head.sha)
+              [ "$new" != "$old" ] && break
+              sleep 3
+            done
+            [ "$new" != "$old" ] || continue
+            branch=$(gh api "repos/$REPOSITORY/pulls/$pr" --jq .head.ref)
+            gh workflow run ci.yml --repo "$REPOSITORY" --ref "$branch"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}

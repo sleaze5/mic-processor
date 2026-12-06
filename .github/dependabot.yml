@@ -1,0 +1,44 @@
+# Every update is a minor or patch update, and the Dependabot workflow merges it once CI passes.
+version: 2
+updates:
+  # Lockfile-only updates stay inside the requirements of Cargo.toml, so they take only the
+  # compatible versions of Cargo: a 0.x crate gets patches, and a newer 0.x minor version
+  # never arrives, because Cargo treats it as breaking.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: lockfile-only
+    allow:
+      - dependency-type: all
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      crates:
+        patterns: ["*"]
+
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      actions:
+        patterns: ["*"]
