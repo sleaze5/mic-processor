@@ -14,6 +14,7 @@ use mic_processor::engine::{
 };
 use mic_processor::logging::Log;
 use mic_processor::settings::{Settings, SettingsFile, Shortcut, SignalView};
+use mic_processor::updates::{UpdateCheck, UpdateCheckError};
 
 use crate::chain_editor::ChainEditor;
 use crate::startup;
@@ -204,6 +205,24 @@ impl RouteController {
 	pub fn select_signal_view(&mut self, signal_view: SignalView) {
 		self.settings.signal_view = signal_view;
 		self.save_settings();
+	}
+
+	pub fn log_update_check(
+		&mut self,
+		outcome: &Result<UpdateCheck, UpdateCheckError>,
+	) {
+		match outcome {
+			Ok(UpdateCheck::UpToDate) => self.log("app is up to date", &[]),
+			Ok(UpdateCheck::Available(release)) => {
+				self.log("update available", &[("tag", &release.tag)]);
+			},
+			Err(error) => {
+				self.log(
+					"could not check for updates",
+					&[("error", &format!("{error:?}"))],
+				);
+			},
+		}
 	}
 
 	pub fn shut_down(&mut self) {

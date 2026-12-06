@@ -1,6 +1,7 @@
 use gpui::{Pixels, Rems, Rgba, px, rgb, rgba};
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(32.0);
+pub const TITLE_BAR_CONTROL_INSET: Pixels = px(4.0);
 pub const CAPTION_BUTTON_WIDTH: Pixels = px(46.0);
 pub const CAPTION_GLYPH_SIZE: Pixels = px(10.0);
 pub const BASE_TEXT_SIZE: f32 = 16.0;

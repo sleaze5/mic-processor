@@ -9,3 +9,4 @@ pub mod metadata;
 pub mod profiles;
 pub mod settings;
 mod storage;
+pub mod updates;

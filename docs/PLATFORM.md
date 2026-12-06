@@ -19,7 +19,7 @@ The app runs in user mode and is self-contained.
 - Do not run external utilities or scripts at runtime.
 - Never change the priority of `audiodg.exe` or another system process.
 - Never change the settings of an unrelated speaker.
-- Do not add cloud features or telemetry.
+- Do not add cloud features or telemetry. The only network request is the update check, which asks GitHub for the list of releases, and the app makes it only when the user selects Check for updates.
 
 ## Third-party software
 

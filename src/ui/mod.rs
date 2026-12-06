@@ -26,6 +26,7 @@ mod theme;
 mod title_bar;
 mod transfer_curve;
 mod tray_menu;
+mod update_check;
 mod waveform;
 
 use std::cell::Cell;
@@ -55,6 +56,7 @@ use equalizer_editor::BandId;
 use keyboard::KeyboardNavigation;
 use meter::DisplayedLevel;
 use mute_shortcut::ShortcutRecorder;
+use update_check::UpdateCheckState;
 use parameter_controls::{ParameterId, ValueEdit};
 use profile_panel::ProfileForm;
 use signal_dock::UsageReadout;
@@ -186,6 +188,7 @@ struct MainWindow {
 	tray: Option<Tray>,
 	shortcut_hook: Option<ShortcutHook>,
 	shortcut_recorder: ShortcutRecorder,
+	update_check: UpdateCheckState,
 	_refresh: Task<()>,
 	_tab_navigation: Subscription,
 }
@@ -271,6 +274,7 @@ impl MainWindow {
 			tray,
 			shortcut_hook: ShortcutHook::start(),
 			shortcut_recorder: ShortcutRecorder::new(cx.focus_handle()),
+			update_check: UpdateCheckState::default(),
 			_refresh: refresh,
 			_tab_navigation: tab_navigation,
 		};
@@ -513,7 +517,12 @@ impl Render for MainWindow {
 			.bg(theme::window_background())
 			.text_color(theme::text())
 			.line_height(relative(theme::LINE_HEIGHT))
-			.child(title_bar(self.title_bar_status(), &self.icon_font, window))
+			.child(title_bar(
+				self.title_bar_status(),
+				self.render_update_check(cx),
+				&self.icon_font,
+				window,
+			))
 			.child(
 				div()
 					.relative()

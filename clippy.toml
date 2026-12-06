@@ -1,1 +1,1 @@
-doc-valid-idents = [ "RNNoise", "VoiceMeeter", ".." ]
+doc-valid-idents = [ "RNNoise", "VoiceMeeter", "WinHTTP", ".." ]

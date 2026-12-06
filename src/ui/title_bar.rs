@@ -1,4 +1,7 @@
-use gpui::{Div, Rgba, SharedString, Stateful, Window, WindowControlArea, div, prelude::*};
+use gpui::{
+	AnyElement, Div, Rgba, SharedString, Stateful, Window, WindowControlArea, div,
+	prelude::*,
+};
 use mic_processor::metadata;
 
 use super::{icons, theme};
@@ -10,16 +13,22 @@ pub struct TitleBarStatus {
 
 pub fn title_bar(
 	status: TitleBarStatus,
+	update_check: AnyElement,
 	icon_font: &SharedString,
 	window: &Window,
 ) -> Div {
 	let maximize_glyph =
 		if window.is_maximized() { icons::RESTORE } else { icons::MAXIMIZE };
+	// Large Windows text sizes make the update check button taller than the bar.
+	let height = theme::TITLE_BAR_HEIGHT.max(
+		theme::CONTROL_HEIGHT.to_pixels(window.rem_size())
+			+ theme::TITLE_BAR_CONTROL_INSET * 2.0,
+	);
 	div()
 		.flex()
 		.flex_none()
 		.items_center()
-		.h(theme::TITLE_BAR_HEIGHT)
+		.h(height)
 		.bg(theme::chrome())
 		.border_b_1()
 		.border_color(theme::border())
@@ -36,10 +45,22 @@ pub fn title_bar(
 				.window_control_area(WindowControlArea::Drag)
 				.child(
 					div()
+						.flex()
 						.flex_none()
-						.text_sm()
-						.font_weight(gpui::FontWeight::SEMIBOLD)
-						.child(metadata::DISPLAY_NAME),
+						.items_baseline()
+						.gap_2()
+						.child(
+							div()
+								.text_sm()
+								.font_weight(gpui::FontWeight::SEMIBOLD)
+								.child(metadata::DISPLAY_NAME),
+						)
+						.child(
+							div()
+								.text_xs()
+								.text_color(theme::text_faint())
+								.child(format!("v{}", metadata::VERSION)),
+						),
 				)
 				.child(
 					div()
@@ -64,6 +85,7 @@ pub fn title_bar(
 						),
 				),
 		)
+		.child(update_check)
 		.child(caption_button(
 			"minimize",
 			icons::MINIMIZE,
