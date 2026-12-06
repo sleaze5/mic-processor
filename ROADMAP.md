@@ -42,7 +42,7 @@ The simulation tests cover the engine. These checks cover what only Windows and 
 
 Each effect gets measurement tests with independent expected values, as the effects of the chain have, and a category in the Add effect menu.
 
-- [ ] Plosive filter, in Mouth sounds: lowers the low rumble of "p" and "b" bursts only while they happen, the low-frequency counterpart of the De-esser.
+- [ ] Plosive filter, in Sibilance and plosives: lowers the low rumble of "p" and "b" bursts only while they happen, the low-frequency counterpart of the De-esser.
 - [ ] Hum remover, in Noise reduction: narrow cuts at 50 Hz or 60 Hz and their first harmonics, for ground loops and USB microphones.
 
 ## 5. Alpha release

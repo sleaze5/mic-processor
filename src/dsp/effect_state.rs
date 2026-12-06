@@ -28,7 +28,7 @@ pub enum EffectCategory {
 	Tone,
 	Dynamics,
 	NoiseReduction,
-	MouthSounds,
+	SibilanceAndPlosives,
 }
 
 impl EffectCategory {
@@ -38,7 +38,7 @@ impl EffectCategory {
 		Self::Tone,
 		Self::Dynamics,
 		Self::NoiseReduction,
-		Self::MouthSounds,
+		Self::SibilanceAndPlosives,
 	];
 
 	pub fn name(self) -> &'static str {
@@ -47,7 +47,7 @@ impl EffectCategory {
 			Self::Tone => "Tone",
 			Self::Dynamics => "Dynamics",
 			Self::NoiseReduction => "Noise reduction",
-			Self::MouthSounds => "Mouth sounds",
+			Self::SibilanceAndPlosives => "Sibilance and plosives",
 		}
 	}
 
@@ -91,7 +91,7 @@ impl EffectKind {
 				EffectCategory::Dynamics
 			},
 			Self::NoiseGate | Self::NoiseSuppression => EffectCategory::NoiseReduction,
-			Self::DeEsser => EffectCategory::MouthSounds,
+			Self::DeEsser => EffectCategory::SibilanceAndPlosives,
 		}
 	}
 

@@ -44,7 +44,7 @@ The categories group the effects in the Add effect menu. The chain runs the effe
 | Dynamics | **True Peak Limiter** | Keeps true peaks below a ceiling in dBTP, with 8x oversampled peak detection and lookahead. |
 | Noise reduction | **Noise Gate / Expander** | Lowers the sound below a threshold, by a fixed range or by a ratio. |
 | Noise reduction | **RNNoise Suppression** | Removes noise with the RNNoise neural network, and can keep only the voice. |
-| Mouth sounds | **De-esser** | Lowers sibilance above a frequency, in that band or in the whole signal. |
+| Sibilance and plosives | **De-esser** | Lowers sibilance above a frequency, in that band or in the whole signal. |
 
 ## Getting started
 
