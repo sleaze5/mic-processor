@@ -128,6 +128,7 @@ fn native_window(window: &Window) -> Option<NativeWindow> {
 enum SelectId {
 	Input,
 	Output,
+	VirtualMicrophone,
 	BlockSize,
 	Monitor,
 	AddEffect,

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use mic_processor::endpoints::{
 	Endpoint, EndpointDirection, EndpointId, find_default_capture_endpoint,
-	find_vb_audio_cables, list_endpoints,
+	find_vb_audio_cable, list_endpoints,
 };
 use mic_processor::engine::{BlockSize, CaptureMode, Engine, EngineRoute};
 use wasapi::{DeviceEnumerator, Direction, SampleType, StreamMode};
@@ -76,13 +76,9 @@ fn record_first_channel(endpoint: &EndpointId, milliseconds: usize) -> Vec<f32> 
 #[ignore = "needs a microphone, speech, and VB-CABLE, with no other app playing into the cable"]
 fn microphone_reaches_the_virtual_microphone_only_while_the_route_runs() {
 	let endpoints = list_endpoints().unwrap();
-	let cable = find_vb_audio_cables(&endpoints)
-		.into_iter()
-		.next()
-		.expect("VB-CABLE is installed");
+	let cable = find_vb_audio_cable(&endpoints).expect("VB-CABLE is installed");
 	let input = find_test_input(&endpoints);
-	let virtual_microphone =
-		cable.virtual_microphone.expect("VB-CABLE has a virtual microphone");
+	let virtual_microphone = cable.virtual_microphone;
 	assert_ne!(input, virtual_microphone, "select a physical microphone");
 
 	let engine = Engine::start(&EngineRoute {

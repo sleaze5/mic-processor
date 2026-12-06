@@ -1,3 +1,4 @@
+mod adapter;
 mod cable;
 mod default_microphone;
 mod enumeration;
@@ -9,7 +10,8 @@ mod watcher;
 
 use serde::{Deserialize, Serialize};
 
-pub use cable::{Cable, find_vb_audio_cables, is_vb_audio_cable};
+pub use adapter::{Adapter, adapter_instance_id};
+pub use cable::{Cable, find_vb_audio_cable, is_vb_audio_cable};
 pub use default_microphone::{
 	DefaultRoles, read_default_microphone_roles, set_default_microphone,
 };
@@ -18,7 +20,7 @@ pub use enumeration::{
 	list_endpoints,
 };
 pub use monitor_selection::{MonitorBlocker, select_monitor};
-pub use route_selection::{RouteBlocker, RouteSelection, select_route};
+pub use route_selection::{RouteBlocker, RouteSelection, SavedRoute, select_route};
 pub use volume::{EndpointVolume, FrozenVolume, MuteKeeper, VolumeState, unmute_endpoint};
 pub use watcher::EndpointWatcher;
 
@@ -47,7 +49,8 @@ pub enum EndpointDirection {
 pub struct Endpoint {
 	pub id: EndpointId,
 	pub name: String,
-	pub interface_name: String,
+	/// `None` when Windows does not report the hardware of the endpoint.
+	pub adapter: Option<Adapter>,
 	pub direction: EndpointDirection,
 	pub sample_rate: Option<u32>,
 	pub channel_count: Option<usize>,

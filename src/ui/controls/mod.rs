@@ -17,7 +17,7 @@ pub use buttons::{
 	switch_state, toggle_button,
 };
 pub use panel::{Panel, card, card_header, chain_stage, field, flow_node, group_grid};
-pub use select::{OpenMenu, SelectEvent, SelectOption, SelectSetup, device_box, select};
+pub use select::{OpenMenu, SelectEvent, SelectOption, SelectSetup, select};
 pub use slider::{SliderSetup, disabled_slider, slider};
 pub use text::{Tone, badge, icon, muted_text, notice, plot_label, toned_text};
 pub use tooltip::{text_tooltip, tooltip_frame, tooltip_surface};

@@ -6,7 +6,7 @@ fn playback_endpoint(id: &str) -> Endpoint {
 	Endpoint {
 		id: EndpointId::new(id),
 		name: id.to_owned(),
-		interface_name: id.to_owned(),
+		adapter: None,
 		direction: EndpointDirection::Render,
 		sample_rate: Some(48_000),
 		channel_count: Some(2),

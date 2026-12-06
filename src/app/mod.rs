@@ -3,9 +3,9 @@ mod profiles;
 mod windows_audio;
 
 use mic_processor::endpoints::{
-	Cable, DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointVolume,
+	DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointVolume,
 	EndpointWatcher, MonitorBlocker, MuteKeeper, RouteBlocker, RouteSelection,
-	find_default_capture_endpoint, find_default_render_endpoint, find_vb_audio_cables,
+	SavedRoute, find_default_capture_endpoint, find_default_render_endpoint,
 	list_endpoints, read_default_microphone_roles, select_monitor, select_route,
 };
 use mic_processor::engine::{
@@ -282,11 +282,12 @@ impl RouteController {
 	}
 
 	pub fn select_output(&mut self, output: EndpointId) {
-		let cable = find_vb_audio_cables(&self.endpoints)
-			.into_iter()
-			.find(|cable| cable.output == output)
-			.unwrap_or(Cable { output, virtual_microphone: None });
-		self.settings.cable = Some(cable);
+		self.settings.output = Some(output);
+		self.save_settings_and_restart();
+	}
+
+	pub fn select_virtual_microphone(&mut self, virtual_microphone: EndpointId) {
+		self.settings.virtual_microphone = Some(virtual_microphone);
 		self.save_settings_and_restart();
 	}
 
@@ -348,10 +349,8 @@ impl RouteController {
 
 	/// Windows ends the streams of a device whose format changes.
 	fn follow_format_changes(&mut self, endpoints: &[EndpointId]) {
-		let route_endpoints = [
-			self.settings.input.as_ref(),
-			self.settings.cable.as_ref().map(|cable| &cable.output),
-		];
+		let route_endpoints =
+			[self.settings.input.as_ref(), self.settings.output.as_ref()];
 		if endpoints.iter().any(|endpoint| route_endpoints.contains(&Some(endpoint))) {
 			self.log("device format changed", &[]);
 			self.restart_route();
@@ -402,12 +401,12 @@ impl RouteController {
 		// The old streams release their devices before the new streams open them.
 		self.engine = None;
 		let default_capture = find_default_capture_endpoint().ok().flatten();
-		let selection = select_route(
-			self.settings.input.as_ref(),
-			self.settings.cable.as_ref(),
-			&self.endpoints,
-			default_capture.as_ref(),
-		);
+		let saved = SavedRoute {
+			input: self.settings.input.as_ref(),
+			output: self.settings.output.as_ref(),
+			virtual_microphone: self.settings.virtual_microphone.as_ref(),
+		};
+		let selection = select_route(saved, &self.endpoints, default_capture.as_ref());
 		match selection {
 			Ok(selection) => {
 				self.remember_selection(&selection);
@@ -415,6 +414,9 @@ impl RouteController {
 			},
 			Err(blocker) => {
 				self.log("route blocked", &[("reason", &blocker)]);
+				if blocker == RouteBlocker::OutputNotSelected {
+					self.log_output_hardware_ids();
+				}
 				self.status = RouteStatus::Blocked(blocker);
 			},
 		}
@@ -427,11 +429,11 @@ impl RouteController {
 	}
 
 	fn selected_monitor(&self) -> Option<Result<EndpointId, MonitorBlocker>> {
-		let cable = self.settings.cable.as_ref()?;
+		let output = self.settings.output.as_ref()?;
 		Some(select_monitor(
 			self.settings.monitor.as_ref(),
 			self.default_playback.as_ref(),
-			&cable.output,
+			output,
 			&self.endpoints,
 		))
 	}
@@ -474,19 +476,34 @@ impl RouteController {
 
 	fn remember_selection(&mut self, selection: &RouteSelection) {
 		let is_saved = self.settings.input.as_ref() == Some(&selection.input)
-			&& self.settings.cable.as_ref() == Some(&selection.cable);
+			&& self.settings.output.as_ref() == Some(&selection.output)
+			&& self.settings.virtual_microphone == selection.virtual_microphone;
 		if !is_saved {
 			self.settings.input = Some(selection.input.clone());
-			self.settings.cable = Some(selection.cable.clone());
+			self.settings.output = Some(selection.output.clone());
+			self.settings.virtual_microphone.clone_from(&selection.virtual_microphone);
 			self.save_settings();
 		}
+	}
+
+	/// No VB-CABLE was found. The hardware IDs show which driver each output device
+	/// has.
+	fn log_output_hardware_ids(&mut self) {
+		let hardware_ids = self
+			.endpoints_in(EndpointDirection::Render)
+			.flat_map(|endpoint| endpoint.adapter.iter())
+			.flat_map(|adapter| adapter.hardware_ids.iter())
+			.cloned()
+			.collect::<Vec<_>>()
+			.join(", ");
+		self.log("no vb-cable found", &[("hardware_ids", &hardware_ids)]);
 	}
 
 	fn start_engine(&mut self, selection: &RouteSelection) {
 		let route = EngineRoute {
 			input: selection.input.clone(),
 			capture_mode: self.settings.capture_mode,
-			output: selection.cable.output.clone(),
+			output: selection.output.clone(),
 			block_size: self.settings.block_size,
 			channel_mix: self.settings.channel_mix.clone(),
 			is_output_muted: self.settings.is_output_muted,

@@ -182,20 +182,6 @@ pub fn select<V: 'static>(
 	container.into_any_element()
 }
 
-/// A device that follows from another selection, in the shape of a picker.
-pub fn device_box(label: SharedString, detail: SharedString) -> Div {
-	div()
-		.flex()
-		.items_center()
-		.h(theme::PICKER_HEIGHT)
-		.px_3()
-		.rounded(theme::RADIUS)
-		.border_1()
-		.border_color(theme::border_strong())
-		.bg(theme::inset())
-		.child(select_label(label, Some(detail)))
-}
-
 fn select_label(label: SharedString, detail: Option<SharedString>) -> Div {
 	div()
 		.flex()

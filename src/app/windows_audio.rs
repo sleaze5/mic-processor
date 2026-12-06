@@ -18,11 +18,7 @@ impl RouteController {
 	pub fn microphone_endpoint(&self, microphone: Microphone) -> Option<&EndpointId> {
 		match microphone {
 			Microphone::Input => self.settings.input.as_ref(),
-			Microphone::Virtual => self
-				.settings
-				.cable
-				.as_ref()
-				.and_then(|cable| cable.virtual_microphone.as_ref()),
+			Microphone::Virtual => self.settings.virtual_microphone.as_ref(),
 		}
 	}
 
@@ -72,23 +68,15 @@ impl RouteController {
 	/// restores the volume that each had.
 	pub(super) fn apply_windows_mute(&mut self, is_muted: bool) {
 		let endpoints: Vec<EndpointId> = if is_muted {
-			self.settings
-				.input
-				.iter()
-				.cloned()
-				.chain(
-					self.settings
-						.cable
-						.iter()
-						.flat_map(|cable| {
-							[
-								Some(cable.output.clone()),
-								cable.virtual_microphone.clone(),
-							]
-						})
-						.flatten(),
-				)
-				.collect()
+			[
+				&self.settings.input,
+				&self.settings.output,
+				&self.settings.virtual_microphone,
+			]
+			.into_iter()
+			.flatten()
+			.cloned()
+			.collect()
 		} else {
 			Vec::new()
 		};

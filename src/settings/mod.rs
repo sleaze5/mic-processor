@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::endpoints::{Cable, EndpointId, FrozenVolume};
+use crate::endpoints::{EndpointId, FrozenVolume};
 use crate::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 use crate::storage::{
 	Migration, VersionedFile, deserialize_or_default, find_data_directory,
@@ -15,7 +15,7 @@ use crate::storage::{
 
 pub use shortcut::{Shortcut, ShortcutError, ShortcutModifiers};
 
-const SETTINGS_VERSION: u32 = 14;
+const SETTINGS_VERSION: u32 = 15;
 const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_monitor,
 	add_profile,
@@ -30,6 +30,7 @@ const MIGRATIONS: [Migration; SETTINGS_VERSION as usize - 1] = [
 	add_input_full_volume,
 	add_channel_mix_and_unmute,
 	freeze_volumes,
+	split_output_cable,
 ];
 
 /// The key before version 10 and the key after it.
@@ -53,8 +54,13 @@ pub struct Settings {
 	pub input: Option<EndpointId>,
 	#[serde(deserialize_with = "deserialize_or_default")]
 	pub capture_mode: CaptureMode,
-	#[serde(deserialize_with = "deserialize_or_default", rename = "output_cable")]
-	pub cable: Option<Cable>,
+	#[serde(deserialize_with = "deserialize_or_default", rename = "output_device_id")]
+	pub output: Option<EndpointId>,
+	#[serde(
+		deserialize_with = "deserialize_or_default",
+		rename = "virtual_microphone_id"
+	)]
+	pub virtual_microphone: Option<EndpointId>,
 	#[serde(
 		deserialize_with = "deserialize_or_default",
 		rename = "block_size_samples"
@@ -229,6 +235,18 @@ fn freeze_volumes(mut document: Map<String, Value>) -> Map<String, Value> {
 		);
 	}
 	document.remove("is_virtual_microphone_default_while_running");
+	document
+}
+
+/// Version 14 held the output device and its virtual microphone in one object.
+fn split_output_cable(mut document: Map<String, Value>) -> Map<String, Value> {
+	let mut cable = match document.remove("output_cable") {
+		Some(Value::Object(cable)) => cable,
+		_ => Map::new(),
+	};
+	for key in ["output_device_id", "virtual_microphone_id"] {
+		document.insert(key.to_owned(), cable.remove(key).unwrap_or(Value::Null));
+	}
 	document
 }
 

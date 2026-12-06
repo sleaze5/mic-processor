@@ -2,6 +2,7 @@ use std::fmt;
 
 use wasapi::{Device, DeviceEnumerator, Direction, Role, WasapiError};
 
+use super::adapter::read_adapter;
 use super::{Endpoint, EndpointDirection, EndpointId};
 
 pub fn list_endpoints() -> Result<Vec<Endpoint>, EndpointListError> {
@@ -50,7 +51,7 @@ fn read_endpoint(
 	Ok(Endpoint {
 		id: EndpointId::new(device.get_id()?),
 		name: device.get_friendlyname()?,
-		interface_name: device.get_interface_friendlyname()?,
+		adapter: read_adapter(device.as_immdevice()),
 		direction,
 		sample_rate: format.as_ref().map(wasapi::WaveFormat::get_samplespersec),
 		channel_count: format

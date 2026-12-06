@@ -122,7 +122,7 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> AnyElement {
 		let settings = self.controller.settings();
-		let output = settings.cable.as_ref().map(|cable| &cable.output);
+		let output = settings.output.as_ref();
 		let devices: Vec<Endpoint> = self
 			.controller
 			.endpoints_in(EndpointDirection::Render)

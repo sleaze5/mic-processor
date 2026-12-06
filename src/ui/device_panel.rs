@@ -3,8 +3,8 @@ use mic_processor::endpoints::{Endpoint, EndpointDirection, EndpointId, is_vb_au
 use mic_processor::engine::StreamFormat;
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, device_box, field, flow_node, muted_text, notice,
-	select, text_tooltip,
+	Panel, SelectOption, SelectSetup, field, flow_node, muted_text, notice, select,
+	text_tooltip,
 };
 use super::route_panel::{node_facts, node_header};
 use super::{MainWindow, SelectId, formats};
@@ -52,8 +52,9 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Panel {
-		let cable = self.controller.settings().cable.clone();
-		let output = cable.as_ref().map(|cable| cable.output.clone());
+		let settings = self.controller.settings();
+		let output = settings.output.clone();
+		let has_virtual_microphone = settings.virtual_microphone.is_some();
 		let output_endpoint = self.controller.endpoint(output.as_ref());
 		let period = self.controller.engine().map(|engine| {
 			let details = engine.details();
@@ -62,7 +63,6 @@ impl MainWindow {
 				details.output_format.sample_rate,
 			)
 		});
-		let virtual_microphone = cable.and_then(|cable| cable.virtual_microphone);
 		flow_node(node_header(
 			"Cable",
 			device_facts("output-facts", period, output.as_ref()),
@@ -74,38 +74,30 @@ impl MainWindow {
 				"The output device is not a VB-Audio cable. If it plays through speakers, the microphone can pick it up and feed back.",
 			))
 		})
-		.child(match &virtual_microphone {
-			Some(virtual_microphone) => {
-				let detail = self
-					.controller
-					.endpoint(Some(virtual_microphone))
-					.map_or_default(formats::endpoint_format);
-				div()
-					.flex()
-					.flex_col()
-					.gap_3()
-					.child(field(
-						"Virtual microphone",
-						div()
-							.flex()
-							.flex_col()
-							.gap_1()
-							.child(device_box(
-								self.endpoint_label(Some(virtual_microphone), ""),
-								detail.into(),
-							))
-							.child(muted_text(
-								"The other end of the cable. Select it in the apps that record you.",
-							)),
-					))
-					.child(self.render_windows_microphone(
+		.child(
+			div()
+				.flex()
+				.flex_col()
+				.gap_3()
+				.child(field(
+					"Virtual microphone",
+					div()
+						.flex()
+						.flex_col()
+						.gap_1()
+						.child(self.render_virtual_microphone_picker(window, cx))
+						.child(muted_text(
+							"The other end of the cable. Select it in the apps that record you.",
+						)),
+				))
+				.when(has_virtual_microphone, |group| {
+					group.child(self.render_windows_microphone(
 						Microphone::Virtual,
 						window,
 						cx,
 					))
-			},
-			None => muted_text("This output device has no virtual microphone that apps can record."),
-		})
+				}),
+		)
 	}
 
 	fn render_input_picker(
@@ -145,12 +137,7 @@ impl MainWindow {
 			select_id: SelectId::Output,
 			id: "output-select",
 			direction: EndpointDirection::Render,
-			selected: self
-				.controller
-				.settings()
-				.cable
-				.as_ref()
-				.map(|cable| cable.output.clone()),
+			selected: self.controller.settings().output.clone(),
 			running_format: self
 				.controller
 				.engine()
@@ -161,6 +148,30 @@ impl MainWindow {
 		self.render_endpoint_picker(
 			&picker,
 			|main_window, output| main_window.controller.select_output(output),
+			window,
+			cx,
+		)
+	}
+
+	fn render_virtual_microphone_picker(
+		&self,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let picker = EndpointPicker {
+			select_id: SelectId::VirtualMicrophone,
+			id: "virtual-microphone-select",
+			direction: EndpointDirection::Capture,
+			selected: self.controller.settings().virtual_microphone.clone(),
+			running_format: None,
+			placeholder: "Select the virtual microphone",
+			empty_text: "No virtual microphones. Install VB-CABLE.",
+		};
+		self.render_endpoint_picker(
+			&picker,
+			|main_window, virtual_microphone| {
+				main_window.controller.select_virtual_microphone(virtual_microphone);
+			},
 			window,
 			cx,
 		)

@@ -2,7 +2,7 @@ mod common;
 
 use std::fs;
 
-use mic_processor::endpoints::{Cable, EndpointId, FrozenVolume};
+use mic_processor::endpoints::{EndpointId, FrozenVolume};
 use mic_processor::engine::{BlockSize, CaptureMode, ChannelMix, MonitorVolume};
 use mic_processor::settings::{
 	Settings, SettingsFile, Shortcut, ShortcutModifiers, SignalView,
@@ -14,12 +14,8 @@ fn customized_settings() -> Settings {
 	Settings {
 		input: Some(EndpointId::new("{0.0.1.00000000}.{microphone}")),
 		capture_mode: CaptureMode::Exclusive,
-		cable: Some(Cable {
-			output: EndpointId::new("{0.0.0.00000000}.{cable-input}"),
-			virtual_microphone: Some(EndpointId::new(
-				"{0.0.1.00000000}.{cable-output}",
-			)),
-		}),
+		output: Some(EndpointId::new("{0.0.0.00000000}.{cable-input}")),
+		virtual_microphone: Some(EndpointId::new("{0.0.1.00000000}.{cable-output}")),
 		block_size: BlockSize::try_from(960).unwrap(),
 		channel_mix: Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap()),
 		monitor: Some(EndpointId::new("{0.0.0.00000000}.{headphones}")),
@@ -80,13 +76,11 @@ fn saved_file_has_the_versioned_format() {
 	assert_eq!(
 		saved,
 		serde_json::json!({
-			"version": 14,
+			"version": 15,
 			"input_device_id": "{0.0.1.00000000}.{microphone}",
 			"capture_mode": "exclusive",
-			"output_cable": {
-				"output_device_id": "{0.0.0.00000000}.{cable-input}",
-				"virtual_microphone_id": "{0.0.1.00000000}.{cable-output}",
-			},
+			"output_device_id": "{0.0.0.00000000}.{cable-input}",
+			"virtual_microphone_id": "{0.0.1.00000000}.{cable-output}",
 			"block_size_samples": 960,
 			"channel_mix": [70.0, 30.0],
 			"monitor_device_id": "{0.0.0.00000000}.{headphones}",
@@ -192,10 +186,8 @@ fn version_9_file_keeps_its_settings_under_the_new_keys() {
 		settings,
 		Settings {
 			input: Some(EndpointId::new("microphone")),
-			cable: Some(Cable {
-				output: EndpointId::new("cable-input"),
-				virtual_microphone: Some(EndpointId::new("cable-output")),
-			}),
+			output: Some(EndpointId::new("cable-input")),
+			virtual_microphone: Some(EndpointId::new("cable-output")),
 			block_size: BlockSize::try_from(960).unwrap(),
 			monitor: Some(EndpointId::new("headphones")),
 			profile: Some("Stream".to_owned()),
@@ -346,4 +338,34 @@ fn frozen_volume_outside_its_range_gets_the_nearest_volume() {
 		settings.virtual_microphone_frozen,
 		FrozenVolume { volume_percent: Some(0.0), is_muted: Some(true) }
 	);
+}
+
+#[test]
+fn version_14_file_keeps_its_output_device_and_virtual_microphone() {
+	let directory = TestDirectory::new("version-14");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 14, "output_cable": { "output_device_id": "cable-input", "virtual_microphone_id": "cable-output" } }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(settings.output, Some(EndpointId::new("cable-input")));
+	assert_eq!(settings.virtual_microphone, Some(EndpointId::new("cable-output")));
+}
+
+#[test]
+fn version_14_file_without_a_virtual_microphone_keeps_its_output_device() {
+	let directory = TestDirectory::new("version-14-no-virtual-microphone");
+	fs::write(
+		directory.file("settings.json"),
+		r#"{ "version": 14, "output_cable": { "output_device_id": "speakers", "virtual_microphone_id": null } }"#,
+	)
+	.unwrap();
+
+	let settings = SettingsFile::in_directory(directory.path()).load();
+
+	assert_eq!(settings.output, Some(EndpointId::new("speakers")));
+	assert_eq!(settings.virtual_microphone, None);
 }
