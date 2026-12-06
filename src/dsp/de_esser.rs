@@ -11,10 +11,10 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
 		Parameter::number("threshold_db", "Threshold", Unit::Decibels, (-30.0, 0.0), -12.0)
 			.in_group("Curve")
-			.described("How close the sound above the frequency may come to the level of the whole signal before the de-esser acts. A vowel is usually 20 to 30 dB below, and an \"s\" 0 to 10 dB below. Each dB above the threshold is lowered by 1 dB, up to Range. A lower threshold catches softer sibilance."),
+			.described("How close the sound above the frequency may come to the level of the whole signal before the de-esser acts. Each dB above the threshold is lowered by 1 dB, up to Range."),
 		Parameter::number("range_db", "Range", Unit::Decibels, (0.0, 24.0), 8.0)
 			.in_group("Curve")
-			.described("The most that the de-esser lowers the sibilance. Above 10 dB, an \"s\" can start to sound like a lisp."),
+			.described("The most that the de-esser lowers the sibilance."),
 		Parameter::choice(
 			"mode",
 			"Mode",
@@ -25,19 +25,19 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			.in_group("Curve")
 			.described("What the de-esser lowers.")
 			.describing_options(&[
-				"Lowers only the sound above the frequency, with a high shelf, so that the voice keeps its body. The cut is half of the reduction at the frequency and full above it.",
-				"Lowers the whole signal during sibilance, like a compressor that only hears the sibilance. It sounds more natural on dull voices but dips the whole voice.",
+				"Lowers only the sound above the frequency, with a high shelf. The cut is half of the reduction at the frequency and full above it.",
+				"Lowers the whole signal during sibilance.",
 			]),
 		Parameter::number("release_ms", "Release", Unit::Milliseconds, (10.0, 500.0), 60.0)
 			.logarithmic()
 			.with_decimals(0)
 			.in_group("Timing")
-			.described("How fast the reduction returns after the sibilance. After this time, 63% of the reduction is gone. The detector averages 5 ms and the reduction starts within 0.5 ms of it, so the de-esser adds no latency."),
+			.described("How fast the reduction returns after the sibilance. After this time, 63% of the reduction is gone."),
 		Parameter::number("frequency_hz", "Frequency", Unit::Hertz, (2000.0, 16_000.0), 6000.0)
 			.logarithmic()
 			.with_decimals(0)
 			.in_group("Detection")
-			.described("The detector hears the sound above this frequency through a high pass of 12 dB per octave, and the split band lowers the sound above it. Sibilance of most voices lies between 4 and 10 kHz. Look for it in the spectrum of the dock."),
+			.described("The detector hears the sound above this frequency through a high pass of 12 dB per octave. Split band lowers the sound above it."),
 	]
 });
 
@@ -51,22 +51,22 @@ const WIDEBAND: usize = 1;
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Gentle",
-		description: "Softens only the sharpest sibilance.",
+		description: "Lowers sibilance above 6 kHz by up to 4 dB, from a threshold of -9 dB.",
 		values: &[("threshold_db", -9.0), ("range_db", 4.0)],
 	},
 	Preset {
 		name: "Voice",
-		description: "Lowers sibilance by up to 8 dB above 6 kHz.",
+		description: "Lowers sibilance above 6 kHz by up to 8 dB, from a threshold of -12 dB.",
 		values: &[],
 	},
 	Preset {
 		name: "Strong",
-		description: "Tames a harsh microphone or a voice with strong sibilance.",
+		description: "Lowers sibilance above 6 kHz by up to 12 dB, from a threshold of -16 dB.",
 		values: &[("threshold_db", -16.0), ("range_db", 12.0)],
 	},
 	Preset {
 		name: "Low voice",
-		description: "Sibilance of a deep voice starts lower.",
+		description: "Lowers sibilance above 4.5 kHz by up to 8 dB, from a threshold of -12 dB.",
 		values: &[("frequency_hz", 4500.0)],
 	},
 ];

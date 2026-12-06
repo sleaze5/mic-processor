@@ -25,14 +25,14 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 100.0), 4.0)
 			.logarithmic()
 			.in_group("Curve")
-			.described("How many dB above the threshold go in for each dB that comes out. At 4:1, a level 8 dB above the threshold comes out 2 dB above it. At 20:1 and higher, it acts like a limiter."),
+			.described("How many dB above the threshold go in for each dB that comes out."),
 		Parameter::number("knee_db", "Knee", Unit::Decibels, (0.0, 24.0), 6.0)
 			.in_group("Curve")
-			.described("The width of the soft start, centered on the threshold. At 6 dB, compression starts 3 dB below the threshold and reaches the full ratio 3 dB above it. At 0 dB, it starts at once."),
+			.described("The width of the soft start, centered on the threshold. At 0 dB, compression starts at once."),
 		Parameter::number("attack_ms", "Attack", Unit::Milliseconds, (0.1, 500.0), 5.0)
 			.logarithmic()
 			.in_group("Timing")
-			.described("How fast compression increases. After this time, 63% of the gain reduction applies. A longer attack lets the start of words through, which keeps them clear."),
+			.described("How fast compression increases. After this time, 63% of the gain reduction applies."),
 		Parameter::number(
 			"release_ms",
 			"Release",
@@ -42,11 +42,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.in_group("Timing")
-		.described("How fast compression decreases. After this time, 63% of the gain reduction is gone. A short release sounds louder but can pump."),
+		.described("How fast compression decreases. After this time, 63% of the gain reduction is gone."),
 		Parameter::switch("automatic_release", "Automatic release", false)
 			.in_group("Timing")
 			.described(
-				"Adds a slow envelope that follows long loud passages: it rises in 400 ms and falls in 1500 ms. The compressor uses the larger reduction, so a short peak releases with Release, and a long loud passage releases slowly without pumping.",
+				"Adds a slow envelope that rises in 400 ms and falls in 1500 ms. The compressor applies the larger of the two reductions.",
 			),
 		lookahead_parameter(0.0, 0.0),
 	];
@@ -54,7 +54,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	parameters.extend([
 		Parameter::number("makeup_gain_db", "Makeup gain", Unit::Decibels, (-20.0, 40.0), 0.0)
 			.in_group("Output")
-			.described("Multiplies the compressed signal, to bring back the level that compression took."),
+			.described("Multiplies the compressed signal."),
 		Parameter::switch("automatic_makeup", "Automatic makeup", false)
 			.in_group("Output")
 			.described("Adds half of the gain reduction that a signal at 0 dBFS gets, on top of Makeup gain. It follows Threshold, Ratio, and Knee."),
@@ -78,7 +78,7 @@ const DRY: usize = 14;
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Gentle leveling",
-		description: "Evens out the level of a voice with little audible compression.",
+		description: "Lowers the level above -24 dBFS at 2:1, with a 12 dB knee and automatic makeup.",
 		values: &[
 			("threshold_dbfs", -24.0),
 			("ratio", 2.0),
@@ -92,7 +92,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Voice",
-		description: "Controls a speaking voice and ignores rumble below 80 Hz.",
+		description: "Lowers the level above -20 dBFS at 4:1, with automatic release and 4 dB of makeup gain.",
 		values: &[
 			("threshold_dbfs", -20.0),
 			("ratio", 4.0),
@@ -106,7 +106,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Broadcast",
-		description: "Keeps a voice dense and forward, as on the radio.",
+		description: "Lowers the level above -26 dBFS at 6:1, with a 3 ms attack and 8 dB of makeup gain.",
 		values: &[
 			("threshold_dbfs", -26.0),
 			("ratio", 6.0),
@@ -120,7 +120,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Peak control",
-		description: "Lowers only short, loud peaks, such as laughs and shouts.",
+		description: "Lowers the level above -12 dBFS at 10:1, with a 0.5 ms attack.",
 		values: &[
 			("threshold_dbfs", -12.0),
 			("ratio", 10.0),

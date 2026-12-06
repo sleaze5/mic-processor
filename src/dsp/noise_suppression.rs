@@ -18,10 +18,10 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			100.0,
 		)
 		.in_group("Level")
-		.described("The most that RNNoise lowers any sound. At 100 dB, it removes noise fully. A lower value, such as 20 to 30 dB, keeps a little room sound and makes fewer artifacts."),
+		.described("The most that RNNoise lowers any sound."),
 		Parameter::switch("low_latency", "Low latency", false)
 			.in_group("Timing")
-			.described("Removes 10 ms of latency when the block size is a multiple of 480 samples, such as 480 or 960, because then RNNoise never waits for the next block to fill its 480 samples. The sound stays the same.")
+			.described("Removes 10 ms of latency when the block size is a multiple of 480 samples. The sound stays the same.")
 			.changing_latency()
 			.outside_presets(),
 		Parameter::number(
@@ -33,7 +33,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.with_decimals(0)
 		.in_group("Timing")
-		.described("With a voice threshold only. How long sound still passes after the last 10 ms that count as voice, so that the ends of words are not cut."),
+		.described("With a voice threshold only. How long sound still passes after the last 10 ms that count as voice."),
 		Parameter::number(
 			"retroactive_grace_ms",
 			"Retroactive grace",
@@ -43,7 +43,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.with_decimals(0)
 		.in_group("Timing")
-		.described("With a voice threshold only. How long sound passes before the first 10 ms that count as voice, so that the starts of words are not cut. It adds the same latency, in steps of 10 ms.")
+		.described("With a voice threshold only. How long sound passes before the first 10 ms that count as voice. It adds the same latency, in steps of 10 ms.")
 		.changing_latency(),
 		Parameter::number(
 			"voice_threshold_percent",
@@ -54,7 +54,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.with_decimals(0)
 		.in_group("Detection")
-		.described("RNNoise rates each 10 ms from 0 to 100% as voice. Sound rated below this value is silenced after the grace periods. At 0, nothing is silenced, and only the noise removal applies."),
+		.described("RNNoise rates each 10 ms from 0 to 100% as voice. Sound rated below this value is silenced after the grace periods. At 0, nothing is silenced."),
 		Parameter::number("mix_percent", "Mix", Unit::Percent, (0.0, 100.0), 100.0)
 			.with_decimals(0)
 			.in_group("Output")
@@ -71,17 +71,17 @@ const MIX: usize = 5;
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Natural",
-		description: "Lowers the noise by up to 20 dB, so that the voice keeps its character.",
+		description: "Lowers noise by up to 20 dB.",
 		values: &[("maximum_attenuation_db", 20.0)],
 	},
 	Preset {
 		name: "Strong",
-		description: "Removes as much noise as the model can.",
+		description: "Lowers noise by up to 100 dB.",
 		values: &[],
 	},
 	Preset {
 		name: "Voice only",
-		description: "Also silences sound that is probably no voice, such as typing. It adds 20 ms of latency.",
+		description: "Lowers noise by up to 100 dB, and silences sound rated below 60% voice. It adds 20 ms of latency.",
 		values: &[
 			("voice_threshold_percent", 60.0),
 			("grace_period_ms", 250.0),

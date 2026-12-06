@@ -16,8 +16,8 @@ pub(super) const SLOW_RELEASE_MILLISECONDS: f32 = 1500.0;
 const DETECTORS: &[&str] = &["Peak", "RMS"];
 const DETECTOR_KEYS: &[&str] = &["peak", "rms"];
 const DETECTOR_DESCRIPTIONS: &[&str] = &[
-	"Follows each peak, and falls to 37% in 10 ms. It reacts to consonants and plosives.",
-	"Follows the average power over the RMS window, which is close to loudness. It reacts less to short peaks.",
+	"Follows each peak, and falls to 37% in 10 ms.",
+	"Follows the average power over the RMS window.",
 ];
 
 const RMS_WINDOW_OFFSET: usize = 1;
@@ -48,18 +48,18 @@ pub(super) fn detector_parameters() -> [Parameter; 4] {
 		.logarithmic()
 		.active_when("detector", 1)
 		.in_group("Detection")
-		.described("RMS only. How long the power average takes to follow: after this time, it moved 63% of the way. A short window follows fast, and a long one is smoother."),
+		.described("RMS only. How fast the power average follows. After this time, it moved 63% of the way."),
 		filter(
 			"detector_high_pass_hz",
 			"High pass",
 			LOWEST_AUDIBLE_HERTZ,
-			"Only the detector hears the signal through this high pass of 12 dB per octave, so rumble and plosives do not trigger it. The output keeps the full signal. At 20 Hz, it is off.",
+			"Only the detector hears the signal through this high pass of 12 dB per octave. At 20 Hz, it is off.",
 		),
 		filter(
 			"detector_low_pass_hz",
 			"Low pass",
 			HIGHEST_AUDIBLE_HERTZ,
-			"Only the detector hears the signal through this low pass of 12 dB per octave, so hiss and sibilance do not trigger it. The output keeps the full signal. At 20000 Hz, it is off.",
+			"Only the detector hears the signal through this low pass of 12 dB per octave. At 20000 Hz, it is off.",
 		),
 	]
 }
@@ -68,7 +68,7 @@ pub(super) fn lookahead_parameter(minimum: f32, default: f32) -> Parameter {
 	let range = (minimum, MAX_LOOKAHEAD_MILLISECONDS);
 	Parameter::number("lookahead_ms", "Lookahead", Unit::Milliseconds, range, default)
 		.in_group("Timing")
-		.described("The detector hears the signal this long before the output, so that the gain changes before a loud start arrives. It adds the same latency.")
+		.described("The detector hears the signal this long before the output. It adds the same latency.")
 		.changing_latency()
 }
 
@@ -89,7 +89,7 @@ pub(super) fn level_parameters() -> [Parameter; 2] {
 			"dry_db",
 			"Dry",
 			SILENT_DECIBELS,
-			"The level of the unprocessed signal, delayed by the lookahead, that is added to the output. At -60 dB, it is silent. Raise it for parallel processing, which keeps the quiet details.",
+			"The level of the unprocessed signal, delayed by the lookahead, that is added to the output. At -60 dB, it is silent.",
 		),
 	]
 }

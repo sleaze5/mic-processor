@@ -22,7 +22,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			0.0,
 		)
 		.in_group("Level")
-		.described("Multiplies the signal before the limiter. A higher gain pushes more peaks into the ceiling, which makes the voice louder and denser."),
+		.described("Multiplies the signal before the limiter."),
 		Parameter::number(
 			"ceiling_dbtp",
 			"Ceiling",
@@ -31,7 +31,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-1.0,
 		)
 		.in_group("Level")
-		.described("The highest level that the output reaches, including the peaks between samples, which the limiter finds at 8 points per sample as ITU-R BS.1770 describes. A later resampler of Windows can still make new peaks slightly above it, so -1 dBTP leaves room."),
+		.described("The highest level that the output reaches, including the peaks between samples, which the limiter finds at 8 points per sample as ITU-R BS.1770 describes. A later resampler can make new peaks above it."),
 		Parameter::number(
 			"release_ms",
 			"Release",
@@ -41,11 +41,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.in_group("Timing")
-		.described("How fast the gain returns after a peak. After this time, 63% of the gain reduction is gone. A short release sounds louder but can distort low voices. A long release sounds smoother."),
+		.described("How fast the gain returns after a peak. After this time, 63% of the gain reduction is gone."),
 		Parameter::switch("automatic_release", "Automatic release", false)
 			.in_group("Timing")
 			.described(
-				"Adds a slow gain that follows long passages of limiting: it falls in 400 ms and returns in 1500 ms. The limiter uses the lower gain, so a short peak returns with Release, and a long loud passage returns slowly without pumping.",
+				"Adds a slow gain that falls in 400 ms and returns in 1500 ms. The limiter applies the lower of the two gains.",
 			),
 		lookahead_parameter(1.0, DEFAULT_LOOKAHEAD_MILLISECONDS),
 	]
@@ -59,12 +59,12 @@ const LOOKAHEAD: usize = 4;
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Safety",
-		description: "Catches only the peaks above -1 dBTP.",
+		description: "Keeps true peaks below -1 dBTP.",
 		values: &[],
 	},
 	Preset {
 		name: "Loud and clear",
-		description: "Raises the voice by 6 dB into the ceiling.",
+		description: "Raises the input by 6 dB, and keeps true peaks below -1 dBTP.",
 		values: &[
 			("input_gain_db", 6.0),
 			("release_ms", 60.0),
@@ -73,7 +73,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Streaming",
-		description: "Raises the voice by 3 dB, and keeps 2 dB below full scale for encoders.",
+		description: "Raises the input by 3 dB, and keeps true peaks below -2 dBTP.",
 		values: &[
 			("input_gain_db", 3.0),
 			("ceiling_dbtp", -2.0),

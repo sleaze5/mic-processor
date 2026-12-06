@@ -15,11 +15,11 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		Parameter::choice("mode", "Mode", &["Gate", "Expander"], &["gate", "expander"], 0)
 			.in_group("Curve")
 			.describing_options(&[
-				"Below the threshold, it lowers the sound by Range.",
-				"Below the threshold, it lowers the sound by Ratio, up to Range.",
+				"Lowers the sound below the threshold by Range.",
+				"Lowers the sound below the threshold by Ratio, up to Range.",
 			])
 			.described(
-				"What happens below the threshold. Gate lowers the sound by Range. Expander lowers it by Ratio, up to Range, which sounds more natural.",
+				"How the effect lowers the sound below the threshold.",
 			),
 		Parameter::number(
 			"threshold_dbfs",
@@ -29,7 +29,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-45.0,
 		)
 		.in_group("Curve")
-		.described("The gate opens when the detected level reaches this level. Set it between the level of the room noise and the quietest parts of the voice."),
+		.described("The gate opens when the detected level reaches this level."),
 		Parameter::number(
 			"hysteresis_db",
 			"Hysteresis",
@@ -39,23 +39,23 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.in_group("Curve")
 		.described(
-			"An open gate closes only below the threshold plus this offset. At -4 dB and a threshold of -45 dBFS, the gate opens at -45 dBFS and closes at -49 dBFS. It keeps a level near the threshold from fluttering the gate.",
+			"An open gate closes only below the threshold plus this offset.",
 		),
 		Parameter::number("ratio", "Ratio", Unit::Ratio, (1.0, 20.0), 3.0)
 			.logarithmic()
 			.active_when("mode", EXPANDER)
 			.in_group("Curve")
-			.described("Expander only. Each dB below the threshold comes out this many dB below it. At 3:1, a level 10 dB below the threshold comes out 30 dB below it, so it is lowered by 20 dB."),
+			.described("Expander only. Each dB below the threshold comes out this many dB below it."),
 		Parameter::number("range_db", "Range", Unit::Decibels, (0.0, 90.0), 40.0)
 			.in_group("Curve")
-			.described("The most that the gate lowers the sound. A gate with 40 dB lowers closed sound by 40 dB. A smaller range keeps some room sound, which sounds more natural."),
+			.described("The most that the gate lowers the sound."),
 		Parameter::number("attack_ms", "Attack", Unit::Milliseconds, (0.1, 200.0), 2.0)
 			.logarithmic()
 			.in_group("Timing")
-			.described("How fast the gate opens. After this time, 63% of the attenuation is gone. A short attack keeps the start of words. Below 1 ms, it can click on low sounds."),
+			.described("How fast the gate opens. After this time, 63% of the attenuation is gone."),
 		Parameter::number("hold_ms", "Hold", Unit::Milliseconds, (0.0, 2000.0), 100.0)
 			.in_group("Timing")
-			.described("How long the gate stays open after the level falls below the closing level, so that it does not close between syllables."),
+			.described("How long the gate stays open after the level falls below the closing level."),
 		Parameter::number(
 			"release_ms",
 			"Release",
@@ -65,7 +65,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 		)
 		.logarithmic()
 		.in_group("Timing")
-		.described("How fast the gate closes after Hold. After this time, 63% of the attenuation applies. A long release lets the ends of words fade naturally."),
+		.described("How fast the gate closes after Hold. After this time, 63% of the attenuation applies."),
 		lookahead_parameter(0.0, 0.0),
 	];
 	parameters.extend(detector_parameters());
@@ -89,7 +89,7 @@ const EXPANDER: usize = 1;
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Light expander",
-		description: "Lowers quiet room sound by up to 12 dB between words.",
+		description: "Lowers the sound below -55 dBFS at 2:1, by up to 12 dB.",
 		values: &[
 			("mode", 1.0),
 			("threshold_dbfs", -55.0),
@@ -102,7 +102,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Room noise",
-		description: "Closes on steady room noise, such as a fan, and ignores rumble.",
+		description: "Lowers the sound below -45 dBFS by 24 dB, with a detector high pass at 100 Hz.",
 		values: &[
 			("threshold_dbfs", -45.0),
 			("hysteresis_db", -6.0),
@@ -115,7 +115,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Hard gate",
-		description: "Silences everything between words. Speak close to the microphone.",
+		description: "Lowers the sound below -40 dBFS by 80 dB.",
 		values: &[
 			("threshold_dbfs", -40.0),
 			("hysteresis_db", -4.0),

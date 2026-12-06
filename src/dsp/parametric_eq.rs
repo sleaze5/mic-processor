@@ -22,9 +22,9 @@ const BAND_TYPE_DESCRIPTIONS: &[&str] = &[
 	"Raises or lowers a bell-shaped range around the frequency by Gain.",
 	"Raises or lowers everything below the frequency by Gain, and half of Gain at the frequency.",
 	"Raises or lowers everything above the frequency by Gain, and half of Gain at the frequency.",
-	"Removes everything below the frequency, such as rumble. With the default Q, it is 3 dB lower at the frequency.",
-	"Removes everything above the frequency, such as hiss. With the default Q, it is 3 dB lower at the frequency.",
-	"Removes a narrow range at the frequency, such as hum at 50 or 60 Hz.",
+	"Removes everything below the frequency. With the default Q, it is 3 dB lower at the frequency.",
+	"Removes everything above the frequency. With the default Q, it is 3 dB lower at the frequency.",
+	"Removes a narrow range at the frequency.",
 	"Keeps only a range around the frequency, and removes the rest.",
 ];
 pub const PEAKING: usize = 0;
@@ -97,7 +97,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	Preset { name: "Flat", description: "Every band at 0 dB.", values: &[] },
 	Preset {
 		name: "Rumble cut",
-		description: "Removes rumble and handling noise below 80 Hz.",
+		description: "A high pass of 24 dB per octave at 80 Hz.",
 		values: &[
 			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 80.0),
@@ -106,7 +106,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Voice clarity",
-		description: "Removes rumble, lowers boxy sound at 300 Hz, and adds presence.",
+		description: "A high pass at 80 Hz, -3 dB at 300 Hz, +3 dB at 3 kHz, and +2 dB above 10 kHz.",
 		values: &[
 			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 80.0),
@@ -122,7 +122,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Warm",
-		description: "Adds body below 150 Hz and softens harsh highs.",
+		description: "+3 dB below 150 Hz, -1.5 dB at 3 kHz, and -3 dB above 8 kHz.",
 		values: &[
 			("band_1_frequency_hz", 150.0),
 			("band_1_gain_db", 3.0),
@@ -134,7 +134,7 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Broadcast",
-		description: "A full and forward voice, without rumble.",
+		description: "A high pass at 90 Hz, +2 dB at 200 Hz, +3 dB at 4 kHz, and +1.5 dB above 10 kHz.",
 		values: &[
 			("band_1_type", HIGH_PASS as f32),
 			("band_1_frequency_hz", 90.0),
@@ -154,14 +154,16 @@ pub(super) const PRESETS: &[Preset] = &[
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	let mut parameters: Vec<Parameter> =
 		(0..MAX_BANDS).flat_map(band_parameters).collect();
-	parameters.push(Parameter::number(
-		"output_gain_db",
-		"Output gain",
-		Unit::Decibels,
-		(-30.0, 30.0),
-		0.0,
-	)
-	.described("Raises or lowers the whole output of the equalizer, such as to make up for its boosts or cuts."));
+	parameters.push(
+		Parameter::number(
+			"output_gain_db",
+			"Output gain",
+			Unit::Decibels,
+			(-30.0, 30.0),
+			0.0,
+		)
+		.described("Raises or lowers the whole output of the equalizer."),
+	);
 	parameters
 });
 
@@ -206,14 +208,14 @@ fn band_parameters(band: usize) -> [Parameter; PARAMETERS_PER_BAND] {
 			.logarithmic()
 			.with_decimals(3)
 			.described(
-				"The width as a quality factor. A higher value makes the band narrower: Q 1.414 spans about 1 octave, and Q 4.3 about 1/3 octave. For a pass filter, 0.707 is flat, and a higher value adds a resonant peak at the frequency.",
+				"The width as a quality factor. A higher value makes the band narrower. For a pass filter, 0.707 is flat, and a higher value adds a resonant peak at the frequency.",
 			),
 		Parameter::number(key("bandwidth_octaves"), "Bandwidth", Unit::Octaves, (0.03, 8.0), 1.9)
 			.logarithmic()
 			.with_decimals(3)
-			.described("The width in octaves. 1 octave spans from 0.71 to 1.41 times the frequency. A higher value makes the band wider."),
+			.described("The width in octaves. 1 octave spans from 0.71 to 1.41 times the frequency."),
 		Parameter::choice(key("slope"), "Slope per octave", SLOPES, SLOPE_KEYS, 0).described(
-			"Pass filters only. How steeply the filter removes sound past the frequency, as a Butterworth filter: 12 dB is gentle, and 48 dB is steep.",
+			"Pass filters only. How steeply the filter removes sound past the frequency, as a Butterworth filter.",
 		),
 	]
 }

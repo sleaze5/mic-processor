@@ -7,11 +7,11 @@ use super::{Effect, Parameter, ParameterValues, SAMPLE_RATE, Unit, decibels_to_g
 pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 	vec![
 		Parameter::number("gain_db", "Gain", Unit::Decibels, (-60.0, 40.0), 0.0)
-			.described("Multiplies the signal before the next effect. +6 dB doubles the amplitude, and -6 dB halves it. A change ramps over 20 ms, so that it never clicks."),
+			.described("Multiplies the signal. A change ramps over 20 ms."),
 		Parameter::switch("invert_polarity", "Invert polarity", false)
-			.described("Multiplies every sample by -1, which turns the waveform upside down. Alone it sounds the same. It matters only when the output is mixed with another recording of the same source."),
+			.described("Multiplies every sample by -1."),
 		Parameter::switch("remove_dc_offset", "Remove DC offset", false).described(
-			"Removes a constant offset that some microphones add, with a high pass of the first order at 2 Hz. An offset wastes headroom and makes the gate and the compressor measure wrong levels. Sound at 20 Hz drops by 0.04 dB, and higher sound by less.",
+			"Removes a constant offset with a high pass of the first order at 2 Hz. Sound at 20 Hz drops by 0.04 dB, and higher sound by less.",
 		),
 	]
 });

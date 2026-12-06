@@ -97,27 +97,25 @@ impl EffectKind {
 
 	pub fn description(self) -> &'static str {
 		match self {
-			Self::Preamp => "Raises or lowers the level, and can remove a DC offset.",
-			Self::Compressor => {
-				"Lowers loud sound, so that the level of the voice stays even."
+			Self::Preamp => {
+				"Changes the level, and can invert the polarity and remove DC offset."
 			},
+			Self::Compressor => "Lowers the level above a threshold by a ratio.",
 			Self::NoiseGate => {
-				"Lowers the sound between words, such as room noise and keyboard sound."
+				"Lowers the sound below a threshold, by a fixed range or by a ratio."
 			},
-			Self::TruePeakLimiter => {
-				"Keeps true peaks below the ceiling. Put it last in the chain."
-			},
+			Self::TruePeakLimiter => "Keeps true peaks below a ceiling.",
 			Self::NoiseSuppression => {
-				"Removes background noise from the voice with a neural network."
+				"Removes noise with a neural network, and can keep only the voice."
 			},
 			Self::ParametricEq => {
-				"Raises or lowers ranges of frequencies to shape the tone of the voice."
+				"Raises or lowers frequency ranges with up to 16 bands."
 			},
 			Self::DeEsser => {
-				"Lowers sibilance, such as \"s\" and \"sh\", when it stands out from the voice."
+				"Lowers sibilance above a frequency, in that band or in the whole signal."
 			},
 			Self::Leveler => {
-				"Slowly raises or lowers the voice toward a target loudness, and holds while you pause. Put it before the compressor."
+				"Moves the loudness slowly toward a target, except during pauses."
 			},
 		}
 	}

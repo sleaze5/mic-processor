@@ -16,7 +16,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-20.0,
 		)
 		.in_group("Level")
-		.described("The loudness that the leveler steers the voice toward. It measures the loudness over the last 400 ms of voice, without the pauses, as ITU-R BS.1770 describes, which weights the frequencies like the ear. -20 LUFS suits a voice before a compressor, and streams often end near -14 to -16 LUFS."),
+		.described("The loudness that the leveler moves the voice toward. It measures the last 400 ms of voice without the pauses, as ITU-R BS.1770 describes."),
 		Parameter::number(
 			"maximum_boost_db",
 			"Maximum boost",
@@ -25,18 +25,18 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			12.0,
 		)
 		.in_group("Level")
-		.described("The most that the leveler raises the voice. A lower value keeps it from raising the room noise of a quiet voice."),
+		.described("The most that the leveler raises the voice."),
 		Parameter::number("maximum_cut_db", "Maximum cut", Unit::Decibels, (0.0, 24.0), 12.0)
 			.in_group("Level")
 			.described("The most that the leveler lowers the voice."),
 		Parameter::number("boost_time_s", "Boost time", Unit::Seconds, (0.5, 20.0), 3.0)
 			.logarithmic()
 			.in_group("Timing")
-			.described("How fast the gain rises toward the target. After this time, it moved 63% of the way. A long time sounds natural, and a short time follows a voice that moves away from the microphone faster."),
+			.described("How fast the gain rises toward the target. After this time, it moved 63% of the way."),
 		Parameter::number("cut_time_s", "Cut time", Unit::Seconds, (0.2, 20.0), 1.0)
 			.logarithmic()
 			.in_group("Timing")
-			.described("How fast the gain falls toward the target. After this time, it moved 63% of the way. It is usually shorter than Boost time, so that a loud voice does not stay loud for long. The compressor and the limiter after the leveler catch short peaks."),
+			.described("How fast the gain falls toward the target. After this time, it moved 63% of the way."),
 		Parameter::number(
 			"freeze_below_lufs",
 			"Freeze below",
@@ -45,7 +45,7 @@ pub(super) static PARAMETERS: LazyLock<Vec<Parameter>> = LazyLock::new(|| {
 			-45.0,
 		)
 		.in_group("Detection")
-		.described("Each 10 ms below this loudness counts as a pause: the gain holds still, and the pause stays out of the measurement, so that pauses, breaths, and room noise never raise the gain. Set it between the loudness of the room and the loudness of a quiet voice."),
+		.described("Each 10 ms below this loudness counts as a pause. During a pause, the gain holds, and the measurement leaves the pause out."),
 	]
 });
 
@@ -59,7 +59,7 @@ const FREEZE_BELOW: usize = 5;
 pub(super) const PRESETS: &[Preset] = &[
 	Preset {
 		name: "Gentle",
-		description: "Evens out the distance to the microphone over several seconds.",
+		description: "Moves the voice toward -20 LUFS with a 6 s boost time, a 2 s cut time, and up to 9 dB of boost.",
 		values: &[
 			("boost_time_s", 6.0),
 			("cut_time_s", 2.0),
@@ -68,12 +68,12 @@ pub(super) const PRESETS: &[Preset] = &[
 	},
 	Preset {
 		name: "Voice",
-		description: "Keeps a voice near -20 LUFS before a compressor.",
+		description: "Moves the voice toward -20 LUFS with a 3 s boost time and a 1 s cut time.",
 		values: &[],
 	},
 	Preset {
 		name: "Fast",
-		description: "Follows a voice that moves a lot. It can sound like pumping.",
+		description: "Moves the voice toward -20 LUFS with a 1 s boost time and a 0.4 s cut time.",
 		values: &[("boost_time_s", 1.0), ("cut_time_s", 0.4)],
 	},
 ];
