@@ -1,6 +1,8 @@
 use gpui::{Context, Window, div, prelude::*};
 
-use super::controls::{Panel, Tone, badge, card, card_header, muted_text, notice, switch};
+use super::controls::{
+	Panel, Tone, badge, button, card, card_header, muted_text, notice, switch,
+};
 use super::{MainWindow, icons, theme};
 
 impl MainWindow {
@@ -47,9 +49,25 @@ impl MainWindow {
 		} else {
 			self.render_effects(&views, window, cx)
 		};
-		let add_effect = div().flex().child(
-			div().w(theme::PICKER_MIN_WIDTH).child(self.render_add_effect(window, cx)),
-		);
+		let add_effect = div()
+			.flex()
+			.gap_2()
+			.child(
+				div()
+					.w(theme::PICKER_MIN_WIDTH)
+					.child(self.render_add_effect(window, cx)),
+			)
+			.child(button("paste-effects", "Paste effects").on_click(cx.listener(
+				|main_window, _, _, cx| {
+					let text = cx
+						.read_from_clipboard()
+						.and_then(|item| item.text())
+						.unwrap_or_default();
+					let keys = main_window.controller.paste_effects(&text);
+					main_window.effect_panels.expanded.extend(keys);
+					cx.notify();
+				},
+			)));
 		card(card_header(&self.icon_font, icons::LIST, "Processing chain", trailing))
 			.when(!is_processing, |card| {
 				card.child(notice(

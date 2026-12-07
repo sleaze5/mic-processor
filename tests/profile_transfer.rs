@@ -2,8 +2,8 @@ mod common;
 
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::profiles::{
-	ImportError, ImportReport, NamedProfile, Profile, ProfileEffect, ProfileLibrary,
-	export_profiles, parse_profiles,
+	ImportError, ImportReport, NamedProfile, ParseEffectsError, Profile, ProfileEffect,
+	ProfileLibrary, export_profiles, parse_effects, parse_profiles,
 };
 
 use common::TestDirectory;
@@ -35,8 +35,9 @@ fn export_names_its_format_and_versions() {
 	assert_eq!(exported["format"], "mic-processor-profiles");
 	assert_eq!(exported["version"], 1);
 	assert_eq!(exported["profiles"][0]["name"], "Stream");
-	assert_eq!(exported["profiles"][0]["version"], 6);
+	assert_eq!(exported["profiles"][0]["version"], 7);
 	assert_eq!(exported["profiles"][0]["effects_chain"][0]["kind"], "preamp");
+	assert_eq!(exported["profiles"][0]["effects_chain"][0]["version"], 1);
 }
 
 #[test]
@@ -125,4 +126,118 @@ fn imported_names_become_valid_file_names() {
 	assert_eq!(report.imported, ["Live v20", "Imported profile", "Imported profile 2"]);
 	let file_inside_profiles_folder = directory.file("Live v20.json");
 	assert!(file_inside_profiles_folder.exists());
+}
+
+#[test]
+fn pasted_effect_keeps_its_values_and_bypass() {
+	let text = r#"{
+		"kind": "noise_suppression",
+		"version": 1,
+		"is_bypassed": true,
+		"parameters": {
+			"maximum_attenuation_db": 40.0,
+			"low_latency": true,
+			"voice_threshold_percent": 80.0
+		}
+	}"#;
+
+	let effects = parse_effects(text).unwrap();
+
+	assert_eq!(effects.len(), 1);
+	assert_eq!(effects[0].kind, EffectKind::NoiseSuppression);
+	assert!(effects[0].is_bypassed);
+	assert_eq!(effects[0].parameters["maximum_attenuation_db"], 40.0);
+	assert_eq!(effects[0].parameters["low_latency"], 1.0);
+	assert_eq!(effects[0].parameters["voice_threshold_percent"], 80.0);
+}
+
+#[test]
+fn pasted_effect_without_a_version_reads_as_the_current_version() {
+	let with_version =
+		r#"{ "kind": "preamp", "version": 1, "parameters": { "gain_db": 4.5 } }"#;
+	let without_version = r#"{ "kind": "preamp", "parameters": { "gain_db": 4.5 } }"#;
+
+	assert_eq!(parse_effects(without_version), parse_effects(with_version));
+	assert_eq!(parse_effects(with_version).unwrap(), preamp_profile(4.5).effects);
+}
+
+#[test]
+fn pasted_profile_gives_its_effects_in_order() {
+	let text = r#"{ "version": 7, "effects_chain": [
+		{ "kind": "preamp", "version": 1, "is_bypassed": false, "parameters": {} },
+		{ "kind": "compressor", "version": 1, "is_bypassed": true, "parameters": {} }
+	] }"#;
+
+	let effects = parse_effects(text).unwrap();
+
+	let kinds: Vec<_> =
+		effects.iter().map(|effect| (effect.kind, effect.is_bypassed)).collect();
+	assert_eq!(kinds, [(EffectKind::Preamp, false), (EffectKind::Compressor, true)]);
+}
+
+#[test]
+fn pasted_older_profile_is_migrated() {
+	// Version 1 stored the hysteresis of the gate as a positive distance.
+	let text = r#"{ "version": 1, "effects": [
+		{ "kind": "noise_gate", "parameters": { "hysteresis": 6 } }
+	] }"#;
+
+	let effects = parse_effects(text).unwrap();
+
+	assert_eq!(effects[0].parameters["hysteresis_db"], -6.0);
+}
+
+#[test]
+fn other_text_empty_profiles_and_newer_effects_are_refused_for_paste() {
+	for (text, expected) in [
+		("", ParseEffectsError::NotEffects),
+		("not json", ParseEffectsError::NotEffects),
+		(r#"{ "kind": "reverb" }"#, ParseEffectsError::NotEffects),
+		(r#"{ "effects_chain": [] }"#, ParseEffectsError::NotEffects),
+		(r#"{ "version": 7, "effects_chain": [] }"#, ParseEffectsError::NotEffects),
+		(r#"{ "kind": "preamp", "version": 2 }"#, ParseEffectsError::Newer),
+		(r#"{ "version": 8, "effects_chain": [] }"#, ParseEffectsError::Newer),
+		(
+			r#"{ "version": 7, "effects_chain": [{ "kind": "preamp", "version": 2 }] }"#,
+			ParseEffectsError::Newer,
+		),
+	] {
+		assert_eq!(parse_effects(text), Err(expected), "{text}");
+	}
+}
+
+#[test]
+fn imported_profile_with_a_newer_effect_is_refused_as_newer() {
+	let text =
+		r#"{ "version": 7, "effects_chain": [{ "kind": "preamp", "version": 2 }] }"#;
+
+	assert_eq!(parse_profiles(text, None), Err(ImportError::Newer));
+}
+
+#[test]
+fn comments_and_trailing_commas_are_accepted() {
+	let text = r#"{
+		// The gain of the stream.
+		"kind": "preamp", /* No version: the current one. */
+		"parameters": { "gain_db": 4.5, },
+	}"#;
+
+	assert_eq!(parse_effects(text).unwrap(), preamp_profile(4.5).effects);
+}
+
+#[test]
+fn comment_and_comma_characters_inside_names_stay() {
+	let name = r#"Live, // "late" /* ,} */"#;
+	let profiles = vec![named(name, 1.0)];
+
+	let parsed = parse_profiles(&export_profiles(&profiles), None).unwrap();
+
+	assert_eq!(parsed, profiles);
+}
+
+#[test]
+fn a_double_comma_stays_invalid() {
+	let text = r#"{ "kind": "preamp",, "parameters": {} }"#;
+
+	assert_eq!(parse_effects(text), Err(ParseEffectsError::NotEffects));
 }

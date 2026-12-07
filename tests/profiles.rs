@@ -126,8 +126,15 @@ fn saved_profile_stores_every_parameter_with_its_type() {
 	assert_eq!(parameters["detector"], "peak");
 	assert!(parameters["threshold_dbfs"].is_f64());
 	let text = fs::read_to_string(directory.file("Gate.json")).unwrap();
-	let order = ["\"version\": 6", "\"effects_chain\""]
-		.map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")));
+	let order = [
+		"\"version\": 7",
+		"\"effects_chain\"",
+		"\"kind\"",
+		"\"version\": 1",
+		"\"is_bypassed\"",
+		"\"parameters\"",
+	]
+	.map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")));
 	assert!(order.is_sorted(), "{text}");
 	assert!(!text.contains("channel_mix"), "{text}");
 }
@@ -363,4 +370,19 @@ fn version_5_profile_keeps_its_channel_mix_for_the_settings() {
 		profile.channel_mix,
 		Some(ChannelMix::from_weights(vec![70.0, 30.0]).unwrap())
 	);
+}
+
+#[test]
+fn profile_with_a_newer_effect_moves_to_its_backup() {
+	let directory = TestDirectory::new("newer-effect");
+	let text = r#"{ "version": 7, "effects_chain": [
+		{ "kind": "preamp", "version": 2, "is_bypassed": false, "parameters": {} }
+	] }"#;
+	fs::write(directory.file("Default.json"), text).unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	assert_eq!(profile, Profile::default());
+	assert_eq!(fs::read_to_string(directory.file("Default.json.bak")).unwrap(), text);
 }

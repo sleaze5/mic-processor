@@ -1,6 +1,6 @@
 use std::fmt;
 
-use mic_processor::dsp::{EffectKind, EffectState};
+use mic_processor::dsp::EffectState;
 use mic_processor::engine::{ChainController, ChainError, ChannelMix, EffectId};
 use mic_processor::profiles::{
 	DEFAULT_PROFILE_NAME, Profile, ProfileEffect, ProfileError, ProfileLibrary,
@@ -138,20 +138,27 @@ impl ChainEditor {
 		outcome
 	}
 
+	/// An effect whose bypass the chain refuses stays in the chain and On.
 	pub fn add(
 		&mut self,
-		kind: EffectKind,
+		state: EffectState,
+		is_bypassed: bool,
 		chain: Option<&mut ChainController>,
 	) -> Result<EffectKey, ChainError> {
-		let mut chained = self.create_chained_effect(EffectState::new(kind), false);
+		let mut chained = self.create_chained_effect(state, is_bypassed);
+		let mut bypass_outcome = Ok(());
 		if let Some(chain) = chain {
 			let index = chain.entries().len();
-			chained.id_in_chain =
-				Some(chain.add(index, chained.state.create_effect())?);
+			let id = chain.add(index, chained.state.create_effect())?;
+			chained.id_in_chain = Some(id);
+			if is_bypassed {
+				bypass_outcome = chain.set_bypassed(id, true);
+				chained.is_bypassed = bypass_outcome.is_ok();
+			}
 		}
 		let key = chained.key;
 		self.effects.push(chained);
-		Ok(key)
+		bypass_outcome.map(|()| key)
 	}
 
 	pub fn remove(
