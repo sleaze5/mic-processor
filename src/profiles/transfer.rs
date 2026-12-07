@@ -4,7 +4,9 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::library::IMPORTED_NAME;
-use super::{MIGRATIONS, PROFILE_VERSION, Profile};
+use super::{
+	MIGRATIONS, PROFILE_VERSION, Profile, ProfileEffect, has_newer_effect, read_effect,
+};
 use crate::metadata;
 use crate::storage::{MigrationError, migrate};
 
@@ -55,7 +57,7 @@ pub fn parse_profiles(
 	text: &str,
 	file_name: Option<&str>,
 ) -> Result<Vec<NamedProfile>, ImportError> {
-	let Ok(Value::Object(mut document)) = serde_json::from_str(text) else {
+	let Ok(Value::Object(mut document)) = parse_hand_written_json(text) else {
 		return Err(ImportError::NotProfiles);
 	};
 	if document.get("format").and_then(Value::as_str) != Some(EXPORT_FORMAT) {
@@ -82,9 +84,9 @@ pub fn parse_profiles(
 		};
 		match read_profile(entry) {
 			Ok(profile) => profiles.push(NamedProfile { name, profile }),
-			Err(ImportError::Newer) => return Err(ImportError::Newer),
+			Err(MigrationError::Newer) => return Err(ImportError::Newer),
 			// An unreadable profile is left out.
-			Err(_) => {},
+			Err(MigrationError::Invalid) => {},
 		}
 	}
 	if profiles.is_empty() {
@@ -93,11 +95,93 @@ pub fn parse_profiles(
 	Ok(profiles)
 }
 
-fn read_profile(document: Map<String, Value>) -> Result<Profile, ImportError> {
-	migrate(document, PROFILE_VERSION, &MIGRATIONS).map_err(|error| match error {
-		MigrationError::Invalid => ImportError::NotProfiles,
-		MigrationError::Newer => ImportError::Newer,
-	})
+/// Takes one effect, or the effects of one profile.
+pub fn parse_effects(text: &str) -> Result<Vec<ProfileEffect>, ParseEffectsError> {
+	let Ok(Value::Object(document)) = parse_hand_written_json(text) else {
+		return Err(ParseEffectsError::NotEffects);
+	};
+	let effects = if document.contains_key("kind") {
+		vec![read_effect(document)?]
+	} else {
+		read_profile(document)?.effects
+	};
+	if effects.is_empty() {
+		return Err(ParseEffectsError::NotEffects);
+	}
+	Ok(effects)
+}
+
+/// A profile with an effect that is newer than the app counts as newer.
+fn read_profile(document: Map<String, Value>) -> Result<Profile, MigrationError> {
+	if has_newer_effect(&document) {
+		return Err(MigrationError::Newer);
+	}
+	migrate(document, PROFILE_VERSION, &MIGRATIONS)
+}
+
+/// Accepts the comments and trailing commas that people add to JSON by hand.
+fn parse_hand_written_json(text: &str) -> serde_json::Result<Value> {
+	serde_json::from_str(&remove_comments_and_trailing_commas(text))
+}
+
+fn remove_comments_and_trailing_commas(text: &str) -> String {
+	let mut cleaned = String::with_capacity(text.len());
+	let mut characters = text.chars().peekable();
+	// A comma is written only once the next token shows that it does not end a list.
+	let mut has_pending_comma = false;
+	while let Some(character) = characters.next() {
+		match character {
+			'/' if characters.peek() == Some(&'/') => {
+				characters.by_ref().find(|next| *next == '\n');
+				cleaned.push('\n');
+			},
+			'/' if characters.peek() == Some(&'*') => {
+				characters.next();
+				let mut previous = '/';
+				characters.by_ref().find(|next| {
+					let is_end = previous == '*' && *next == '/';
+					previous = *next;
+					is_end
+				});
+				cleaned.push(' ');
+			},
+			',' => {
+				if std::mem::replace(&mut has_pending_comma, true) {
+					cleaned.push(',');
+				}
+			},
+			character if character.is_whitespace() => cleaned.push(character),
+			character => {
+				if std::mem::take(&mut has_pending_comma)
+					&& !matches!(character, '}' | ']')
+				{
+					cleaned.push(',');
+				}
+				cleaned.push(character);
+				if character == '"' {
+					copy_rest_of_string(&mut characters, &mut cleaned);
+				}
+			},
+		}
+	}
+	if has_pending_comma {
+		cleaned.push(',');
+	}
+	cleaned
+}
+
+fn copy_rest_of_string(
+	characters: &mut impl Iterator<Item = char>,
+	cleaned: &mut String,
+) {
+	while let Some(character) = characters.next() {
+		cleaned.push(character);
+		match character {
+			'\\' => cleaned.extend(characters.next()),
+			'"' => return,
+			_ => {},
+		}
+	}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,3 +204,42 @@ impl fmt::Display for ImportError {
 }
 
 impl std::error::Error for ImportError {}
+
+impl From<MigrationError> for ImportError {
+	fn from(error: MigrationError) -> Self {
+		match error {
+			MigrationError::Invalid => Self::NotProfiles,
+			MigrationError::Newer => Self::Newer,
+		}
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParseEffectsError {
+	NotEffects,
+	Newer,
+}
+
+impl fmt::Display for ParseEffectsError {
+	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+		formatter.write_str(match self {
+			Self::NotEffects => {
+				"The clipboard holds no effects of this app. Copy the JSON of an effect or a profile."
+			},
+			Self::Newer => {
+				"A newer version of the app saved these effects. Update the app."
+			},
+		})
+	}
+}
+
+impl std::error::Error for ParseEffectsError {}
+
+impl From<MigrationError> for ParseEffectsError {
+	fn from(error: MigrationError) -> Self {
+		match error {
+			MigrationError::Invalid => Self::NotEffects,
+			MigrationError::Newer => Self::Newer,
+		}
+	}
+}

@@ -51,7 +51,8 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 The settings and the profiles are the persisted formats.
 
 - Every persisted format stores a format version. The module that owns the format owns its version constant and an array of migrations. The compiler checks the length of the array against the version.
-- To change a format, increase its version and add one migration for the previous version.
+- Each effect in a profile also stores the version of its type, apart from the profile version. Each type owns its own array of migrations, and its version is one more than their count. An effect without a version has the current version of its type.
+- To change a format, increase its version and add one migration for the previous version. To change the parameters of one effect type, add one migration for that type instead.
 - A migration transforms the JSON object of one version into the JSON object of the next version.
 - Name each key so that it says what the value is without the code, and end it with the unit where the value has one, in the symbol of the unit: `grace_period_ms`, `threshold_dbfs`, `frequency_hz`, `boost_time_s`, and `mix_percent`. Spell out the rest, as `block_size_samples` and `input_device_id` do.
 - Store a switch as a boolean, a choice as the stable key of its option, such as `"low_shelf"`, and a number with the decimals that its control shows. A label of an option may change, but its key stays.
@@ -67,7 +68,7 @@ Settings hold the app options: devices, capture mode, block size, the channel mi
 
 ### Profiles
 
-The app saves every change of the sound to the current profile. A profile holds sound settings only: effect order, parameters, bypass states, and EQ bandwidth display units. A device, the channel mix, or another app option never goes into a profile. A profile file holds `version` and `effects_chain`, in that order. Each effect holds its `kind`, `is_bypassed`, and `parameters`, and an EQ also holds its used `bands` in their order.
+The app saves every change of the sound to the current profile. A profile holds sound settings only: effect order, parameters, bypass states, and EQ bandwidth display units. A device, the channel mix, or another app option never goes into a profile. A profile file holds `version` and `effects_chain`, in that order. Each effect holds its `kind`, `version`, `is_bypassed`, and `parameters`, in that order, and an EQ also holds its used `bands` in their order. A profile with an effect of a newer version counts as newer. Import and Paste effects accept comments and trailing commas in the JSON.
 
 ## Logging
 

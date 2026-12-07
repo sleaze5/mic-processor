@@ -3,6 +3,7 @@ mod transfer;
 
 use std::collections::BTreeMap;
 
+use serde::de::Error as _;
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -14,21 +15,26 @@ use crate::dsp::{
 	EffectKind, EffectState, Parameter, ParameterKind, is_switched_on, option_index,
 };
 use crate::engine::ChannelMix;
-use crate::storage::{Migration, deserialize_or_default};
+use crate::storage::{Migration, MigrationError, deserialize_or_default, migrate};
 
 pub use library::{
 	DEFAULT_PROFILE_NAME, ImportReport, ProfileError, ProfileLibrary, is_default,
 };
-pub use transfer::{ImportError, NamedProfile, export_profiles, parse_profiles};
+pub use transfer::{
+	ImportError, NamedProfile, ParseEffectsError, export_profiles, parse_effects,
+	parse_profiles,
+};
 
-const PROFILE_VERSION: u32 = 6;
+const PROFILE_VERSION: u32 = 7;
 const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
 	negate_gate_hysteresis,
 	add_channel_mix,
 	add_parameter_units,
 	nest_equalizer_bands,
 	move_channel_mix_to_settings,
+	add_effect_versions,
 ];
+const FIRST_EFFECT_VERSION: u32 = 1;
 /// Before version 5, a band without its switch had the default, which used the
 /// first 4 bands.
 const DEFAULT_BAND_COUNT_BEFORE_VERSION_5: usize = 4;
@@ -95,10 +101,30 @@ pub struct Profile {
 	pub effects: Vec<ProfileEffect>,
 }
 
+/// Each effect type has its own migrations, apart from the profile. Index 0 migrates
+/// version 1 of the effect to version 2.
+fn effect_migrations(kind: EffectKind) -> &'static [Migration] {
+	match kind {
+		EffectKind::Preamp
+		| EffectKind::ParametricEq
+		| EffectKind::DeEsser
+		| EffectKind::Leveler
+		| EffectKind::TruePeakLimiter
+		| EffectKind::NoiseGate
+		| EffectKind::Compressor
+		| EffectKind::NoiseSuppression => &[],
+	}
+}
+
+fn effect_version(kind: EffectKind) -> u32 {
+	let migration_count = u32::try_from(effect_migrations(kind).len())
+		.expect("each effect type has far fewer migrations than u32::MAX");
+	FIRST_EFFECT_VERSION + migration_count
+}
+
 /// An EQ band is stored in the `bands` list, without the prefix of its key. A band
 /// that is not in the list is not used.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(from = "StoredEffect")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProfileEffect {
 	pub kind: EffectKind,
 	pub is_bypassed: bool,
@@ -146,6 +172,29 @@ impl ProfileEffect {
 				.collect(),
 		)
 	}
+}
+
+/// An effect without a version has the current version of its type.
+fn read_effect(
+	mut effect: Map<String, Value>,
+) -> Result<ProfileEffect, MigrationError> {
+	let kind = effect
+		.get("kind")
+		.and_then(|kind| EffectKind::deserialize(kind).ok())
+		.ok_or(MigrationError::Invalid)?;
+	let version = effect_version(kind);
+	effect.entry("version").or_insert_with(|| Value::from(version));
+	let stored: StoredEffect = migrate(effect, version, effect_migrations(kind))?;
+	Ok(ProfileEffect::from(stored))
+}
+
+fn has_newer_effect(profile: &Map<String, Value>) -> bool {
+	let effects = profile.get("effects_chain").and_then(Value::as_array);
+	effects
+		.into_iter()
+		.flatten()
+		.filter_map(Value::as_object)
+		.any(|effect| matches!(read_effect(effect.clone()), Err(MigrationError::Newer)))
 }
 
 #[derive(Deserialize)]
@@ -231,8 +280,9 @@ impl Serialize for ProfileEffect {
 		let is_equalizer = self.kind == EffectKind::ParametricEq;
 		let parameter_count = self.kind.parameters().len();
 		let first_parameter = if is_equalizer { OUTPUT_GAIN } else { 0 };
-		let mut effect = serializer.serialize_struct("ProfileEffect", 4)?;
+		let mut effect = serializer.serialize_struct("ProfileEffect", 5)?;
 		effect.serialize_field("kind", &self.kind)?;
+		effect.serialize_field("version", &effect_version(self.kind))?;
 		effect.serialize_field("is_bypassed", &self.is_bypassed)?;
 		effect.serialize_field(
 			"parameters",
@@ -267,14 +317,26 @@ impl Serialize for StoredMap<'_> {
 	}
 }
 
+/// Leaves out an effect that is not valid, but refuses the profile when an effect is
+/// newer than the app, so that a save cannot lose it.
 fn deserialize_valid_effects<'de, D: Deserializer<'de>>(
 	deserializer: D,
 ) -> Result<Vec<ProfileEffect>, D::Error> {
 	let effects: Vec<Value> = deserialize_or_default(deserializer)?;
-	Ok(effects
-		.into_iter()
-		.filter_map(|effect| ProfileEffect::deserialize(effect).ok())
-		.collect())
+	let mut valid_effects = Vec::new();
+	for effect in effects {
+		let Value::Object(effect) = effect else {
+			continue;
+		};
+		match read_effect(effect) {
+			Ok(effect) => valid_effects.push(effect),
+			Err(MigrationError::Newer) => {
+				return Err(D::Error::custom("an effect is newer than the app"));
+			},
+			Err(MigrationError::Invalid) => {},
+		}
+	}
+	Ok(valid_effects)
 }
 
 /// Version 1 stored the gate hysteresis as a positive distance.
@@ -380,5 +442,14 @@ fn nest_equalizer_bands(mut document: Map<String, Value>) -> Map<String, Value> 
 /// The settings hold the channel mix from version 6. The old mix stays in the file
 /// until the app moves it, because the settings are a different file.
 fn move_channel_mix_to_settings(document: Map<String, Value>) -> Map<String, Value> {
+	document
+}
+
+/// Version 7 gave each effect the version of its type, apart from the profile.
+fn add_effect_versions(mut document: Map<String, Value>) -> Map<String, Value> {
+	let effects = document.get_mut("effects_chain").and_then(Value::as_array_mut);
+	for effect in effects.into_iter().flatten().filter_map(Value::as_object_mut) {
+		effect.insert("version".to_owned(), Value::from(FIRST_EFFECT_VERSION));
+	}
 	document
 }
