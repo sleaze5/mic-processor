@@ -176,12 +176,12 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - waveform: The picture of a signal tap over time. Not: graph, oscilloscope.
 - spectrum: The picture of a signal tap over frequency: the level of each frequency. Not: analyzer, FFT, EQ (for the picture).
 - spectrogram: The picture of a signal tap over time and frequency, with the level as a color. Not: waterfall, sonogram, heat map.
-- peak, dBFS, dBTP, and gain reduction: As in audio engineering.
+- peak, dBFS, dBTP, gain reduction, and SNR: As in audio engineering.
 - loudness: The level as the ear hears it, in LUFS, as ITU-R BS.1770 measures it. Not: volume (for loudness).
 
 ### Processing
 
-- effect: One of the eight built-in processors. Not: plugin, filter (for an effect), module.
+- effect: One of the nine built-in processors. Not: plugin, filter (for an effect), module.
 - chain: The ordered effects. Not: rack, graph, pipeline.
 - category: A group of effects with the same purpose in the Add effect menu, such as Dynamics. It never sets the order of the chain. Not: type, family, section.
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.

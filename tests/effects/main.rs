@@ -1,5 +1,6 @@
 mod compressor;
 mod de_esser;
+mod deep_filter_net_suppression;
 mod leveler;
 mod measurement;
 mod noise_gate;

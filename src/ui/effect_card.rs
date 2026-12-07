@@ -1,19 +1,23 @@
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Window, div, prelude::*};
+use mic_processor::dsp::deep_filter_net_suppression::{
+	self, HIGHEST_SIGNAL_TO_NOISE_DB, LOWEST_SIGNAL_TO_NOISE_DB,
+};
 use mic_processor::dsp::{
-	EffectCategory, EffectKind, EffectLevels, EffectState, ParameterKind,
+	EffectCategory, EffectKind, EffectLevels, EffectState, ModelState, ParameterKind,
 	noise_suppression,
 };
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, chain_stage, icon, icon_button, muted_text,
-	select, switch,
+	Panel, SelectOption, SelectSetup, Tone, chain_stage, icon, icon_button, muted_text,
+	select, switch, toned_text,
 };
 use super::effect_drag::drag_strip;
 use super::equalizer_editor::used_bands;
 use super::keyboard::Control;
 use super::meter::{
-	DisplayedLevel, level_bar, level_gain_bar, level_scale, reduction_bar, voice_bar,
+	DisplayedLevel, level_bar, level_gain_bar, level_scale, reduction_bar,
+	threshold_bar,
 };
 use super::transfer_curve::transfer_curve;
 use super::{MainWindow, SelectId, icons, theme};
@@ -34,6 +38,9 @@ pub(super) struct DisplayedEffect {
 	// The leveler values are slow, so they need no motion.
 	pub loudness: Option<f32>,
 	pub level_gain_decibels: f32,
+	pub signal_to_noise_decibels: Option<f32>,
+	pub late_frame_count: u32,
+	pub model_state: ModelState,
 }
 
 impl DisplayedEffect {
@@ -53,6 +60,11 @@ impl DisplayedEffect {
 			level_gain_decibels: measured
 				.level_gain_decibels
 				.unwrap_or(self.level_gain_decibels),
+			signal_to_noise_decibels: measured
+				.signal_to_noise_decibels
+				.or(self.signal_to_noise_decibels),
+			late_frame_count: measured.late_frame_count,
+			model_state: measured.model_state,
 		}
 	}
 }
@@ -399,11 +411,49 @@ fn render_effect_meters(levels: DisplayedEffect, state: &EffectState) -> Div {
 			meters.child(
 				row(
 					"Voice",
-					voice_bar(levels.voice_probability, voice_threshold(state)),
+					threshold_bar(levels.voice_probability, voice_threshold(state)),
 				)
 				.child(meter_text(text)),
 			)
 		})
+		.when(kind == EffectKind::DeepFilterNetSuppression, |meters| {
+			let decibels = levels.signal_to_noise_decibels;
+			let bar = threshold_bar(
+				decibels.map_or(0.0, signal_to_noise_fraction),
+				signal_to_noise_fraction(
+					state.values().get(deep_filter_net_suppression::NOISE_THRESHOLD),
+				),
+			);
+			let text = decibels
+				.map_or_else(String::new, |decibels| format!("{decibels:.0} dB"));
+			meters
+				.child(row("SNR", bar).child(meter_text(text)))
+				.children(render_model_status(levels))
+		})
+}
+
+fn signal_to_noise_fraction(decibels: f32) -> f32 {
+	(decibels - LOWEST_SIGNAL_TO_NOISE_DB)
+		/ (HIGHEST_SIGNAL_TO_NOISE_DB - LOWEST_SIGNAL_TO_NOISE_DB)
+}
+
+fn render_model_status(levels: DisplayedEffect) -> Option<Div> {
+	let late_milliseconds =
+		levels.late_frame_count * deep_filter_net_suppression::FRAME_MILLISECONDS;
+	match levels.model_state {
+		ModelState::Loading => Some(muted_text("Loading the model…")),
+		ModelState::Failed => Some(toned_text(
+			"Could not run the model. Remove the effect and add it again.",
+			Tone::Warning,
+		)),
+		ModelState::Ready if late_milliseconds > 0 => Some(toned_text(
+			format!(
+				"{late_milliseconds} ms passed unprocessed because the model was late. Raise Headroom."
+			),
+			Tone::Warning,
+		)),
+		ModelState::Ready => None,
+	}
 }
 
 /// The share from 0 to 1 that RNNoise must rate as voice for the sound to pass.

@@ -4,7 +4,7 @@ This file gives the rules for the signal path, the audio threads, capture, block
 
 ## Scope
 
-The app processes one input device and renders it to one output device that the user selects. The chain holds exactly eight built-in effects. Do not add drivers, VST hosting, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
+The app processes one input device and renders it to one output device that the user selects. The chain holds exactly nine built-in effects. Do not add drivers, VST hosting, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
 
 ## Signal path
 
@@ -62,7 +62,7 @@ Two independent device clocks always drift, also at the same nominal rate.
 
 ## Effects
 
-The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noise Gate / Expander, Compressor, and RNNoise Suppression. They run in series.
+The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noise Gate / Expander, Compressor, RNNoise Suppression, and DeepFilterNet Suppression. They run in series.
 
 - Every effect takes mono in and gives mono out.
 - Keep floating-point headroom between effects. Do not clip inside the chain.
@@ -98,6 +98,13 @@ The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noi
 - RNNoise processes 480 samples at a time, at 48 kHz.
 - Make it work with every block size.
 - Low latency removes the 480 samples that a frame waits to be collected only when every block is a multiple of 480 samples. It must give the same output as the normal mode, 480 samples earlier.
+
+### DeepFilterNet Suppression
+
+- DeepFilterNet3 processes 480 samples at a time, at 48 kHz, and delays them by 30 ms.
+- Its inference allocates, so it runs on a worker thread of the effect. The audio thread passes the frames through bounded `rtrb` queues and never waits for the worker.
+- Make it work with every block size. The output of a frame is due one block later, rounded up to whole frames, plus the headroom.
+- A frame that the worker does not finish in time passes unprocessed, and the UI shows how long the unprocessed sound lasted.
 
 ## Verification
 
