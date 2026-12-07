@@ -40,14 +40,26 @@ fn a_changed_value_is_no_longer_the_preset() {
 
 #[test]
 fn presets_keep_a_setting_that_keeps_the_sound() {
-	let state = EffectState::new(EffectKind::NoiseSuppression);
-	set(&state, "low_latency", 1.0);
+	let settings = [
+		(EffectKind::NoiseSuppression, "low_latency", 1.0),
+		(EffectKind::DeepFilterNetSuppression, "headroom_ms", 20.0),
+	];
+	for (kind, key, value) in settings {
+		let state = EffectState::new(kind);
+		set(&state, key, value);
+		let index = state
+			.values()
+			.parameters()
+			.iter()
+			.position(|parameter| parameter.key == key)
+			.unwrap();
 
-	for preset in EffectKind::NoiseSuppression.presets() {
-		state.apply_preset(preset);
+		for preset in kind.presets() {
+			state.apply_preset(preset);
 
-		assert!(state.values().is_on(1), "{}", preset.name);
-		assert_eq!(state.applied_preset(), Some(preset), "{}", preset.name);
+			assert_eq!(state.values().get(index), value, "{}", preset.name);
+			assert_eq!(state.applied_preset(), Some(preset), "{}", preset.name);
+		}
 	}
 }
 

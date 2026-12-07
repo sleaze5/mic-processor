@@ -2,6 +2,7 @@ mod atomic_maximum;
 mod biquad;
 mod compressor;
 mod de_esser;
+pub mod deep_filter_net_suppression;
 mod dynamics;
 mod effect_meters;
 mod effect_state;
@@ -18,7 +19,7 @@ mod true_peak_limiter;
 
 pub(crate) use atomic_maximum::AtomicMaximum;
 pub use biquad::{octaves_to_q, q_to_octaves};
-pub use effect_meters::{EffectLevels, EffectMeters};
+pub use effect_meters::{EffectLevels, EffectMeters, ModelState};
 pub use effect_state::{EffectCategory, EffectKind, EffectState};
 pub use noise_suppression::warm_up_audio_thread;
 pub use parameter::{

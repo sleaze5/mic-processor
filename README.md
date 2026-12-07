@@ -23,7 +23,7 @@ Sleaze's Mic Processor replaces Equalizer APO, LightHost, SoundVolumeView, NirCm
 - **Route:** Captures your microphone, runs it through the effect chain, and renders it to a cable such as [VB-CABLE](https://vb-audio.com/Cable/).
     - Corrects the clock drift between the two devices.
     - Opens the input device in Shared Raw, Shared, or Exclusive mode.
-- **Effect chain:** Eight built-in effects with presets, grouped by purpose. Drag to reorder them, and bypass one effect or the whole chain.
+- **Effect chain:** Nine built-in effects with presets, grouped by purpose. Drag to reorder them, and bypass one effect or the whole chain.
 - **Profiles:** Save sets of sound settings and switch between them. Export them as JSON and import them on another computer.
 - **Signal dock:** See the waveform, spectrum, peak, and loudness of the input and the processed output.
 - **Monitoring:** Listen to the processed signal on headphones with its own volume.
@@ -44,6 +44,7 @@ The categories group the effects in the Add effect menu. The chain runs the effe
 | Dynamics | **True Peak Limiter** | Keeps true peaks below a ceiling in dBTP, with 8x oversampled peak detection and lookahead. |
 | Noise reduction | **Noise Gate / Expander** | Lowers the sound below a threshold, by a fixed range or by a ratio. |
 | Noise reduction | **RNNoise Suppression** | Removes noise with the RNNoise neural network, and can keep only the voice. |
+| Noise reduction | **DeepFilterNet Suppression** | Removes noise with the DeepFilterNet3 neural network, with SNR thresholds and a post-filter. |
 | Sibilance and plosives | **De-esser** | Lowers sibilance above a frequency, in that band or in the whole signal. |
 
 ## Getting started

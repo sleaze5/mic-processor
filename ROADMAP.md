@@ -2,7 +2,7 @@
 
 This file lists the work that remains until an alpha replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and the microphone startup scripts in daily use. [AGENTS.md](./AGENTS.md) gives the rules, and [docs/AUDIO.md](./docs/AUDIO.md) gives the audio requirements that each step must meet.
 
-The route, the chain of eight effects, profiles, monitoring, the signal dock, the tray, logging, CI, and the release workflow are built. An item leaves this file when it is done. An item that needs real devices is done only after a check on real devices.
+The route, the chain of nine effects, profiles, monitoring, the signal dock, the tray, logging, CI, and the release workflow are built. An item leaves this file when it is done. An item that needs real devices is done only after a check on real devices.
 
 ## 1. Checks on real devices
 
