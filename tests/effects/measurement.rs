@@ -105,3 +105,45 @@ pub fn largest_step(samples: &[f32]) -> f32 {
 pub fn assert_decibels(actual: f64, expected: f64, tolerance: f64) {
 	assert!((actual - expected).abs() <= tolerance, "{actual} dB is not {expected} dB");
 }
+
+pub fn noise(amplitude: f32, seconds: f64) -> Vec<f32> {
+	let mut state = 0x5EED_u32;
+	(0..sample_count(seconds))
+		.map(|_| {
+			state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+			((state >> 16) as f32 / 32_768.0 - 1.0) * amplitude
+		})
+		.collect()
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "The sum fits in f32.")]
+pub fn voice(amplitude: f64, seconds: f64) -> Vec<f32> {
+	let mut phase = 0.0;
+	(0..sample_count(seconds))
+		.map(|index| {
+			let time = index as f64 / SAMPLE_RATE;
+			let pitch = 130.0 + 15.0 * (TAU * 1.3 * time).sin();
+			phase += TAU * pitch / SAMPLE_RATE;
+			let sum: f64 = (1..=24)
+				.map(|harmonic| {
+					let frequency = f64::from(harmonic) * pitch;
+					let resonance: f64 =
+						[(600.0, 90.0), (1100.0, 110.0), (2500.0, 160.0)]
+							.iter()
+							.map(|(center, width)| {
+								1.0 / (1.0 + ((frequency - center) / width).powi(2))
+							})
+							.sum();
+					(resonance + 0.02) * (f64::from(harmonic) * phase).sin()
+				})
+				.sum();
+			let syllables = 0.55 + 0.45 * (TAU * 3.5 * time).sin();
+			(sum * amplitude * syllables) as f32
+		})
+		.collect()
+}
+
+pub fn energy_decibels(samples: &[f32]) -> f64 {
+	let square_sum: f64 = samples.iter().map(|sample| f64::from(*sample).powi(2)).sum();
+	10.0 * (square_sum / samples.len() as f64).log10()
+}

@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
 	Effect, EffectMeters, Parameter, ParameterValues, Preset, compressor, de_esser,
-	leveler, noise_gate, noise_suppression, parametric_eq, preamp, true_peak_limiter,
+	deep_filter_net_suppression, leveler, noise_gate, noise_suppression, parametric_eq,
+	preamp, true_peak_limiter,
 };
 
 /// Profiles store the names, so they must stay stable.
@@ -19,6 +20,7 @@ pub enum EffectKind {
 	ParametricEq,
 	Leveler,
 	DeEsser,
+	DeepFilterNetSuppression,
 }
 
 /// Groups the Add effect menu by purpose. It never changes the order of the chain.
@@ -59,7 +61,7 @@ impl EffectCategory {
 
 impl EffectKind {
 	/// In the order of the Add effect menu within each category.
-	pub const ALL: [Self; 8] = [
+	pub const ALL: [Self; 9] = [
 		Self::Preamp,
 		Self::ParametricEq,
 		Self::Leveler,
@@ -67,6 +69,7 @@ impl EffectKind {
 		Self::TruePeakLimiter,
 		Self::NoiseGate,
 		Self::NoiseSuppression,
+		Self::DeepFilterNetSuppression,
 		Self::DeEsser,
 	];
 
@@ -80,6 +83,7 @@ impl EffectKind {
 			Self::ParametricEq => "Parametric EQ",
 			Self::Leveler => "Leveler",
 			Self::DeEsser => "De-esser",
+			Self::DeepFilterNetSuppression => "DeepFilterNet Suppression",
 		}
 	}
 
@@ -90,7 +94,9 @@ impl EffectKind {
 			Self::Leveler | Self::Compressor | Self::TruePeakLimiter => {
 				EffectCategory::Dynamics
 			},
-			Self::NoiseGate | Self::NoiseSuppression => EffectCategory::NoiseReduction,
+			Self::NoiseGate
+			| Self::NoiseSuppression
+			| Self::DeepFilterNetSuppression => EffectCategory::NoiseReduction,
 			Self::DeEsser => EffectCategory::SibilanceAndPlosives,
 		}
 	}
@@ -117,6 +123,9 @@ impl EffectKind {
 			Self::Leveler => {
 				"Moves the loudness slowly toward a target, except during pauses."
 			},
+			Self::DeepFilterNetSuppression => {
+				"Removes noise with the DeepFilterNet3 neural network."
+			},
 		}
 	}
 
@@ -130,6 +139,7 @@ impl EffectKind {
 			Self::ParametricEq => parametric_eq::PRESETS,
 			Self::Leveler => leveler::PRESETS,
 			Self::DeEsser => de_esser::PRESETS,
+			Self::DeepFilterNetSuppression => deep_filter_net_suppression::PRESETS,
 		}
 	}
 
@@ -143,6 +153,7 @@ impl EffectKind {
 			Self::ParametricEq => &parametric_eq::PARAMETERS,
 			Self::Leveler => &leveler::PARAMETERS,
 			Self::DeEsser => &de_esser::PARAMETERS,
+			Self::DeepFilterNetSuppression => &deep_filter_net_suppression::PARAMETERS,
 		}
 	}
 }
@@ -217,6 +228,11 @@ impl EffectState {
 			},
 			EffectKind::Leveler => Box::new(leveler::Leveler::new(values, meters)),
 			EffectKind::DeEsser => Box::new(de_esser::DeEsser::new(values, meters)),
+			EffectKind::DeepFilterNetSuppression => {
+				Box::new(deep_filter_net_suppression::DeepFilterNetSuppression::new(
+					values, meters,
+				))
+			},
 		};
 		Box::new(MeteredEffect { effect, meters: Arc::clone(&self.meters) })
 	}
