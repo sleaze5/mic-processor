@@ -112,7 +112,8 @@ fn effect_migrations(kind: EffectKind) -> &'static [Migration] {
 		| EffectKind::TruePeakLimiter
 		| EffectKind::NoiseGate
 		| EffectKind::Compressor
-		| EffectKind::NoiseSuppression => &[],
+		| EffectKind::NoiseSuppression
+		| EffectKind::DeepFilterNetSuppression => &[],
 	}
 }
 
