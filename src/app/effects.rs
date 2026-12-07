@@ -1,5 +1,6 @@
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::{ChainController, ChainError};
+use mic_processor::profiles::parse_effects;
 
 use super::RouteController;
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
@@ -14,10 +15,39 @@ impl RouteController {
 	}
 
 	pub fn add_effect(&mut self, kind: EffectKind) -> Option<EffectKey> {
-		let outcome = self.edit_chain(|editor, chain| editor.add(kind, chain));
+		let outcome = self.edit_chain(|editor, chain| {
+			editor.add(EffectState::new(kind), false, chain)
+		});
 		let key = outcome.as_ref().ok().copied();
 		self.finish_chain_edit(outcome.map(|_| ()));
 		key
+	}
+
+	/// Adds the effects of the JSON text to the end of the chain, with their values
+	/// and bypass states. The first effect that the chain refuses stops the paste.
+	pub fn paste_effects(&mut self, text: &str) -> Vec<EffectKey> {
+		let effects = match parse_effects(text) {
+			Ok(effects) => effects,
+			Err(error) => {
+				self.show_notice(error.to_string());
+				return Vec::new();
+			},
+		};
+		let mut keys = Vec::new();
+		let outcome = self.edit_chain(|editor, mut chain| {
+			for effect in &effects {
+				let state = effect.to_state();
+				keys.push(editor.add(
+					state,
+					effect.is_bypassed,
+					chain.as_deref_mut(),
+				)?);
+			}
+			Ok(())
+		});
+		self.log("effects pasted", &[("count", &keys.len())]);
+		self.finish_chain_edit(outcome);
+		keys
 	}
 
 	pub fn remove_effect(&mut self, key: EffectKey) {
