@@ -124,7 +124,8 @@ Every interactive building block shows each state that applies to it, in the sam
 - Put the parameters that act on the same thing in one group, with the same group names and order in every effect: Curve or Level, Timing, Detection, Output.
 - Show meters and graphs only for an effect that needs them to be adjusted. The preamp shows only its controls.
 - Dim a parameter that has no meaning with the current choices. Keep it usable.
-- Show every parameter that the effect has. Hide detail behind a choice, such as Custom for the channel mix, only when a preset covers the usual case.
+- A plugin panel shows the format of the plugin, its full path in a faint line, Open editor when the plugin has an editor, and a slider with the text of the plugin and Reset for each of its first 128 parameters. Its editor shows the rest. A plugin that does not load shows why, with Try again.
+- Show every parameter that a built-in effect has. Hide detail behind a choice, such as Custom for the channel mix, only when a preset covers the usual case.
 
 ### Controls
 
@@ -143,7 +144,7 @@ The user must never see UI that looks like a default Windows dialog or control. 
 - Draw the title bar in GPUI, with the app name, the status, and the window controls. Hide the title bar of Windows. Mark the drag area and the minimize, maximize, and close buttons as window control areas, so that Windows keeps snap layouts and the resize edges.
 - After the window opens, keep every interaction inside the GPUI UI. Do not show Windows message boxes, dialogs, context menus, or tooltips.
 - Build every control, such as a button, a select, a slider, or a switch, from the building blocks in `src/ui/`. Do not use native controls.
-- Only these native surfaces are allowed: the tray icon with its tooltip and its muted badge, the muted badge on the taskbar button, file dialogs, and Windows Sound settings when the app opens them as a fallback.
+- Only these native surfaces are allowed: the tray icon with its tooltip and its muted badge, the muted badge on the taskbar button, file dialogs, Windows Sound settings when the app opens them as a fallback, and the editor window of a plugin, whose content the plugin draws.
 
 ## Building blocks
 
@@ -154,6 +155,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/controls/`, with one file for each kind of building block: `Panel` with its title strip, as `card` for each part of the route and as `chain_stage` for one step of the chain, `card_header` for the strip, `flow_node` for one node of the route, `group_panel` for related parameters of an effect, `group_grid`, which puts groups side by side when the window is wide enough, `field` for a control with its label above it, `badge` with a tone for a short status, where the danger tone marks Muted, `notice` for a warning inside a card, `button`, `disabled_button` with a tooltip that says why, `icon_button` with a tooltip that names its action, `toggle_button` for a held state such as Freeze, `disabled_toggle_button` with a tooltip that says why, `switch` and its `switch_state`, `segmented`, `select` with toned option descriptions and a menu at least as wide as its trigger and no taller than the window, and for options with groups, a cascading menu with the groups in a narrow menu and the options of the highlighted group in a wider submenu, top-aligned beside it or below it when the window is too narrow, a picker through the detail line of `select`, `slider`, `disabled_slider`, `scroll_indicator`, `toned_text` for a short status in the color of its tone, `plot_label` for a label on a plot, such as the values under the pointer, with a backing that keeps it legible, `text_tooltip`, `tooltip_surface` for the box of every tooltip, and `tooltip_frame`, which gives a tooltip the width at which its text wraps.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with keyboard focus, the focus border, and the scroll position that keeps the focus visible.
 - `src/ui/effect_card.rs`: one effect of the chain, with its header, whose buttons keep their places when one is missing, its description and preset select, meters, the state of a model that loads, fails, or comes late, and parameters, and the Add effect select with a submenu for each category.
+- `src/ui/plugin_card.rs`: the content of a plugin panel, with its path, Open editor, the notice when it fails to activate, its parameter sliders with the text of the plugin, and the notice with Try again when it does not load, and Add plugin, which selects the file of a plugin.
 - `src/ui/effect_drag.rs`: the grip strip of an effect, the preview while the user drags it, and the line where it lands.
 - `src/ui/equalizer_editor.rs`: the response graph of the Parametric EQ with a node for each band, and the controls of the selected band.
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.

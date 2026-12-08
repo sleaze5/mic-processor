@@ -25,6 +25,8 @@ The app runs in user mode and is self-contained.
 
 VB-CABLE is optional third-party donationware. The app never bundles, downloads, or installs it.
 
+Plugins are third-party code that the user installs. The app never bundles, downloads, or installs a plugin. It loads only the file that the user selected, from its saved full path, into its own process.
+
 ## Registry
 
 The only persistent registry entry that the app may write is the per-user Run value for the opt-in Start with Windows setting.
@@ -52,7 +54,7 @@ app.log.1           # The previous log, up to 1 MiB
 - [ ] Capture and rendering use WASAPI, and endpoint management uses the native Core Audio APIs.
 - [ ] No change touches the priority of a system process or the settings of an unrelated speaker.
 - [ ] The only persistent registry entry is the per-user Run value for Start with Windows.
-- [ ] VB-CABLE stays optional, and the app never bundles, downloads, or installs it.
+- [ ] VB-CABLE and plugins stay optional, and the app never bundles, downloads, or installs them.
 - [ ] Every data path resolves through the `storage` module, and no log contains it.
 - [ ] Each name that becomes part of a path is validated, and no path leaves the data directory.
 - [ ] Each claimed Windows version is verified against the dependencies.
