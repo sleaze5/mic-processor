@@ -19,8 +19,8 @@ fn plugin_version() -> u32 {
 	FIRST_PLUGIN_VERSION + migration_count
 }
 
-/// A VST2, VST3, or CLAP plugin of a profile, with the full path to its file and everything
-/// that it needs to sound the same after a load.
+/// A VST2, VST3, or CLAP plugin of a profile, with the full path to its file and
+/// everything that it needs to sound the same after a load.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginEffect {
 	pub is_bypassed: bool,
@@ -28,13 +28,6 @@ pub struct PluginEffect {
 	pub path: PathBuf,
 	/// `None` when the plugin starts from its own defaults.
 	pub state: Option<PluginState>,
-}
-
-impl PluginEffect {
-	/// `None` when the extension of the path is not of a plugin format.
-	pub fn format(&self) -> Option<PluginFormat> {
-		PluginFormat::of_path(&self.path)
-	}
 }
 
 #[derive(Deserialize)]

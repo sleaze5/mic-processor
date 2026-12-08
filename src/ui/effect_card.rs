@@ -71,55 +71,25 @@ impl DisplayedEffect {
 }
 
 #[derive(Clone)]
-pub(super) enum EffectView {
-	BuiltIn(BuiltInView),
-	Plugin(PluginView),
+pub(super) struct EffectView {
+	pub key: EffectKey,
+	pub name: SharedString,
+	pub is_bypassed: bool,
+	pub index: usize,
+	pub is_last: bool,
+	pub content: EffectContent,
 }
 
-impl EffectView {
-	pub fn key(&self) -> EffectKey {
-		match self {
-			Self::BuiltIn(view) => view.key,
-			Self::Plugin(view) => view.key,
-		}
-	}
-
-	pub fn index(&self) -> usize {
-		match self {
-			Self::BuiltIn(view) => view.index,
-			Self::Plugin(view) => view.index,
-		}
-	}
-
-	pub fn is_last(&self) -> bool {
-		match self {
-			Self::BuiltIn(view) => view.is_last,
-			Self::Plugin(view) => view.is_last,
-		}
-	}
-
-	fn is_bypassed(&self) -> bool {
-		match self {
-			Self::BuiltIn(view) => view.is_bypassed,
-			Self::Plugin(view) => view.is_bypassed,
-		}
-	}
-
-	pub fn name(&self) -> SharedString {
-		match self {
-			Self::BuiltIn(view) => view.state.kind().name().into(),
-			Self::Plugin(view) => view.name.clone(),
-		}
-	}
+#[derive(Clone)]
+pub(super) enum EffectContent {
+	BuiltIn(BuiltInView),
+	Plugin(PluginView),
 }
 
 #[derive(Clone)]
 pub(super) struct BuiltInView {
 	pub key: EffectKey,
 	pub state: EffectState,
-	pub is_bypassed: bool,
-	pub index: usize,
-	pub is_last: bool,
 }
 
 impl EffectKey {
@@ -139,24 +109,30 @@ impl MainWindow {
 			.iter()
 			.enumerate()
 			.map(|(index, effect)| {
-				let is_last = index + 1 == effects.len();
-				match &effect.source {
-					EffectSource::BuiltIn(state) => EffectView::BuiltIn(BuiltInView {
-						key: effect.key,
-						state: state.clone(),
-						is_bypassed: effect.is_bypassed,
-						index,
-						is_last,
-					}),
-					EffectSource::Plugin(plugin) => {
-						EffectView::Plugin(PluginView::new(
-							effect,
+				let (name, content) = match &effect.source {
+					EffectSource::BuiltIn(state) => (
+						state.kind().name().into(),
+						EffectContent::BuiltIn(BuiltInView {
+							key: effect.key,
+							state: state.clone(),
+						}),
+					),
+					EffectSource::Plugin(plugin) => (
+						plugin.name().into_owned().into(),
+						EffectContent::Plugin(PluginView::new(
+							effect.key,
 							plugin,
-							index,
-							is_last,
 							self.effect_panels.expanded.contains(&effect.key),
-						))
-					},
+						)),
+					),
+				};
+				EffectView {
+					key: effect.key,
+					name,
+					is_bypassed: effect.is_bypassed,
+					index,
+					is_last: index + 1 == effects.len(),
+					content,
 				}
 			})
 			.collect()
@@ -168,16 +144,16 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Panel {
-		let is_expanded = self.effect_panels.expanded.contains(&view.key());
+		let is_expanded = self.effect_panels.expanded.contains(&view.key);
 		let card = chain_stage(self.render_effect_header(view, is_expanded, cx));
 		if !is_expanded {
 			return card;
 		}
-		match view {
-			EffectView::BuiltIn(view) => {
+		match &view.content {
+			EffectContent::BuiltIn(view) => {
 				self.render_built_in_effect(card, view, window, cx)
 			},
-			EffectView::Plugin(view) => {
+			EffectContent::Plugin(view) => {
 				card.child(self.render_plugin(view, window, cx))
 			},
 		}
@@ -218,12 +194,12 @@ impl MainWindow {
 		is_expanded: bool,
 		cx: &Context<Self>,
 	) -> Div {
-		let (key, index, is_bypassed) = (view.key(), view.index(), view.is_bypassed());
-		let (summary, format_badge, reset) = match view {
-			EffectView::BuiltIn(view) => {
+		let (key, index, is_bypassed) = (view.key, view.index, view.is_bypassed);
+		let (summary, format_badge, reset) = match &view.content {
+			EffectContent::BuiltIn(view) => {
 				(summary(&view.state).into(), None, self.render_effect_reset(view, cx))
 			},
-			EffectView::Plugin(view) => (
+			EffectContent::Plugin(view) => (
 				view.file_name.clone(),
 				view.format.map(|format| badge(format.name(), Tone::Neutral)),
 				div().size(theme::CONTROL_HEIGHT).flex_none(),
@@ -248,7 +224,7 @@ impl MainWindow {
 						.text_sm()
 						.font_weight(gpui::FontWeight::SEMIBOLD)
 						.text_color(name_color)
-						.child(view.name()),
+						.child(view.name.clone()),
 				)
 				.children(format_badge)
 				.child(muted_text(summary).min_w_0().truncate())
@@ -264,7 +240,7 @@ impl MainWindow {
 			.items_center()
 			.gap_2()
 			.min_h(theme::PANEL_HEADER_HEIGHT)
-			.child(drag_strip(key, view.name()))
+			.child(drag_strip(key, view.name.clone()))
 			.child(title)
 			.child(switch(key.element_id("bypass"), "", !is_bypassed).on_click(
 				cx.listener(move |main_window, _, _, cx| {
@@ -285,7 +261,7 @@ impl MainWindow {
 					cx.notify();
 				}))
 			})))
-			.child(button_slot((!view.is_last()).then(|| {
+			.child(button_slot((!view.is_last).then(|| {
 				icon_button(
 					key.element_id("move-down"),
 					&self.icon_font,

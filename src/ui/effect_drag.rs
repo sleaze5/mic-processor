@@ -76,7 +76,7 @@ impl MainWindow {
 		}
 		let mut cards = div().flex().flex_col().gap_2();
 		for view in views {
-			let index = view.index();
+			let index = view.index;
 			let card = self.render_effect(view, window, cx);
 			let drop_gap = self.drop_gap;
 			cards = cards.child(
@@ -103,7 +103,7 @@ impl MainWindow {
 					.when(drop_gap == Some(index), |target| {
 						target.child(drop_line().top(-theme::DROP_LINE_OFFSET))
 					})
-					.when(view.is_last() && drop_gap == Some(index + 1), |target| {
+					.when(view.is_last && drop_gap == Some(index + 1), |target| {
 						target.child(drop_line().bottom(-theme::DROP_LINE_OFFSET))
 					}),
 			);

@@ -6,7 +6,7 @@ use mic_processor::plugins::PluginFormat;
 use super::controls::{SliderSetup, button, icon_button, muted_text, notice, slider};
 use super::parameter_controls::ParameterId;
 use super::{MainWindow, icons, theme};
-use crate::chain_editor::{ChainedEffect, ChainedPlugin, EffectKey};
+use crate::chain_editor::{ChainedPlugin, EffectKey};
 
 /// Plugins can have thousands of parameters, and their own editor shows them better.
 const MAX_PARAMETER_SLIDERS: usize = 128;
@@ -14,10 +14,6 @@ const MAX_PARAMETER_SLIDERS: usize = 128;
 #[derive(Clone)]
 pub(super) struct PluginView {
 	pub key: EffectKey,
-	pub is_bypassed: bool,
-	pub index: usize,
-	pub is_last: bool,
-	pub name: SharedString,
 	pub format: Option<PluginFormat>,
 	pub file_name: SharedString,
 	pub path: SharedString,
@@ -42,13 +38,7 @@ pub(super) struct PluginParameterView {
 }
 
 impl PluginView {
-	pub fn new(
-		effect: &ChainedEffect,
-		plugin: &ChainedPlugin,
-		index: usize,
-		is_last: bool,
-		is_expanded: bool,
-	) -> Self {
+	pub fn new(key: EffectKey, plugin: &ChainedPlugin, is_expanded: bool) -> Self {
 		let loaded = plugin.plugin();
 		let parameter_count = loaded.map_or(0, |loaded| loaded.parameters().len());
 		let parameters = match loaded {
@@ -67,11 +57,7 @@ impl PluginView {
 			_ => Vec::new(),
 		};
 		Self {
-			key: effect.key,
-			is_bypassed: effect.is_bypassed,
-			index,
-			is_last,
-			name: plugin.name().into_owned().into(),
+			key,
 			format: plugin.format(),
 			file_name: plugin
 				.path()

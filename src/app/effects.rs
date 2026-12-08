@@ -51,18 +51,18 @@ impl RouteController {
 
 	/// Adds the VST2, VST3, or CLAP plugin at `path` to the end of the chain.
 	pub fn add_plugin(&mut self, path: &Path) -> Option<EffectKey> {
-		let outcome = match self
-			.edit_chain(|editor, chain| Ok(editor.add_plugin(path, chain)))
-		{
-			Ok(Ok(outcome)) => outcome,
-			Ok(Err(error)) => {
+		let plugin = match Plugin::load(path, None) {
+			Ok(plugin) => plugin,
+			Err(error) => {
 				self.log("could not add plugin", &[("error", &format!("{error:?}"))]);
 				self.show_notice(error.to_string());
 				return None;
 			},
-			Err(error) => Err(error),
 		};
-		self.log("plugin added", &[]);
+		let outcome = self.edit_chain(|editor, chain| editor.add_plugin(plugin, chain));
+		if outcome.is_ok() {
+			self.log("plugin added", &[]);
+		}
 		let key = outcome.as_ref().ok().copied();
 		self.finish_chain_edit(outcome.map(|_| ()));
 		key

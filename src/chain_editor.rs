@@ -1,11 +1,11 @@
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use mic_processor::dsp::{Effect, EffectState};
 use mic_processor::engine::{ChainController, ChainError, ChannelMix, EffectId};
-use mic_processor::plugins::{Plugin, PluginError, PluginFormat};
+use mic_processor::plugins::{Plugin, PluginError, PluginFormat, PluginState};
 use mic_processor::profiles::{
 	BuiltInEffect, DEFAULT_PROFILE_NAME, PluginEffect, Profile, ProfileEffect,
 	ProfileError, ProfileLibrary,
@@ -42,17 +42,18 @@ impl EffectSource {
 	}
 }
 
-/// A plugin of the chain. A plugin that did not load keeps its saved entry, so that
-/// the profile never loses its path or state.
+/// A plugin of the chain. A plugin that did not load keeps its saved path and state,
+/// so that the profile never loses them.
 pub struct ChainedPlugin {
-	saved: PluginEffect,
+	path: PathBuf,
+	saved_state: Option<PluginState>,
 	loaded: Result<Plugin, PluginError>,
 }
 
 impl ChainedPlugin {
-	fn load(saved: PluginEffect) -> Self {
-		let loaded = Plugin::load(&saved.path, saved.state.as_ref());
-		Self { saved, loaded }
+	fn load(path: PathBuf, saved_state: Option<PluginState>) -> Self {
+		let loaded = Plugin::load(&path, saved_state.as_ref());
+		Self { path, saved_state, loaded }
 	}
 
 	pub fn plugin(&self) -> Option<&Plugin> {
@@ -68,32 +69,27 @@ impl ChainedPlugin {
 	}
 
 	pub fn path(&self) -> &Path {
-		&self.saved.path
+		&self.path
 	}
 
 	pub fn format(&self) -> Option<PluginFormat> {
-		self.saved.format()
+		PluginFormat::of_path(&self.path)
 	}
 
 	/// The name that the plugin gives, or the name of its file when it did not load.
 	pub fn name(&self) -> Cow<'_, str> {
 		match &self.loaded {
 			Ok(plugin) => Cow::Borrowed(plugin.name()),
-			Err(_) => {
-				self.saved.path.file_stem().map_or_default(OsStr::to_string_lossy)
-			},
+			Err(_) => self.path.file_stem().map_or_default(OsStr::to_string_lossy),
 		}
 	}
 
 	fn to_saved(&self, is_bypassed: bool) -> PluginEffect {
-		match &self.loaded {
-			Ok(plugin) => PluginEffect {
-				is_bypassed,
-				path: plugin.path().to_path_buf(),
-				state: Some(plugin.save_state()),
-			},
-			Err(_) => PluginEffect { is_bypassed, ..self.saved.clone() },
-		}
+		let state = match &self.loaded {
+			Ok(plugin) => Some(plugin.save_state()),
+			Err(_) => self.saved_state.clone(),
+		};
+		PluginEffect { is_bypassed, path: self.path.clone(), state }
 	}
 }
 
@@ -231,19 +227,8 @@ impl ChainEditor {
 		let mut outcome = Ok(());
 		for effect in &mut self.effects {
 			effect.id_in_chain = None;
-			let Some(created) = effect.source.create_effect() else {
-				continue;
-			};
-			let index = chain.entries().len();
-			match chain.add(index, created) {
-				Ok(id) => {
-					effect.id_in_chain = Some(id);
-					if effect.is_bypassed {
-						outcome = outcome.and(chain.set_bypassed(id, true));
-					}
-				},
-				Err(error) => outcome = outcome.and(Err(error)),
-			}
+			let chain_index = chain.entries().len();
+			outcome = outcome.and(insert_into_chain(effect, chain, chain_index));
 		}
 		outcome
 	}
@@ -270,18 +255,18 @@ impl ChainEditor {
 		self.push(chained, chain)
 	}
 
-	/// A plugin that does not load is not added.
 	pub fn add_plugin(
 		&mut self,
-		path: &Path,
+		plugin: Plugin,
 		chain: Option<&mut ChainController>,
-	) -> Result<Result<EffectKey, ChainError>, PluginError> {
-		let plugin = Plugin::load(path, None)?;
-		let saved =
-			PluginEffect { is_bypassed: false, path: path.to_path_buf(), state: None };
-		let source = EffectSource::Plugin(ChainedPlugin { saved, loaded: Ok(plugin) });
+	) -> Result<EffectKey, ChainError> {
+		let source = EffectSource::Plugin(ChainedPlugin {
+			path: plugin.path().to_path_buf(),
+			saved_state: None,
+			loaded: Ok(plugin),
+		});
 		let chained = self.create_chained_effect(source, false);
-		Ok(self.push(chained, chain))
+		self.push(chained, chain)
 	}
 
 	/// Loads a plugin that did not load again, and puts it in its place in the chain.
@@ -300,22 +285,15 @@ impl ChainEditor {
 		if plugin.plugin().is_some() {
 			return Ok(());
 		}
-		*plugin = ChainedPlugin::load(plugin.saved.clone());
-		let (Some(chain), Some(created)) = (chain, effect.source.create_effect())
-		else {
+		*plugin = ChainedPlugin::load(plugin.path.clone(), plugin.saved_state.take());
+		let Some(chain) = chain else {
 			return Ok(());
 		};
 		let chain_index = self.effects[..index]
 			.iter()
 			.filter(|effect| effect.id_in_chain.is_some())
 			.count();
-		let id = chain.add(chain_index, created)?;
-		let effect = &mut self.effects[index];
-		effect.id_in_chain = Some(id);
-		if effect.is_bypassed {
-			chain.set_bypassed(id, true)?;
-		}
-		Ok(())
+		insert_into_chain(&mut self.effects[index], chain, chain_index)
 	}
 
 	fn push(
@@ -332,7 +310,7 @@ impl ChainEditor {
 			let id = match chain.add(index, created) {
 				Ok(id) => id,
 				Err(error) => {
-					self.retire(vec![chained]);
+					self.retire([chained]);
 					return Err(error);
 				},
 			};
@@ -359,7 +337,7 @@ impl ChainEditor {
 			chain.remove(id)?;
 		}
 		let effect = self.effects.remove(index);
-		self.retire(vec![effect]);
+		self.retire([effect]);
 		Ok(())
 	}
 
@@ -437,9 +415,9 @@ impl ChainEditor {
 				effect.is_bypassed,
 			),
 			ProfileEffect::Plugin(saved) => {
-				let is_bypassed = saved.is_bypassed;
-				let source = EffectSource::Plugin(ChainedPlugin::load(saved));
-				self.create_chained_effect(source, is_bypassed)
+				let source =
+					EffectSource::Plugin(ChainedPlugin::load(saved.path, saved.state));
+				self.create_chained_effect(source, saved.is_bypassed)
 			},
 		}
 	}
@@ -455,7 +433,7 @@ impl ChainEditor {
 	}
 
 	/// Keeps the loaded plugins of `effects` until the chain releases them.
-	fn retire(&mut self, effects: Vec<ChainedEffect>) {
+	fn retire(&mut self, effects: impl IntoIterator<Item = ChainedEffect>) {
 		for effect in effects {
 			if let EffectSource::Plugin(ChainedPlugin {
 				loaded: Ok(mut plugin), ..
@@ -466,4 +444,22 @@ impl ChainEditor {
 			}
 		}
 	}
+}
+
+/// Adds the effect to the chain at `chain_index`, with its bypass. A plugin that did
+/// not load stays out of the chain.
+fn insert_into_chain(
+	effect: &mut ChainedEffect,
+	chain: &mut ChainController,
+	chain_index: usize,
+) -> Result<(), ChainError> {
+	let Some(created) = effect.source.create_effect() else {
+		return Ok(());
+	};
+	let id = chain.add(chain_index, created)?;
+	effect.id_in_chain = Some(id);
+	if effect.is_bypassed {
+		chain.set_bypassed(id, true)?;
+	}
+	Ok(())
 }
