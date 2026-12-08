@@ -19,7 +19,7 @@ fn plugin_version() -> u32 {
 	FIRST_PLUGIN_VERSION + migration_count
 }
 
-/// A VST2 or VST3 plugin of a profile, with the full path to its file and everything
+/// A VST2, VST3, or CLAP plugin of a profile, with the full path to its file and everything
 /// that it needs to sound the same after a load.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginEffect {
@@ -60,6 +60,8 @@ struct StoredState {
 	processor: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	controller: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	data: Option<String>,
 }
 
 impl StoredState {
@@ -77,6 +79,9 @@ impl StoredState {
 				processor: Some(base64::encode(processor)),
 				controller: Some(base64::encode(controller)),
 				..Self::default()
+			},
+			PluginState::Clap(data) => {
+				Self { data: Some(base64::encode(data)), ..Self::default() }
 			},
 		}
 	}
@@ -101,6 +106,7 @@ impl StoredState {
 				processor: base64::decode(&self.processor?)?,
 				controller: base64::decode(self.controller.as_deref().unwrap_or(""))?,
 			}),
+			PluginFormat::Clap => Some(PluginState::Clap(base64::decode(&self.data?)?)),
 		}
 	}
 }

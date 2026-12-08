@@ -49,7 +49,7 @@ impl RouteController {
 		keys
 	}
 
-	/// Adds the VST2 or VST3 plugin at `path` to the end of the chain.
+	/// Adds the VST2, VST3, or CLAP plugin at `path` to the end of the chain.
 	pub fn add_plugin(&mut self, path: &Path) -> Option<EffectKey> {
 		let outcome = match self
 			.edit_chain(|editor, chain| Ok(editor.add_plugin(path, chain)))
@@ -114,9 +114,19 @@ impl RouteController {
 		let has_change = self
 			.chain_editor
 			.loaded_plugins()
-			.filter(|plugin| plugin.take_change())
+			.filter(|(_, plugin)| plugin.take_change())
 			.count()
 			> 0;
+		let restarts: Vec<EffectKey> = self
+			.chain_editor
+			.loaded_plugins()
+			.filter(|(_, plugin)| plugin.take_restart_request())
+			.map(|(key, _)| key)
+			.collect();
+		for key in restarts {
+			let outcome = self.edit_chain(|editor, chain| editor.replace(key, chain));
+			self.show_error(outcome);
+		}
 		let now = Instant::now();
 		if has_change {
 			self.plugin_change_at = Some(now);

@@ -215,9 +215,9 @@ impl ChainEditor {
 		})
 	}
 
-	pub fn loaded_plugins(&self) -> impl Iterator<Item = &Plugin> {
+	pub fn loaded_plugins(&self) -> impl Iterator<Item = (EffectKey, &Plugin)> {
 		self.effects.iter().filter_map(|effect| match &effect.source {
-			EffectSource::Plugin(plugin) => plugin.plugin(),
+			EffectSource::Plugin(plugin) => Some((effect.key, plugin.plugin()?)),
 			EffectSource::BuiltIn(_) => None,
 		})
 	}
@@ -404,20 +404,17 @@ impl ChainEditor {
 		Ok(())
 	}
 
+	/// Prepares the effect again with a new instance, which takes its new latency.
 	pub fn replace(
 		&mut self,
 		key: EffectKey,
 		chain: Option<&mut ChainController>,
 	) -> Result<(), ChainError> {
-		match (chain, self.find(key)) {
-			(
-				Some(chain),
-				Some(ChainedEffect {
-					id_in_chain: Some(id),
-					source: EffectSource::BuiltIn(state),
-					..
-				}),
-			) => chain.replace(*id, state.create_effect()),
+		let Some(effect) = self.find(key) else {
+			return Ok(());
+		};
+		match (chain, effect.id_in_chain, effect.source.create_effect()) {
+			(Some(chain), Some(id), Some(created)) => chain.replace(id, created),
 			_ => Ok(()),
 		}
 	}

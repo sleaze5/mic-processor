@@ -19,6 +19,7 @@ image = { version = "0.25.10", default-features = false }
 # GPUI exposes its window handle through these traits.
 raw-window-handle = "0.6.2"
 rtrb = "0.4.1"
+clap-sys = "0.6.0"
 realfft = "3.5.1"
 vst3 = "0.3.0"
 rubato = "5.1.0"

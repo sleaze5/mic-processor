@@ -444,6 +444,11 @@ fn saved_plugins_keep_their_full_path_state_and_place_in_the_chain() {
 					values: vec![0.25, 0.5, 1.0],
 				}),
 			}),
+			ProfileEffect::Plugin(PluginEffect {
+				is_bypassed: false,
+				path: PathBuf::from(r"C:\Program Files\Common Files\CLAP\Limiter.clap"),
+				state: Some(PluginState::Clap(every_byte.clone())),
+			}),
 		],
 		channel_mix: None,
 	};
@@ -487,13 +492,36 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 }
 
 #[test]
+fn saved_clap_plugin_stores_its_state_as_base64_data() {
+	let directory = TestDirectory::new("clap-format");
+	let library = ProfileLibrary::in_directory(directory.path());
+	let profile = Profile {
+		effects: vec![ProfileEffect::Plugin(PluginEffect {
+			is_bypassed: false,
+			path: PathBuf::from(r"C:\Plugins\Limiter.clap"),
+			state: Some(PluginState::Clap(b"Man".to_vec())),
+		})],
+		channel_mix: None,
+	};
+
+	library.save("Clap", &profile).unwrap();
+
+	let text = fs::read_to_string(directory.file("Clap.json")).unwrap();
+	let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+	assert_eq!(
+		saved["effects_chain"][0]["state"],
+		serde_json::json!({ "data": "TWFu" })
+	);
+}
+
+#[test]
 fn plugin_without_a_full_path_or_a_plugin_extension_is_left_out() {
 	let directory = TestDirectory::new("invalid-plugins");
 	fs::write(
 		directory.file("Default.json"),
 		r#"{ "version": 8, "effects_chain": [
 			{ "kind": "plugin", "path": "Voice EQ.vst3" },
-			{ "kind": "plugin", "path": "C:\\Plugins\\Voice.clap" },
+			{ "kind": "plugin", "path": "C:\\Plugins\\Voice.lv2" },
 			{ "kind": "plugin", "path": "C:\\Plugins\\Gate.dll" }
 		] }"#,
 	)

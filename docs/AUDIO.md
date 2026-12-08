@@ -4,7 +4,7 @@ This file gives the rules for the signal path, the audio threads, capture, block
 
 ## Scope
 
-The app processes one input device and renders it to one output device that the user selects. The chain holds the nine built-in effects and the VST2 and VST3 effect plugins that the user adds. Do not add drivers, instrument plugins, plugin scanning, other plugin formats, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
+The app processes one input device and renders it to one output device that the user selects. The chain holds the nine built-in effects and the VST2, VST3, and CLAP effect plugins that the user adds. Do not add drivers, instrument plugins, plugin scanning, other plugin formats, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
 
 ## Signal path
 
@@ -108,13 +108,14 @@ The built-in effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Lim
 
 ### Plugins
 
-- The chain hosts 64-bit VST2 and VST3 effect plugins from a file that the user selects. The app never scans folders. It refuses an instrument without an audio input.
-- VST2 uses a custom implementation of the VST 2.4 ABI, because Steinberg no longer licenses its SDK and no maintained crate exists. VST3 uses the `vst3` bindings.
+- The chain hosts 64-bit VST2, VST3, and CLAP effect plugins from a file that the user selects. The app never scans folders. It refuses an instrument without an audio input.
+- VST2 uses a custom implementation of the VST 2.4 ABI, because Steinberg no longer licenses its SDK and no maintained crate exists. VST3 uses the `vst3` bindings, and CLAP uses the `clap-sys` bindings.
 - A plugin runs at 48 kHz with the block size of the route. The chain copies the mono block to each channel of the main input bus, and takes the mean of the channels of the main output bus.
 - The app cannot make the code of a plugin real-time safe. The host side keeps the rules: preallocated buffers, parameter changes through preallocated lists, and a host callback that never allocates or locks while the plugin processes.
 - Prepare activates a plugin off the audio thread. A block that comes while the plugin activates passes unprocessed. A plugin that fails to activate at the block size passes the signal unchanged, and the UI shows it.
 - Reset keeps the state of a plugin, because suspending a plugin allocates.
-- A plugin reports its latency after it activates.
+- A plugin reports its latency after it activates. A CLAP plugin that asks for a restart, such as for a new latency, is prepared again.
+- CLAP gives start and stop processing to the audio thread. The UI thread makes those calls only inside an activation, while the guard keeps the audio thread out, and the thread check of the host reports it as the audio thread meanwhile.
 - Load, open the editor of, and unload a plugin on the UI thread. A removed plugin unloads only after the chain releases it.
 
 ## Verification

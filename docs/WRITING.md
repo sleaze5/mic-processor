@@ -182,8 +182,9 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 ### Processing
 
 - effect: One of the nine built-in processors, or a plugin in the chain. Not: filter (for an effect), module.
-- plugin: A VST2 or VST3 effect from a file that the user adds to the chain. Not: VST (alone), extension, add-on.
+- plugin: A VST2, VST3, or CLAP effect from a file that the user adds to the chain. Not: VST (alone), extension, add-on.
 - VST2 and VST3: The plugin formats, as Steinberg names them. Not: VST 2.4, Vst3.
+- CLAP: The open plugin format, written in capitals. Not: Clap, CLAP plugin format.
 - editor: The window of a plugin, which the plugin draws. Not: GUI, UI (for the window).
 - chain: The ordered effects. Not: rack, graph, pipeline.
 - category: A group of effects with the same purpose in the Add effect menu, such as Dynamics. It never sets the order of the chain. Not: type, family, section.

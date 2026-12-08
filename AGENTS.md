@@ -1,6 +1,6 @@
 # Sleaze's Mic Processor
 
-A native Windows app that captures a physical microphone, processes it with a chain of nine built-in effects and the VST2 and VST3 effect plugins that the user adds, and renders it to a virtual audio cable that other apps record. It replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and microphone startup scripts. It does one thing and does it right: it is not a DAW, a general-purpose plugin host, a general audio router, or a driver project.
+A native Windows app that captures a physical microphone, processes it with a chain of nine built-in effects and the VST2, VST3, and CLAP effect plugins that the user adds, and renders it to a virtual audio cable that other apps record. It replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and microphone startup scripts. It does one thing and does it right: it is not a DAW, a general-purpose plugin host, a general audio router, or a driver project.
 
 ## Project metadata
 
@@ -35,7 +35,7 @@ application:
 - Settings: `serde` and `serde_json`
 - Build: `winresource`, which embeds the Windows version resource from `src/metadata.rs` and the icon
 - Noise suppression: `nnnoiseless` `0.5`, a Rust port of RNNoise with its model, and `deep_filter` `0.5.6` from the DeepFilterNet Git repository, the Rust runtime of DeepFilterNet3 with its model, on `tract` `0.19` and `ndarray` `0.15`
-- Plugins: `vst3` `0.3` for the VST3 bindings. VST2 has no maintained crate, so the app implements the VST 2.4 ABI itself.
+- Plugins: `vst3` `0.3` for the VST3 bindings and `clap-sys` `0.6` for the CLAP bindings. VST2 has no maintained crate, so the app implements the VST 2.4 ABI itself.
 - Window handle: `raw-window-handle` `0.6`, the traits through which GPUI gives the handle of its window. The tray icon uses the native APIs through `windows`.
 
 Use this stack. Do not add a dependency when the stack can solve the problem. Justify a necessary addition in the change summary, and check its license as [CI_CD.md](./docs/CI_CD.md#dependencies) describes.

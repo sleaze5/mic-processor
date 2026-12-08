@@ -1,4 +1,5 @@
 mod binary;
+mod clap;
 mod editor_window;
 mod processing;
 mod vst2;
@@ -18,15 +19,18 @@ use processing::{PluginEffect, SharedInstance};
 pub enum PluginFormat {
 	Vst2,
 	Vst3,
+	Clap,
 }
 
 impl PluginFormat {
-	/// A VST2 plugin is a `.dll` file. A VST3 plugin is a `.vst3` file or bundle.
+	/// A VST2 plugin is a `.dll` file, a VST3 plugin is a `.vst3` file or bundle, and a
+	/// CLAP plugin is a `.clap` file.
 	pub fn of_path(path: &Path) -> Option<Self> {
 		let extension = path.extension()?.to_str()?.to_ascii_lowercase();
 		match extension.as_str() {
 			"dll" => Some(Self::Vst2),
 			"vst3" => Some(Self::Vst3),
+			"clap" => Some(Self::Clap),
 			_ => None,
 		}
 	}
@@ -35,6 +39,7 @@ impl PluginFormat {
 		match self {
 			Self::Vst2 => "VST2",
 			Self::Vst3 => "VST3",
+			Self::Clap => "CLAP",
 		}
 	}
 }
@@ -53,6 +58,8 @@ pub enum PluginState {
 		processor: Vec<u8>,
 		controller: Vec<u8>,
 	},
+	/// What the state extension of a CLAP plugin saved.
+	Clap(Vec<u8>),
 }
 
 impl PluginState {
@@ -60,11 +67,13 @@ impl PluginState {
 		match self {
 			Self::Vst2Chunk(_) | Self::Vst2Parameters { .. } => PluginFormat::Vst2,
 			Self::Vst3 { .. } => PluginFormat::Vst3,
+			Self::Clap(_) => PluginFormat::Clap,
 		}
 	}
 }
 
-/// Values are normalized from 0 to 1, as both formats give them.
+/// Values are normalized from 0 to 1, as VST2 and VST3 give them. The CLAP host
+/// normalizes the range of each parameter.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginParameter {
 	pub name: String,
@@ -79,7 +88,7 @@ struct EditorSize {
 	height: i32,
 }
 
-/// The interface that the VST2 and the VST3 hosts share.
+/// The interface that the VST2, VST3, and CLAP hosts share.
 ///
 /// Every method runs on the UI thread, except `process`, which runs on the audio
 /// thread. `activate` and `process` never run at the same time, because
@@ -123,6 +132,12 @@ trait PluginInstance: Send + Sync {
 	/// Whether the plugin or its editor changed a value since the last call.
 	fn take_change(&self) -> bool;
 
+	/// Whether the plugin asked to be prepared again since the last call, such as for
+	/// a new latency.
+	fn take_restart_request(&self) -> bool {
+		false
+	}
+
 	fn latency_samples(&self) -> usize;
 
 	/// Prepares processing for blocks of `block_size` samples. Returns whether the
@@ -140,7 +155,7 @@ trait PluginInstance: Send + Sync {
 	unsafe fn process(&self, block: &mut [f32]);
 }
 
-/// A loaded VST2 or VST3 plugin. It lives on the UI thread, and the chain processes
+/// A loaded VST2, VST3, or CLAP plugin. It lives on the UI thread, and the chain processes
 /// it through the effects that [`Plugin::create_effect`] creates.
 pub struct Plugin {
 	path: PathBuf,
@@ -161,6 +176,7 @@ impl Plugin {
 		let instance: Box<dyn PluginInstance> = match format {
 			PluginFormat::Vst2 => Box::new(vst2::Vst2Instance::load(path, state)?),
 			PluginFormat::Vst3 => Box::new(vst3::Vst3Instance::load(path, state)?),
+			PluginFormat::Clap => Box::new(clap::ClapInstance::load(path, state)?),
 		};
 		Ok(Self {
 			path: path.to_path_buf(),
@@ -205,6 +221,12 @@ impl Plugin {
 	/// Whether the plugin or its editor changed a value since the last call.
 	pub fn take_change(&self) -> bool {
 		self.shared.instance().take_change()
+	}
+
+	/// Whether the plugin asked to be prepared again. The chain then replaces its
+	/// effect, which activates it again and takes its new latency.
+	pub fn take_restart_request(&self) -> bool {
+		self.shared.instance().take_restart_request()
 	}
 
 	/// Whether the last block size that the chain prepared the plugin for failed.
@@ -269,7 +291,7 @@ impl fmt::Display for PluginError {
 	fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
 		formatter.write_str(match self {
 			Self::UnknownFormat => {
-				"The file is not a plugin. Select a .dll file for VST2 or a .vst3 file for VST3."
+				"The file is not a plugin. Select a .dll file for VST2, a .vst3 file for VST3, or a .clap file for CLAP."
 			},
 			Self::Missing => {
 				"The plugin file does not exist. Install the plugin again, or remove it."
