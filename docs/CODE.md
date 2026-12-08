@@ -101,6 +101,7 @@ Tests are welcome where they can catch a real bug. Only good tests are allowed.
 - Define a type or value that several modules need once, in the module that owns it.
 - Put code that changes together in one module, so that one change touches one module.
 - Set state that must change together in one function or one type, so that no caller can set one part without the other.
+- Put the fields that every variant of an enum has in a struct that holds the enum, instead of a copy in each variant with an accessor that matches on all of them.
 - Put a step that every caller must take, such as a reset before a switch, inside the function that the callers call. A caller must not need to know a call order or a convention.
 - Keep public interfaces and data models minimal, typed, and consistent with existing code.
 - Remove dead code, commented-out code, and debug output such as `println!` and `dbg!`. When a change makes a function, field, variant, or parameter unused, remove it in the same change.
