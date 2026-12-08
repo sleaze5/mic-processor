@@ -26,8 +26,6 @@ pub struct PluginEffect {
 	pub is_bypassed: bool,
 	pub format: PluginFormat,
 	pub path: PathBuf,
-	/// The name that the plugin gave, kept for a plugin whose file is missing.
-	pub name: String,
 	/// `None` when the plugin starts from its own defaults.
 	pub state: Option<PluginState>,
 }
@@ -38,8 +36,6 @@ struct StoredPlugin {
 	is_bypassed: bool,
 	format: PluginFormat,
 	path: PathBuf,
-	#[serde(default, deserialize_with = "deserialize_or_default")]
-	name: String,
 	#[serde(default, deserialize_with = "deserialize_or_default")]
 	state: Option<StoredState>,
 }
@@ -122,20 +118,18 @@ pub(super) fn read_plugin(
 		is_bypassed: stored.is_bypassed,
 		format,
 		path: stored.path,
-		name: stored.name,
 		state: stored.state.and_then(|state| state.read(format)),
 	})
 }
 
 impl Serialize for PluginEffect {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-		let mut effect = serializer.serialize_struct("PluginEffect", 7)?;
+		let mut effect = serializer.serialize_struct("PluginEffect", 6)?;
 		effect.serialize_field("kind", PLUGIN_KIND)?;
 		effect.serialize_field("version", &plugin_version())?;
 		effect.serialize_field("is_bypassed", &self.is_bypassed)?;
 		effect.serialize_field("format", &self.format)?;
 		effect.serialize_field("path", &self.path)?;
-		effect.serialize_field("name", &self.name)?;
 		effect.serialize_field("state", &self.state.as_ref().map(StoredState::new))?;
 		effect.end()
 	}

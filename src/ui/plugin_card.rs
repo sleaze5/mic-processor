@@ -71,7 +71,7 @@ impl PluginView {
 			is_bypassed: effect.is_bypassed,
 			index,
 			is_last,
-			name: plugin.name().to_owned().into(),
+			name: plugin.name().into_owned().into(),
 			format: plugin.format(),
 			file_name: plugin
 				.path()

@@ -409,7 +409,6 @@ fn vst3_plugin(path: &str, processor: &[u8], controller: &[u8]) -> ProfileEffect
 		is_bypassed: false,
 		format: PluginFormat::Vst3,
 		path: PathBuf::from(path),
-		name: "Voice EQ".to_owned(),
 		state: Some(PluginState::Vst3 {
 			processor: processor.to_vec(),
 			controller: controller.to_vec(),
@@ -437,14 +436,12 @@ fn saved_plugins_keep_their_full_path_state_and_place_in_the_chain() {
 				is_bypassed: true,
 				format: PluginFormat::Vst2,
 				path: PathBuf::from(r"D:\Plugins\Compressor.dll"),
-				name: "Compressor".to_owned(),
 				state: Some(PluginState::Vst2Chunk(vec![0, 1, 2, 3, 4])),
 			}),
 			ProfileEffect::Plugin(PluginEffect {
 				is_bypassed: false,
 				format: PluginFormat::Vst2,
 				path: PathBuf::from(r"D:\Plugins\Gate.dll"),
-				name: "Gate".to_owned(),
 				state: Some(PluginState::Vst2Parameters {
 					program_index: 3,
 					values: vec![0.25, 0.5, 1.0],
@@ -475,7 +472,7 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 	assert_eq!(plugin["kind"], "plugin");
 	assert_eq!(plugin["format"], "vst3");
 	assert_eq!(plugin["path"], path);
-	assert_eq!(plugin["name"], "Voice EQ");
+	assert!(plugin.get("name").is_none(), "{text}");
 	// RFC 4648 gives "Man" as "TWFu" and "Ma" as "TWE=".
 	assert_eq!(plugin["state"]["processor"], "TWFu");
 	assert_eq!(plugin["state"]["controller"], "TWE=");
@@ -487,7 +484,6 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 		"\"is_bypassed\"",
 		"\"format\"",
 		"\"path\"",
-		"\"name\"",
 		"\"state\"",
 	]
 	.map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")));

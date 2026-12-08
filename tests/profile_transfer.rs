@@ -269,7 +269,6 @@ fn pasted_plugin_keeps_its_full_path_and_state() {
 		"is_bypassed": true,
 		"format": "vst2",
 		"path": "C:\\Program Files\\VstPlugins\\De-esser.dll",
-		"name": "De-esser",
 		"state": { "program_index": 2, "parameter_values": [0.5, 2.0] }
 	}"#;
 
@@ -279,7 +278,6 @@ fn pasted_plugin_keeps_its_full_path_and_state() {
 		is_bypassed: true,
 		format: PluginFormat::Vst2,
 		path: PathBuf::from(r"C:\Program Files\VstPlugins\De-esser.dll"),
-		name: "De-esser".to_owned(),
 		state: Some(PluginState::Vst2Parameters {
 			program_index: 2,
 			values: vec![0.5, 1.0],

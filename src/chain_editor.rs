@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::fmt;
 use std::path::Path;
 
@@ -73,10 +75,13 @@ impl ChainedPlugin {
 		self.saved.format
 	}
 
-	pub fn name(&self) -> &str {
+	/// The name that the plugin gives, or the name of its file when it did not load.
+	pub fn name(&self) -> Cow<'_, str> {
 		match &self.loaded {
-			Ok(plugin) => plugin.name(),
-			Err(_) => &self.saved.name,
+			Ok(plugin) => Cow::Borrowed(plugin.name()),
+			Err(_) => {
+				self.saved.path.file_stem().map_or_default(OsStr::to_string_lossy)
+			},
 		}
 	}
 
@@ -86,7 +91,6 @@ impl ChainedPlugin {
 				is_bypassed,
 				format: plugin.format(),
 				path: plugin.path().to_path_buf(),
-				name: plugin.name().to_owned(),
 				state: Some(plugin.save_state()),
 			},
 			Err(_) => PluginEffect { is_bypassed, ..self.saved.clone() },
@@ -278,7 +282,6 @@ impl ChainEditor {
 			is_bypassed: false,
 			format: plugin.format(),
 			path: path.to_path_buf(),
-			name: plugin.name().to_owned(),
 			state: None,
 		};
 		let source = EffectSource::Plugin(ChainedPlugin { saved, loaded: Ok(plugin) });
