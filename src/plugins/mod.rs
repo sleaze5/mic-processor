@@ -5,6 +5,7 @@ mod processing;
 mod vst2;
 mod vst3;
 
+use std::ffi::c_char;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,7 +14,11 @@ use windows::Win32::Foundation::HWND;
 
 use crate::dsp::Effect;
 use editor_window::EditorWindow;
-use processing::{PluginEffect, SharedInstance};
+use processing::{InstanceEffect, SharedInstance};
+
+// The app has no transport, so a plugin that asks for tempo and meter gets these.
+const STEADY_TEMPO_BEATS_PER_MINUTE: f64 = 120.0;
+const BEATS_PER_BAR: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginFormat {
@@ -190,10 +195,6 @@ impl Plugin {
 		&self.path
 	}
 
-	pub fn format(&self) -> PluginFormat {
-		self.format
-	}
-
 	pub fn name(&self) -> &str {
 		self.shared.instance().name()
 	}
@@ -235,7 +236,7 @@ impl Plugin {
 	}
 
 	pub fn create_effect(&self) -> Box<dyn Effect> {
-		Box::new(PluginEffect::new(Arc::clone(&self.shared)))
+		Box::new(InstanceEffect::new(Arc::clone(&self.shared)))
 	}
 
 	/// Whether no effect of the chain uses the plugin anymore. The plugin must drop
@@ -246,10 +247,6 @@ impl Plugin {
 
 	pub fn has_editor(&self) -> bool {
 		self.shared.instance().has_editor()
-	}
-
-	pub fn is_editor_open(&self) -> bool {
-		self.editor.as_ref().is_some_and(EditorWindow::is_open)
 	}
 
 	/// Opens the editor of the plugin in its own window, owned by the window `owner`,
@@ -310,3 +307,18 @@ impl fmt::Display for PluginError {
 }
 
 impl std::error::Error for PluginError {}
+
+/// The name of the file without its extension, for a plugin that gives no name.
+fn file_stem(path: &Path) -> String {
+	path.file_stem().map_or_default(|stem| stem.to_string_lossy().into_owned())
+}
+
+/// The text of a fixed buffer of a plugin, up to its first null.
+fn text_until_null(text: &[c_char]) -> String {
+	let bytes: Vec<u8> = text
+		.iter()
+		.map(|character| character.cast_unsigned())
+		.take_while(|byte| *byte != 0)
+		.collect();
+	String::from_utf8_lossy(&bytes).trim().to_owned()
+}

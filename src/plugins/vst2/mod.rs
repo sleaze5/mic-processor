@@ -1,7 +1,7 @@
 mod abi;
 
 use std::cell::UnsafeCell;
-use std::ffi::{CStr, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
@@ -17,16 +17,18 @@ use self::abi::{
 use super::binary::PluginBinary;
 use super::editor_window::resize_editor_window;
 use super::processing::ChannelBuffers;
-use super::{EditorSize, PluginError, PluginInstance, PluginParameter, PluginState};
+use super::{
+	BEATS_PER_BAR, EditorSize, PluginError, PluginInstance, PluginParameter,
+	PluginState, STEADY_TEMPO_BEATS_PER_MINUTE, file_stem, text_until_null,
+};
 use crate::dsp::SAMPLE_RATE_HERTZ;
 use crate::metadata;
 
 // Some plugins ask for the block size before the chain prepares them.
 const BLOCK_SIZE_BEFORE_ACTIVATION: usize = SAMPLE_RATE_HERTZ as usize / 100;
-const STEADY_TEMPO_BEATS_PER_MINUTE: f64 = 120.0;
-const BEATS_PER_BAR: i32 = 4;
 // The SDK limits the vendor and product strings to 64 bytes with the null.
 const HOST_STRING_CAPACITY: usize = 64;
+const HOST_VENDOR_VERSION: isize = 1;
 const HOST_CAPABILITIES: [&[u8]; 4] =
 	[b"sendVstTimeInfo", b"sizeWindow", b"startStopProcess", b"supplyIdle"];
 
@@ -173,10 +175,9 @@ impl Vst2Instance {
 	}
 
 	fn dispatch_for_string(&self, opcode: i32, index: i32) -> String {
-		let mut text = [0_u8; STRING_CAPACITY];
+		let mut text: [c_char; STRING_CAPACITY] = [0; STRING_CAPACITY];
 		self.dispatch(opcode, index, 0, text.as_mut_ptr().cast(), 0.0);
-		let length = text.iter().position(|byte| *byte == 0).unwrap_or(text.len());
-		String::from_utf8_lossy(&text[..length]).trim().to_owned()
+		text_until_null(&text)
 	}
 
 	fn read_name(&self, path: &Path) -> String {
@@ -446,10 +447,6 @@ fn block_size_value(block_size: usize) -> isize {
 	isize::try_from(block_size).unwrap_or(isize::MAX)
 }
 
-fn file_stem(path: &Path) -> String {
-	path.file_stem().map_or_default(|stem| stem.to_string_lossy().into_owned())
-}
-
 /// Answers the plugin. It can run on the audio thread, so it never allocates or
 /// blocks, and `effect` is null while the plugin creates itself.
 extern "C" fn host_callback(
@@ -504,7 +501,7 @@ extern "C" fn host_callback(
 		host_opcodes::GET_PRODUCT_STRING => {
 			write_host_string(pointer, metadata::DISPLAY_NAME)
 		},
-		host_opcodes::GET_VENDOR_VERSION => 1,
+		host_opcodes::GET_VENDOR_VERSION => HOST_VENDOR_VERSION,
 		host_opcodes::GET_AUTOMATION_STATE => AUTOMATION_OFF,
 		host_opcodes::GET_LANGUAGE => LANGUAGE_ENGLISH,
 		// The app hosts no shell plugins, has no transport, and keeps each latency

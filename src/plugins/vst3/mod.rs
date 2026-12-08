@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-use rtrb::{Consumer, RingBuffer};
 use vst3::Steinberg::Vst::BusDirections_::{kInput, kOutput};
 use vst3::Steinberg::Vst::MediaTypes_::kAudio;
 use vst3::Steinberg::Vst::ParameterInfo_::ParameterFlags_::{
@@ -34,20 +33,19 @@ use vst3::{ComPtr, ComWrapper, Interface};
 use windows::Win32::Foundation::HWND;
 
 use self::host_objects::{
-	ComponentHandler, HostApplication, MAX_CHANGED_PARAMETERS, MemoryStream,
-	ParameterChange, ParameterChanges, PlugFrame, read_utf16,
+	ComponentHandler, HostApplication, MemoryStream, ParameterChange, ParameterChanges,
+	PlugFrame, read_utf16,
 };
 use super::binary::PluginBinary;
-use super::processing::ChannelBuffers;
-use super::{EditorSize, PluginError, PluginInstance, PluginParameter, PluginState};
+use super::processing::{ChannelBuffers, PendingChanges, parameter_changes};
+use super::{
+	BEATS_PER_BAR, EditorSize, PluginError, PluginInstance, PluginParameter,
+	PluginState, STEADY_TEMPO_BEATS_PER_MINUTE, text_until_null,
+};
 use crate::dsp::SAMPLE_RATE_HERTZ;
 
 // The class category of an effect, which the SDK defines as a macro.
 const AUDIO_EFFECT_CATEGORY: &[u8] = b"Audio Module Class";
-const STEADY_TEMPO_BEATS_PER_MINUTE: f64 = 120.0;
-const BEATS_PER_BAR: i32 = 4;
-// Holds the edits of many blocks, so that a fast drag on the UI thread never fills it.
-const PARAMETER_QUEUE_CAPACITY: usize = 16 * MAX_CHANGED_PARAMETERS;
 const MAIN_BUS_INDEX: i32 = 0;
 
 type InitDll = unsafe extern "system" fn() -> bool;
@@ -84,7 +82,7 @@ struct ProcessState {
 	context: ProcessContext,
 	input_changes: ComWrapper<ParameterChanges>,
 	output_changes: ComWrapper<ParameterChanges>,
-	pending_changes: Consumer<ParameterChange>,
+	pending_changes: PendingChanges<ParameterChange>,
 }
 
 pub(in crate::plugins) struct Vst3Instance {
@@ -145,19 +143,25 @@ impl Vst3Instance {
 			.map_or(ptr::null_mut(), |host| host.as_ptr().cast::<FUnknown>());
 		let component: ComPtr<IComponent> =
 			create_instance(&factory, &class_id).ok_or(PluginError::NotPlugin)?;
+		let processor =
+			component.cast::<IAudioProcessor>().ok_or(PluginError::NotPlugin)?;
 		// SAFETY: The host outlives the component.
 		if unsafe { component.initialize(host_context) } != kResultOk {
 			return Err(PluginError::Refused);
 		}
 		let (controller, is_controller_separate) =
-			create_controller(&factory, &component, host_context)?;
-		let processor =
-			component.cast::<IAudioProcessor>().ok_or(PluginError::NotPlugin)?;
+			match create_controller(&factory, &component, host_context) {
+				Ok(controller) => controller,
+				Err(error) => {
+					// SAFETY: The component is initialized, and nothing else uses it.
+					unsafe { component.terminate() };
+					return Err(error);
+				},
+			};
 		let connection =
 			is_controller_separate.then(|| connect(&component, &controller)).flatten();
-		let (change_producer, pending_changes) =
-			RingBuffer::new(PARAMETER_QUEUE_CAPACITY);
-		let handler = ComWrapper::new(ComponentHandler::new(change_producer));
+		let (changes, pending_changes) = parameter_changes();
+		let handler = ComWrapper::new(ComponentHandler { changes });
 		if let Some(handler) = handler.as_com_ref::<IComponentHandler>() {
 			// SAFETY: The handler outlives the controller, which releases it in `drop`.
 			unsafe { controller.setComponentHandler(handler.as_ptr()) };
@@ -194,7 +198,7 @@ impl Vst3Instance {
 		instance.arrange_buses()?;
 		instance.restore_state(state);
 		instance.read_parameters();
-		instance.handler.take_change();
+		instance.handler.changes.take_change();
 		Ok(instance)
 	}
 
@@ -399,7 +403,9 @@ impl PluginInstance for Vst3Instance {
 		let value = f64::from(value);
 		// SAFETY: The ID belongs to the controller.
 		unsafe { self.controller.setParamNormalized(parameter.id, value) };
-		self.handler.pass_to_processor(ParameterChange { id: parameter.id, value });
+		self.handler
+			.changes
+			.pass_to_processor(ParameterChange { id: parameter.id, value });
 	}
 
 	fn parameter_text(&self, index: usize) -> String {
@@ -509,7 +515,7 @@ impl PluginInstance for Vst3Instance {
 	}
 
 	fn take_change(&self) -> bool {
-		self.handler.take_change()
+		self.handler.changes.take_change()
 	}
 
 	fn latency_samples(&self) -> usize {
@@ -552,16 +558,8 @@ impl PluginInstance for Vst3Instance {
 		let Ok(sample_count) = i32::try_from(block.len()) else {
 			return;
 		};
-		for _ in 0..MAX_CHANGED_PARAMETERS {
-			let Ok(change) = state.pending_changes.peek().copied() else {
-				break;
-			};
-			if !state.input_changes.set(change) {
-				break;
-			}
-			// The peek succeeded, so the pop does too.
-			let _ = state.pending_changes.pop();
-		}
+		let input_changes = &state.input_changes;
+		state.pending_changes.take_for_block(|change| input_changes.set(change));
 		state.main_bus.spread(block);
 		let changes_pointer = |changes: &ComWrapper<ParameterChanges>| {
 			changes
@@ -631,20 +629,14 @@ fn find_effect_class(factory: &ComPtr<IPluginFactory>) -> Option<([u8; 16], Stri
 		if unsafe { factory.getClassInfo(index, &raw mut information) } != kResultOk {
 			return None;
 		}
-		let category = c_text(&information.category);
+		let category = text_until_null(&information.category);
 		(category.as_bytes() == AUDIO_EFFECT_CATEGORY).then(|| {
-			(information.cid.map(c_char::cast_unsigned), c_text(&information.name))
+			(
+				information.cid.map(c_char::cast_unsigned),
+				text_until_null(&information.name),
+			)
 		})
 	})
-}
-
-fn c_text(text: &[c_char]) -> String {
-	let bytes: Vec<u8> = text
-		.iter()
-		.map(|character| character.cast_unsigned())
-		.take_while(|byte| *byte != 0)
-		.collect();
-	String::from_utf8_lossy(&bytes).trim().to_owned()
 }
 
 fn create_instance<I: Interface>(

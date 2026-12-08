@@ -1,7 +1,9 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
+
+use rtrb::{Consumer, Producer, RingBuffer};
 
 use super::PluginInstance;
 use crate::dsp::Effect;
@@ -10,6 +12,11 @@ use crate::dsp::Effect;
 // than a second at every block size.
 const ACTIVATION_WAIT_ATTEMPTS: u32 = 1000;
 const ACTIVATION_WAIT_INTERVAL: Duration = Duration::from_millis(1);
+// Bounds the parameter changes of one block. A change beyond them waits for the next
+// block in the queue.
+pub(super) const MAX_CHANGED_PARAMETERS: usize = 64;
+// Holds the edits of many blocks, so that a fast drag on the UI thread never fills it.
+const PARAMETER_QUEUE_CAPACITY: usize = 16 * MAX_CHANGED_PARAMETERS;
 
 pub(super) struct SharedInstance {
 	instance: Box<dyn PluginInstance>,
@@ -83,17 +90,17 @@ impl SharedInstance {
 
 /// The effect that the chain runs for a plugin. Several effects can share one
 /// plugin, because the chain replaces an effect with a new one.
-pub(super) struct PluginEffect {
+pub(super) struct InstanceEffect {
 	shared: Arc<SharedInstance>,
 }
 
-impl PluginEffect {
+impl InstanceEffect {
 	pub fn new(shared: Arc<SharedInstance>) -> Self {
 		Self { shared }
 	}
 }
 
-impl Effect for PluginEffect {
+impl Effect for InstanceEffect {
 	fn prepare(&mut self, block_size: usize) {
 		self.shared.activate(block_size);
 	}
@@ -107,6 +114,64 @@ impl Effect for PluginEffect {
 
 	fn latency_samples(&self) -> usize {
 		self.shared.instance().latency_samples()
+	}
+}
+
+/// Creates the queue that passes the parameter changes of the UI thread to the audio
+/// thread.
+pub(super) fn parameter_changes<T>() -> (ChangeSender<T>, PendingChanges<T>) {
+	let (producer, consumer) = RingBuffer::new(PARAMETER_QUEUE_CAPACITY);
+	let sender = ChangeSender {
+		changes: Mutex::new(producer),
+		has_change: AtomicBool::new(false),
+	};
+	(sender, PendingChanges(consumer))
+}
+
+/// Passes parameter changes to the audio thread, and remembers that a value changed
+/// until the UI thread takes the change.
+pub(super) struct ChangeSender<T> {
+	changes: Mutex<Producer<T>>,
+	has_change: AtomicBool,
+}
+
+impl<T> ChangeSender<T> {
+	/// Runs only on the UI thread, so the lock never waits for the audio thread.
+	pub fn pass_to_processor(&self, change: T) {
+		let mut changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
+		// A full queue drops the change. The plugin keeps the value, and the next edit
+		// of the parameter passes it again.
+		let _ = changes.push(change);
+		self.mark_change();
+	}
+
+	pub fn mark_change(&self) {
+		self.has_change.store(true, Ordering::Relaxed);
+	}
+
+	/// Whether a value changed since the last call.
+	pub fn take_change(&self) -> bool {
+		self.has_change.swap(false, Ordering::Relaxed)
+	}
+}
+
+/// The parameter changes that wait for the audio thread.
+pub(super) struct PendingChanges<T>(Consumer<T>);
+
+impl<T: Copy> PendingChanges<T> {
+	/// Passes the waiting changes to `accept` until it refuses one, which then waits for
+	/// the next block.
+	pub fn take_for_block(&mut self, mut accept: impl FnMut(T) -> bool) {
+		for _ in 0..MAX_CHANGED_PARAMETERS {
+			let Ok(change) = self.0.peek().copied() else {
+				return;
+			};
+			if !accept(change) {
+				return;
+			}
+			// The peek succeeded, so the pop does too.
+			let _ = self.0.pop();
+		}
 	}
 }
 
@@ -173,11 +238,12 @@ impl ChannelBuffers {
 				*sample += channel_sample;
 			}
 		}
+		if others.is_empty() {
+			return;
+		}
 		let share = 1.0 / self.outputs.len() as f32;
-		if self.outputs.len() > 1 {
-			for sample in block.iter_mut() {
-				*sample *= share;
-			}
+		for sample in block.iter_mut() {
+			*sample *= share;
 		}
 	}
 }

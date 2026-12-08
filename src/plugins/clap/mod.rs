@@ -27,7 +27,6 @@ use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::plugin_features::CLAP_PLUGIN_FEATURE_AUDIO_EFFECT;
 use clap_sys::process::{CLAP_PROCESS_ERROR, clap_process};
 use clap_sys::version::clap_version_is_compatible;
-use rtrb::{Consumer, RingBuffer};
 use windows::Win32::Foundation::HWND;
 
 use self::host::{
@@ -35,13 +34,21 @@ use self::host::{
 	read_stream, write_stream,
 };
 use super::binary::PluginBinary;
-use super::processing::ChannelBuffers;
-use super::{EditorSize, PluginError, PluginInstance, PluginParameter, PluginState};
+use super::processing::{
+	ChannelBuffers, MAX_CHANGED_PARAMETERS, PendingChanges, parameter_changes,
+};
+use super::{
+	EditorSize, PluginError, PluginInstance, PluginParameter, PluginState, file_stem,
+	text_until_null,
+};
 use crate::dsp::SAMPLE_RATE_HERTZ;
 
-const MAX_CHANGED_PARAMETERS: usize = 64;
-const PARAMETER_QUEUE_CAPACITY: usize = 16 * MAX_CHANGED_PARAMETERS;
 const TEXT_CAPACITY: usize = 256;
+// The app shows neither the bypass of a plugin nor values that it cannot change.
+const HIDDEN_PARAMETER_FLAGS: u32 =
+	CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_READONLY | CLAP_PARAM_IS_BYPASS;
+// A plugin with more features than this lists them without the null at the end.
+const MAX_FEATURE_COUNT: usize = 256;
 
 /// A parameter that the app shows, with what CLAP needs to change it.
 struct VisibleParameter {
@@ -81,7 +88,7 @@ impl Drop for EntryInitialization {
 
 /// What only the audio thread, or the UI thread inside `activate`, touches.
 struct ProcessState {
-	pending_changes: Consumer<ParameterChange>,
+	pending_changes: PendingChanges<ParameterChange>,
 	input_events: InputEvents,
 	input_ports: Vec<ChannelBuffers>,
 	output_ports: Vec<ChannelBuffers>,
@@ -151,7 +158,7 @@ impl ClapInstance {
 			})
 			.ok_or(PluginError::NotPlugin)?;
 		let descriptor = effect_descriptor(factory)?;
-		let (changes, pending_changes) = RingBuffer::new(PARAMETER_QUEUE_CAPACITY);
+		let (changes, pending_changes) = parameter_changes();
 		let host = HostContext::new(changes);
 		let create_plugin = factory.create_plugin.ok_or(PluginError::NotPlugin)?;
 		// SAFETY: The host outlives the plugin, and the ID belongs to the factory.
@@ -161,7 +168,7 @@ impl ClapInstance {
 		}
 		let mut instance = Self {
 			plugin,
-			name: c_text(descriptor.name).unwrap_or_else(|| file_stem(path)),
+			name: text_at(descriptor.name).unwrap_or_else(|| file_stem(path)),
 			parameters: Vec::new(),
 			visible_parameters: Vec::new(),
 			params: None,
@@ -208,7 +215,7 @@ impl ClapInstance {
 		if let Some(PluginState::Clap(bytes)) = state {
 			instance.restore_state(bytes);
 		}
-		instance.host.take_change();
+		instance.host.changes.take_change();
 		Ok(instance)
 	}
 
@@ -278,9 +285,7 @@ impl ClapInstance {
 			let has_info = params.get_info.is_some_and(|get_info| unsafe {
 				get_info(self.plugin, index, &raw mut info)
 			});
-			let hidden =
-				CLAP_PARAM_IS_HIDDEN | CLAP_PARAM_IS_READONLY | CLAP_PARAM_IS_BYPASS;
-			if !has_info || info.flags & hidden != 0 {
+			if !has_info || info.flags & HIDDEN_PARAMETER_FLAGS != 0 {
 				continue;
 			}
 			let is_stepped = info.flags & CLAP_PARAM_IS_STEPPED != 0;
@@ -292,7 +297,7 @@ impl ClapInstance {
 				is_stepped,
 			};
 			self.parameters.push(PluginParameter {
-				name: text_of(&info.name),
+				name: text_until_null(&info.name),
 				default: parameter.normalized(info.default_value),
 				step_count: if is_stepped { step_count(&parameter) } else { 0 },
 			});
@@ -351,18 +356,39 @@ impl ClapInstance {
 			.collect();
 	}
 
-	/// Passes one change to a plugin that does not process, on the main thread.
-	fn flush(&self, change: ParameterChange) {
+	/// Passes `change` to a plugin that does not process, and takes the changes of the
+	/// plugin, on the main thread.
+	fn flush(&self, change: Option<ParameterChange>) {
 		let Some(flush) = self.params.and_then(|params| params.flush) else {
 			return;
 		};
 		let mut events = InputEvents::with_capacity(1);
-		events.push(change);
+		if let Some(change) = change {
+			events.push(change);
+		}
 		let input = events.list();
 		let output = self.host.output_events();
 		// SAFETY: The plugin is inactive, so the main thread flushes, and the lists
 		// outlive the call.
 		unsafe { flush(self.plugin, &raw const input, &raw const output) };
+	}
+
+	/// Calls `on_main_thread` when the plugin asked for it.
+	fn serve_callback_request(&self) {
+		if self.host.take_callback_request()
+			&& let Some(on_main_thread) = self.plugin().on_main_thread
+		{
+			// SAFETY: The UI thread is the main thread.
+			unsafe { on_main_thread(self.plugin) };
+		}
+	}
+
+	/// Flushes when the plugin asked for it and does not process. A plugin that
+	/// processes takes its changes with the next block.
+	fn serve_flush_request(&self) {
+		if self.host.take_flush_request() && !self.is_active.load(Relaxed) {
+			self.flush(None);
+		}
 	}
 
 	fn editor_size(&self, gui: &clap_plugin_gui) -> Option<EditorSize> {
@@ -422,10 +448,10 @@ impl PluginInstance for ClapInstance {
 			value: parameter.plain(value),
 		};
 		if self.is_active.load(Relaxed) {
-			self.host.pass_to_processor(change);
+			self.host.changes.pass_to_processor(change);
 		} else {
-			self.flush(change);
-			self.host.mark_change();
+			self.flush(Some(change));
+			self.host.changes.mark_change();
 		}
 	}
 
@@ -453,7 +479,7 @@ impl PluginInstance for ClapInstance {
 					u32::try_from(TEXT_CAPACITY).unwrap_or(0),
 				)
 		};
-		if has_text { text_of(&text) } else { String::new() }
+		if has_text { text_until_null(&text) } else { String::new() }
 	}
 
 	fn save_state(&self) -> PluginState {
@@ -559,7 +585,8 @@ impl PluginInstance for ClapInstance {
 
 	fn take_change(&self) -> bool {
 		self.serve_callback_request();
-		self.host.take_change()
+		self.serve_flush_request();
+		self.host.changes.take_change()
 	}
 
 	fn take_restart_request(&self) -> bool {
@@ -615,16 +642,8 @@ impl PluginInstance for ClapInstance {
 		let Some(process) = self.plugin().process else {
 			return;
 		};
-		for _ in 0..MAX_CHANGED_PARAMETERS {
-			let Ok(change) = state.pending_changes.peek().copied() else {
-				break;
-			};
-			if !state.input_events.push(change) {
-				break;
-			}
-			// The peek succeeded, so the pop does too.
-			let _ = state.pending_changes.pop();
-		}
+		let input_events = &mut state.input_events;
+		state.pending_changes.take_for_block(|change| input_events.push(change));
 		if let Some(port) = state.input_ports.get_mut(self.main_input) {
 			port.spread(block);
 		}
@@ -656,18 +675,6 @@ impl PluginInstance for ClapInstance {
 		}
 		state.steady_time += i64::from(frame_count);
 		state.input_events.clear();
-	}
-}
-
-impl ClapInstance {
-	/// Calls `on_main_thread` when the plugin asked for it.
-	fn serve_callback_request(&self) {
-		if self.host.take_callback_request()
-			&& let Some(on_main_thread) = self.plugin().on_main_thread
-		{
-			// SAFETY: The UI thread is the main thread.
-			unsafe { on_main_thread(self.plugin) };
-		}
 	}
 }
 
@@ -713,9 +720,7 @@ fn is_audio_effect(descriptor: &clap_plugin_descriptor) -> bool {
 	if feature.is_null() {
 		return false;
 	}
-	// The list of features ends with a null. A plugin with more than this many
-	// features lists them wrongly.
-	for _ in 0..256 {
+	for _ in 0..MAX_FEATURE_COUNT {
 		// SAFETY: The list ends with a null, and the loop stops there.
 		let current = unsafe { *feature };
 		if current.is_null() {
@@ -791,26 +796,12 @@ fn narrow(value: f64) -> f32 {
 	value as f32
 }
 
-/// The text of a fixed buffer, up to its first null.
-fn text_of(text: &[c_char]) -> String {
-	let bytes: Vec<u8> = text
-		.iter()
-		.take_while(|byte| **byte != 0)
-		.map(|byte| byte.to_ne_bytes()[0])
-		.collect();
-	String::from_utf8_lossy(&bytes).into_owned()
-}
-
 /// `None` for a null or empty text.
-fn c_text(text: *const c_char) -> Option<String> {
+fn text_at(text: *const c_char) -> Option<String> {
 	if text.is_null() {
 		return None;
 	}
 	// SAFETY: The plugin gives a null-terminated text.
 	let text = unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned();
 	(!text.is_empty()).then_some(text)
-}
-
-fn file_stem(path: &Path) -> String {
-	path.file_stem().map_or_default(|stem| stem.to_string_lossy().into_owned())
 }

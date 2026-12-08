@@ -2,10 +2,9 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 
-use rtrb::Producer;
 use vst3::Steinberg::IBStream_::IStreamSeekMode_::{kIBSeekCur, kIBSeekEnd, kIBSeekSet};
 use vst3::Steinberg::Vst::{
 	IAttributeList, IAttributeListTrait, IComponentHandler, IComponentHandlerTrait,
@@ -22,6 +21,7 @@ use vst3::{Class, ComWrapper, Interface};
 
 use super::super::EditorSize;
 use super::super::editor_window::resize_editor_window;
+use super::super::processing::{ChangeSender, MAX_CHANGED_PARAMETERS};
 use crate::metadata;
 
 /// A parameter value that the controller passes to the processor.
@@ -79,31 +79,7 @@ impl IHostApplicationTrait for HostApplication {
 
 /// Takes the edits of the controller and its editor, and passes them to the processor.
 pub(super) struct ComponentHandler {
-	changes: Mutex<Producer<ParameterChange>>,
-	has_change: AtomicBool,
-}
-
-impl ComponentHandler {
-	pub fn new(changes: Producer<ParameterChange>) -> Self {
-		Self { changes: Mutex::new(changes), has_change: AtomicBool::new(false) }
-	}
-
-	/// Runs only on the UI thread, so the lock never waits for the audio thread.
-	pub fn pass_to_processor(&self, change: ParameterChange) {
-		let mut changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
-		// A full queue drops the change. The controller keeps the value, and the next
-		// edit of the parameter passes it again.
-		let _ = changes.push(change);
-		self.has_change.store(true, Relaxed);
-	}
-
-	pub fn take_change(&self) -> bool {
-		self.has_change.swap(false, Relaxed)
-	}
-
-	pub fn mark_change(&self) {
-		self.has_change.store(true, Relaxed);
-	}
+	pub changes: ChangeSender<ParameterChange>,
 }
 
 impl Class for ComponentHandler {
@@ -116,17 +92,17 @@ impl IComponentHandlerTrait for ComponentHandler {
 	}
 
 	unsafe fn performEdit(&self, id: ParamID, value: ParamValue) -> tresult {
-		self.pass_to_processor(ParameterChange { id, value });
+		self.changes.pass_to_processor(ParameterChange { id, value });
 		kResultOk
 	}
 
 	unsafe fn endEdit(&self, _id: ParamID) -> tresult {
-		self.mark_change();
+		self.changes.mark_change();
 		kResultOk
 	}
 
 	unsafe fn restartComponent(&self, _flags: int32) -> tresult {
-		self.mark_change();
+		self.changes.mark_change();
 		kResultOk
 	}
 }
@@ -497,9 +473,6 @@ impl IAttributeListTrait for HostAttributeList {
 	}
 }
 
-// Bounds the parameter changes of one block. A change beyond them waits for the next
-// block in the queue of the handler.
-pub(super) const MAX_CHANGED_PARAMETERS: usize = 64;
 const MAX_POINTS_PER_PARAMETER: usize = 16;
 
 /// The parameter changes of one block. Only the audio thread uses it, during

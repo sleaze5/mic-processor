@@ -2,7 +2,6 @@ use std::cell::Cell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError};
 
 use clap_sys::events::{
 	CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_GESTURE_END, CLAP_EVENT_PARAM_VALUE,
@@ -20,11 +19,11 @@ use clap_sys::host::clap_host;
 use clap_sys::id::clap_id;
 use clap_sys::stream::{clap_istream, clap_ostream};
 use clap_sys::version::CLAP_VERSION;
-use rtrb::Producer;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 
 use super::super::EditorSize;
 use super::super::editor_window::resize_editor_window;
+use super::super::processing::ChangeSender;
 use crate::metadata;
 
 thread_local! {
@@ -54,16 +53,16 @@ pub(super) struct HostContext {
 	host: clap_host,
 	_strings: [CString; 4],
 	main_thread_id: u32,
-	changes: Mutex<Producer<ParameterChange>>,
-	has_change: AtomicBool,
+	pub changes: ChangeSender<ParameterChange>,
 	wants_callback: AtomicBool,
+	wants_flush: AtomicBool,
 	wants_restart: AtomicBool,
 	/// The window of the open editor, or 0.
 	editor_window: AtomicIsize,
 }
 
 impl HostContext {
-	pub fn new(changes: Producer<ParameterChange>) -> Box<Self> {
+	pub fn new(changes: ChangeSender<ParameterChange>) -> Box<Self> {
 		let strings = [
 			metadata::DISPLAY_NAME.to_owned(),
 			metadata::AUTHOR.display_name.to_owned(),
@@ -87,9 +86,9 @@ impl HostContext {
 			_strings: strings,
 			// SAFETY: The call only reads the ID of the current thread.
 			main_thread_id: unsafe { GetCurrentThreadId() },
-			changes: Mutex::new(changes),
-			has_change: AtomicBool::new(false),
+			changes,
 			wants_callback: AtomicBool::new(false),
+			wants_flush: AtomicBool::new(false),
 			wants_restart: AtomicBool::new(false),
 			editor_window: AtomicIsize::new(0),
 		});
@@ -101,23 +100,12 @@ impl HostContext {
 		&raw const self.host
 	}
 
-	pub fn pass_to_processor(&self, change: ParameterChange) {
-		let mut changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
-		// A full queue drops the change. The next edit of the parameter passes it again.
-		let _ = changes.push(change);
-		self.has_change.store(true, Relaxed);
-	}
-
-	pub fn mark_change(&self) {
-		self.has_change.store(true, Relaxed);
-	}
-
-	pub fn take_change(&self) -> bool {
-		self.has_change.swap(false, Relaxed)
-	}
-
 	pub fn take_callback_request(&self) -> bool {
 		self.wants_callback.swap(false, Relaxed)
+	}
+
+	pub fn take_flush_request(&self) -> bool {
+		self.wants_flush.swap(false, Relaxed)
 	}
 
 	pub fn take_restart_request(&self) -> bool {
@@ -162,7 +150,7 @@ static HOST_LOG: clap_host_log = clap_host_log { log: Some(ignore_log) };
 static HOST_PARAMS: clap_host_params = clap_host_params {
 	rescan: Some(rescan_parameters),
 	clear: Some(ignore_clear),
-	request_flush: Some(ignore_host),
+	request_flush: Some(request_flush),
 };
 
 static HOST_STATE: clap_host_state = clap_host_state { mark_dirty: Some(mark_dirty) };
@@ -231,20 +219,29 @@ unsafe extern "C" fn request_resize(
 	window != 0 && resize_editor_window(window, EditorSize { width, height })
 }
 
+/// The UI thread flushes at its next poll when the plugin does not process. Otherwise
+/// the next block passes the changes.
+unsafe extern "C" fn request_flush(host: *const clap_host) {
+	// SAFETY: The plugin passes its host.
+	if let Some(context) = unsafe { context(host) } {
+		context.wants_flush.store(true, Relaxed);
+	}
+}
+
 unsafe extern "C" fn rescan_parameters(
 	host: *const clap_host,
 	_flags: clap_param_rescan_flags,
 ) {
 	// SAFETY: The plugin passes its host.
 	if let Some(context) = unsafe { context(host) } {
-		context.mark_change();
+		context.changes.mark_change();
 	}
 }
 
 unsafe extern "C" fn mark_dirty(host: *const clap_host) {
 	// SAFETY: The plugin passes its host.
 	if let Some(context) = unsafe { context(host) } {
-		context.mark_change();
+		context.changes.mark_change();
 	}
 }
 
@@ -300,7 +297,7 @@ unsafe extern "C" fn push_output_event(
 		&& event.space_id == CLAP_CORE_EVENT_SPACE_ID
 		&& matches!(event.type_, CLAP_EVENT_PARAM_VALUE | CLAP_EVENT_PARAM_GESTURE_END)
 	{
-		context.mark_change();
+		context.changes.mark_change();
 	}
 	true
 }
