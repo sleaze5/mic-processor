@@ -9,8 +9,8 @@ use mic_processor::dsp::{
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, Tone, chain_stage, icon, icon_button, muted_text,
-	select, switch, toned_text,
+	Panel, SelectOption, SelectSetup, Tone, badge, chain_stage, icon, icon_button,
+	muted_text, select, switch, toned_text,
 };
 use super::effect_drag::drag_strip;
 use super::equalizer_editor::used_bands;
@@ -19,9 +19,10 @@ use super::meter::{
 	DisplayedLevel, level_bar, level_gain_bar, level_scale, reduction_bar,
 	threshold_bar,
 };
+use super::plugin_card::PluginView;
 use super::transfer_curve::transfer_curve;
 use super::{MainWindow, SelectId, icons, theme};
-use crate::chain_editor::EffectKey;
+use crate::chain_editor::{EffectKey, EffectSource};
 
 const SUMMARY_VALUE_COUNT: usize = 3;
 
@@ -72,10 +73,23 @@ impl DisplayedEffect {
 #[derive(Clone)]
 pub(super) struct EffectView {
 	pub key: EffectKey,
-	pub state: EffectState,
+	pub name: SharedString,
 	pub is_bypassed: bool,
 	pub index: usize,
 	pub is_last: bool,
+	pub content: EffectContent,
+}
+
+#[derive(Clone)]
+pub(super) enum EffectContent {
+	BuiltIn(BuiltInView),
+	Plugin(PluginView),
+}
+
+#[derive(Clone)]
+pub(super) struct BuiltInView {
+	pub key: EffectKey,
+	pub state: EffectState,
 }
 
 impl EffectKey {
@@ -94,12 +108,32 @@ impl MainWindow {
 		effects
 			.iter()
 			.enumerate()
-			.map(|(index, effect)| EffectView {
-				key: effect.key,
-				state: effect.state.clone(),
-				is_bypassed: effect.is_bypassed,
-				index,
-				is_last: index + 1 == effects.len(),
+			.map(|(index, effect)| {
+				let (name, content) = match &effect.source {
+					EffectSource::BuiltIn(state) => (
+						state.kind().name().into(),
+						EffectContent::BuiltIn(BuiltInView {
+							key: effect.key,
+							state: state.clone(),
+						}),
+					),
+					EffectSource::Plugin(plugin) => (
+						plugin.name().into_owned().into(),
+						EffectContent::Plugin(PluginView::new(
+							effect.key,
+							plugin,
+							self.effect_panels.expanded.contains(&effect.key),
+						)),
+					),
+				};
+				EffectView {
+					key: effect.key,
+					name,
+					is_bypassed: effect.is_bypassed,
+					index,
+					is_last: index + 1 == effects.len(),
+					content,
+				}
 			})
 			.collect()
 	}
@@ -115,6 +149,23 @@ impl MainWindow {
 		if !is_expanded {
 			return card;
 		}
+		match &view.content {
+			EffectContent::BuiltIn(view) => {
+				self.render_built_in_effect(card, view, window, cx)
+			},
+			EffectContent::Plugin(view) => {
+				card.child(self.render_plugin(view, window, cx))
+			},
+		}
+	}
+
+	fn render_built_in_effect(
+		&mut self,
+		card: Panel,
+		view: &BuiltInView,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Panel {
 		let card = card.child(self.render_effect_introduction(view, window, cx));
 		if view.state.kind() == EffectKind::ParametricEq {
 			return card.child(self.render_equalizer(view, window, cx));
@@ -144,6 +195,16 @@ impl MainWindow {
 		cx: &Context<Self>,
 	) -> Div {
 		let (key, index, is_bypassed) = (view.key, view.index, view.is_bypassed);
+		let (summary, format_badge, reset) = match &view.content {
+			EffectContent::BuiltIn(view) => {
+				(summary(&view.state).into(), None, self.render_effect_reset(view, cx))
+			},
+			EffectContent::Plugin(view) => (
+				view.file_name.clone(),
+				view.format.map(|format| badge(format.name(), Tone::Neutral)),
+				div().size(theme::CONTROL_HEIGHT).flex_none(),
+			),
+		};
 		let chevron =
 			if is_expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
 		let name_color = if is_bypassed { theme::text_muted() } else { theme::text() };
@@ -163,9 +224,10 @@ impl MainWindow {
 						.text_sm()
 						.font_weight(gpui::FontWeight::SEMIBOLD)
 						.text_color(name_color)
-						.child(view.state.kind().name()),
+						.child(view.name.clone()),
 				)
-				.child(muted_text(summary(&view.state)).min_w_0().truncate())
+				.children(format_badge)
+				.child(muted_text(summary).min_w_0().truncate())
 		})
 		.on_click(cx.listener(move |main_window, _, _, cx| {
 			if !main_window.effect_panels.expanded.remove(&key) {
@@ -178,7 +240,7 @@ impl MainWindow {
 			.items_center()
 			.gap_2()
 			.min_h(theme::PANEL_HEADER_HEIGHT)
-			.child(drag_strip(view))
+			.child(drag_strip(key, view.name.clone()))
 			.child(title)
 			.child(switch(key.element_id("bypass"), "", !is_bypassed).on_click(
 				cx.listener(move |main_window, _, _, cx| {
@@ -186,7 +248,7 @@ impl MainWindow {
 					cx.notify();
 				}),
 			))
-			.child(self.render_effect_reset(view, cx))
+			.child(reset)
 			.child(button_slot((index > 0).then(|| {
 				icon_button(
 					key.element_id("move-up"),
@@ -226,7 +288,7 @@ impl MainWindow {
 			)
 	}
 
-	fn render_effect_reset(&self, view: &EffectView, cx: &Context<Self>) -> Div {
+	fn render_effect_reset(&self, view: &BuiltInView, cx: &Context<Self>) -> Div {
 		let key = view.key;
 		// The space stays so that the other buttons never move.
 		div().size(theme::CONTROL_HEIGHT).flex_none().when(
@@ -253,7 +315,7 @@ impl MainWindow {
 
 	fn render_effect_introduction(
 		&self,
-		view: &EffectView,
+		view: &BuiltInView,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
@@ -275,7 +337,7 @@ impl MainWindow {
 
 	fn render_preset_select(
 		&self,
-		view: &EffectView,
+		view: &BuiltInView,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> AnyElement {

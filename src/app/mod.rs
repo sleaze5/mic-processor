@@ -2,6 +2,8 @@ mod effects;
 mod profiles;
 mod windows_audio;
 
+use std::time::Instant;
+
 use mic_processor::endpoints::{
 	DefaultRoles, Endpoint, EndpointDirection, EndpointId, EndpointVolume,
 	EndpointWatcher, MonitorBlocker, MuteKeeper, RouteBlocker, RouteSelection,
@@ -50,6 +52,8 @@ pub struct RouteController {
 	virtual_microphone_volume: Option<EndpointVolume>,
 	virtual_microphone_roles: DefaultRoles,
 	mute_keepers: Vec<MuteKeeper>,
+	/// When the editor of a plugin last changed a value that is not saved yet.
+	plugin_change_at: Option<Instant>,
 	log: Option<Log>,
 }
 
@@ -77,6 +81,7 @@ impl RouteController {
 			virtual_microphone_volume: None,
 			virtual_microphone_roles: DefaultRoles::default(),
 			mute_keepers: Vec::new(),
+			plugin_change_at: None,
 			log: Log::in_app_data(),
 		};
 		controller
@@ -269,6 +274,7 @@ impl RouteController {
 			},
 			None => (None, None),
 		};
+		self.follow_plugin_changes();
 		if let Some(failure) = failure
 			&& !matches!(self.status, RouteStatus::Failed(_))
 		{

@@ -17,6 +17,7 @@ mod mute_overlay;
 mod mute_shortcut;
 mod parameter_controls;
 mod playhead;
+mod plugin_card;
 mod plot_axes;
 mod profile_panel;
 mod route_notice;
@@ -48,7 +49,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
 use crate::app::{Microphone, RouteController, RouteStatus};
-use crate::chain_editor::EffectKey;
+use crate::chain_editor::{EffectKey, EffectSource};
 use crate::native_window::NativeWindow;
 use crate::shortcut_hook::ShortcutHook;
 use crate::startup;
@@ -424,13 +425,16 @@ impl MainWindow {
 			.controller
 			.effects()
 			.iter()
-			.map(|effect| {
+			.filter_map(|effect| {
+				let EffectSource::BuiltIn(state) = &effect.source else {
+					return None;
+				};
 				let displayed = self
 					.displayed_effects
 					.get(&effect.key)
 					.copied()
 					.unwrap_or_default();
-				(effect.key, displayed.follow(effect.state.meters().take(), seconds))
+				Some((effect.key, displayed.follow(state.meters().take(), seconds)))
 			})
 			.collect();
 		self.take_waveform_spans();

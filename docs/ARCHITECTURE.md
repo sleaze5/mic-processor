@@ -17,8 +17,9 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
     - `storage`: versioned JSON files with migrations, backups, and atomic writes, for `settings` and `profiles`.
     - `metadata`: the identity constants of the project, with its GitHub repository and the URLs built from it.
     - `updates`: the update check, which asks GitHub for the releases through WinHTTP and compares their tags with the version of the app by semantic versioning precedence.
+    - `plugins`: the host of VST2, VST3, and CLAP effect plugins: loading, the custom VST 2.4 ABI in `vst2/abi.rs`, VST3 through the `vst3` bindings with the host objects in `vst3/host_objects.rs`, CLAP through the `clap-sys` bindings with the host in `clap/host.rs`, processing through the common effect interface and the queue that passes parameter changes to the audio thread in `processing.rs`, and the native editor window of a plugin in `editor_window.rs`.
     - `dsp`: the effects, their categories, parameters, and meters, and the common effect interface, in pure Rust with no Windows or GPUI imports. DeepFilterNet Suppression runs its model on a worker thread of its own.
-- `src/main.rs`, `src/app/`, `src/chain_editor.rs`, `src/native_window.rs`, `src/tray.rs`, `src/shortcut_hook.rs`, `src/startup.rs`, and `src/ui/`: the binary. `src/app/` owns the lifecycle of the route and every user action: `effects.rs` the edits of the chain, `profiles.rs` the profiles, `windows_audio.rs` the volumes, mutes, and default roles of the devices in Windows, and `mod.rs` the rest. `chain_editor.rs` owns the sound of the current profile. `src/ui/` holds the GPUI window, its building blocks, and one file for each panel. `tray.rs` owns the tray icon, the muted badge of the tray icon and the taskbar button, the single instance, and the resume after sleep. `native_window.rs` owns the visibility of a native window and the placement of the tray menu and the mute overlay. `shortcut_hook.rs` owns the low-level keyboard hook of the mute shortcut, on its own thread, which passes every key on. `startup.rs` owns Start with Windows through the per-user Run value, and the start minimized to the tray.
+- `src/main.rs`, `src/app/`, `src/chain_editor.rs`, `src/native_window.rs`, `src/tray.rs`, `src/shortcut_hook.rs`, `src/startup.rs`, and `src/ui/`: the binary. `src/app/` owns the lifecycle of the route and every user action: `effects.rs` the edits of the chain, `profiles.rs` the profiles, `windows_audio.rs` the volumes, mutes, and default roles of the devices in Windows, and `mod.rs` the rest. `chain_editor.rs` owns the sound of the current profile, with its loaded plugins and the removed plugins that wait until the chain releases them. `src/ui/` holds the GPUI window, its building blocks, and one file for each panel. `tray.rs` owns the tray icon, the muted badge of the tray icon and the taskbar button, the single instance, and the resume after sleep. `native_window.rs` owns the visibility of a native window and the placement of the tray menu and the mute overlay. `shortcut_hook.rs` owns the low-level keyboard hook of the mute shortcut, on its own thread, which passes every key on. `startup.rs` owns Start with Windows through the per-user Run value, and the start minimized to the tray.
 - `build.rs`: embeds the Windows version resource from `src/metadata.rs`, and the icon, the muted icon, and the mute badge from `resources/`.
 - `tests/`: integration tests through the public interface of the library. `tests/route/` runs the route on simulated device clocks, `tests/chain.rs` runs the effect chain with test effects, and `tests/effects/` measures the built-in effects.
 - `xtask/`: the task runner.
@@ -26,7 +27,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 ## Module rules
 
 - Give each module one capability and a small, explicit interface, so that a new feature has an obvious home.
-- Point every dependency toward the more stable module: `endpoints` ← `engine` ← `settings` ← binary. A module uses only the modules to its left. `dsp` depends on nothing in the app.
+- Point every dependency toward the more stable module: `endpoints` ← `engine` ← `settings` ← binary. A module uses only the modules to its left. `dsp` depends on nothing in the app. `plugins` depends only on `dsp` and `metadata`, and `profiles` uses `plugins` for the format and state of a plugin.
 - Never import a module that is more volatile than the module that imports it.
 - Keep the library free of GPUI. The UI holds only presentation and interaction state, and reaches audio, endpoints, and settings only through the public interface of the library.
 - A change to one module must not require changes to unrelated modules.
@@ -41,7 +42,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 ## Concurrency
 
-- Keep UI work, file I/O, device enumeration, and the creation and destruction of effects off the audio threads. [AUDIO.md](./AUDIO.md#real-time-rules) gives the rules for audio threads.
+- Keep UI work, file I/O, device enumeration, and the creation and destruction of effects off the audio threads. A plugin loads, opens its editor, and unloads on the UI thread. [AUDIO.md](./AUDIO.md#real-time-rules) gives the rules for audio threads.
 - Give each shared resource, such as a stream, a queue, or the settings file, one owner. Use the owner instead of a second lock.
 - Never close, replace, or delete a resource while another thread uses it.
 - Bound every wait, retry, and poll with a timeout or a maximum count. Say in a comment why a retry or delay exists.
@@ -68,7 +69,7 @@ Settings hold the app options: devices, capture mode, block size, the channel mi
 
 ### Profiles
 
-The app saves every change of the sound to the current profile. A profile holds sound settings only: effect order, parameters, bypass states, and EQ bandwidth display units. A device, the channel mix, or another app option never goes into a profile. A profile file holds `version` and `effects_chain`, in that order. Each effect holds its `kind`, `version`, `is_bypassed`, and `parameters`, in that order, and an EQ also holds its used `bands` in their order. A profile with an effect of a newer version counts as newer. Import and Paste effects accept comments and trailing commas in the JSON.
+The app saves every change of the sound to the current profile. A profile holds sound settings only: effect order, parameters, bypass states, and EQ bandwidth display units. A device, the channel mix, or another app option never goes into a profile. A profile file holds `version` and `effects_chain`, in that order. Each built-in effect holds its `kind`, `version`, `is_bypassed`, and `parameters`, in that order, and an EQ also holds its used `bands` in their order. A plugin holds `kind` with the value `plugin`, `version`, `is_bypassed`, the full `path` to its file as the user selected it, and its `state`, in that order. The extension of the path gives the format: `.dll` for VST2, `.vst3` for VST3, and `.clap` for CLAP. The state of a VST2 plugin holds its `chunk`, or its `program_index` and `parameter_values`, the state of a VST3 plugin holds its `processor` and `controller` states, and the state of a CLAP plugin holds its `data`. Binary data is base64. A plugin whose file is missing or does not load keeps its entry unchanged. A profile with an effect of a newer version counts as newer. Import and Paste effects accept comments and trailing commas in the JSON.
 
 ## Logging
 

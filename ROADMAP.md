@@ -2,7 +2,7 @@
 
 This file lists the work that remains until an alpha replaces Equalizer APO, LightHost, SoundVolumeView, NirCmd, and the microphone startup scripts in daily use. [AGENTS.md](./AGENTS.md) gives the rules, and [docs/AUDIO.md](./docs/AUDIO.md) gives the audio requirements that each step must meet.
 
-The route, the chain of nine effects, profiles, monitoring, the signal dock, the tray, logging, CI, and the release workflow are built. An item leaves this file when it is done. An item that needs real devices is done only after a check on real devices.
+The route, the chain of nine effects with VST2, VST3, and CLAP plugins, profiles, monitoring, the signal dock, the tray, logging, CI, and the release workflow are built. An item leaves this file when it is done. An item that needs real devices is done only after a check on real devices.
 
 ## 1. Checks on real devices
 
@@ -24,6 +24,7 @@ The simulation tests cover the engine. These checks cover what only Windows and 
 - [ ] Check the mute shortcut: it works while another app or a game has the focus and while the window is hidden, the key still reaches that app, typing never stalls, and the shortcut works again after a restart.
 - [ ] Check the mute overlay: it shows centered three quarters down the screen of the app in front, blinks when the mute changes again while it shows, over a game in a window or borderless, at the scale of each monitor, passes clicks through, never takes the focus, and hides after a moment.
 - [ ] Check Start with Windows: the app starts minimized to the tray after the sign-in, and the Run value follows a moved executable.
+- [ ] Check VST2, VST3, and CLAP plugins: add a 64-bit VST2 `.dll`, a VST3 bundle, and a `.clap` file, process with each at every block size, open each editor and resize it, check that each editor has the right size at 150% and at a custom scale, and after a move to a monitor with another scale, type in a text field of an editor, change a value in the editor and check that the profile saves it, restart the app and check that each plugin sounds the same, remove a plugin while the route runs, and rename a plugin file to check that its entry stays with Try again.
 
 ## 2. Latency and load
 

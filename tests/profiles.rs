@@ -1,14 +1,24 @@
 mod common;
 
 use std::fs;
+use std::path::PathBuf;
 
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::ChannelMix;
+use mic_processor::plugins::PluginState;
 use mic_processor::profiles::{
-	DEFAULT_PROFILE_NAME, Profile, ProfileEffect, ProfileError, ProfileLibrary,
+	BuiltInEffect, DEFAULT_PROFILE_NAME, PluginEffect, Profile, ProfileEffect,
+	ProfileError, ProfileLibrary,
 };
 
 use common::TestDirectory;
+
+fn built_in(effect: &ProfileEffect) -> &BuiltInEffect {
+	match effect {
+		ProfileEffect::BuiltIn(effect) => effect,
+		ProfileEffect::Plugin(_) => panic!("the effect is a plugin"),
+	}
+}
 
 #[test]
 fn saved_effects_keep_their_order_parameters_and_bypass() {
@@ -20,8 +30,8 @@ fn saved_effects_keep_their_order_parameters_and_bypass() {
 	quiet.values().set(0, -6.1);
 	let profile = Profile {
 		effects: vec![
-			ProfileEffect::new(&loud, false),
-			ProfileEffect::new(&quiet, true),
+			ProfileEffect::BuiltIn(BuiltInEffect::new(&loud, false)),
+			ProfileEffect::BuiltIn(BuiltInEffect::new(&quiet, true)),
 		],
 		channel_mix: None,
 	};
@@ -30,8 +40,11 @@ fn saved_effects_keep_their_order_parameters_and_bypass() {
 	let loaded = library.load("Voice");
 
 	assert_eq!(loaded, profile);
-	let gains: Vec<f32> =
-		loaded.effects.iter().map(|effect| effect.to_state().values().get(0)).collect();
+	let gains: Vec<f32> = loaded
+		.effects
+		.iter()
+		.map(|effect| built_in(effect).to_state().values().get(0))
+		.collect();
 	assert_eq!(gains, [12.5, -6.1]);
 }
 
@@ -52,11 +65,11 @@ fn unknown_effects_and_invalid_values_never_lose_the_other_effects() {
 		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
 	let states: Vec<EffectState> =
-		profile.effects.iter().map(ProfileEffect::to_state).collect();
+		profile.effects.iter().map(|effect| built_in(effect).to_state()).collect();
 	assert_eq!(states.len(), 2);
 	assert_eq!(states[0].values().get(0).to_bits(), 0.0_f32.to_bits());
 	assert!(states[0].values().is_on(1));
-	assert!(profile.effects[1].is_bypassed);
+	assert!(profile.effects[1].is_bypassed());
 	let preamp_maximum_gain = 40.0_f32;
 	assert_eq!(states[1].values().get(0).to_bits(), preamp_maximum_gain.to_bits());
 }
@@ -77,11 +90,11 @@ fn version_1_gate_keeps_its_closing_level() {
 
 	// Version 1 closed the gate 4 dB below the threshold.
 	assert_eq!(
-		profile.effects[0].parameters["hysteresis_db"].to_bits(),
+		built_in(&profile.effects[0]).parameters["hysteresis_db"].to_bits(),
 		(-4.0_f32).to_bits()
 	);
 	assert_eq!(
-		profile.effects[0].parameters["threshold_dbfs"].to_bits(),
+		built_in(&profile.effects[0]).parameters["threshold_dbfs"].to_bits(),
 		(-32.0_f32).to_bits()
 	);
 }
@@ -101,8 +114,8 @@ fn loaded_effect_has_every_parameter_in_its_range() {
 		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
 	let defaults =
-		ProfileEffect::new(&EffectState::new(EffectKind::NoiseSuppression), false);
-	let effect = &profile.effects[0];
+		BuiltInEffect::new(&EffectState::new(EffectKind::NoiseSuppression), false);
+	let effect = built_in(&profile.effects[0]);
 	assert_eq!(effect.parameters.len(), defaults.parameters.len());
 	assert!(effect.parameters["grace_period_ms"] < 99999.0);
 	assert_eq!(effect.parameters["low_latency"], 1.0);
@@ -120,14 +133,14 @@ fn saved_profile_stores_every_parameter_with_its_type() {
 		serde_json::from_str(&fs::read_to_string(directory.file("Gate.json")).unwrap())
 			.unwrap();
 	let parameters = &saved["effects_chain"][0]["parameters"];
-	let defaults = ProfileEffect::new(&EffectState::new(EffectKind::NoiseGate), false);
+	let defaults = BuiltInEffect::new(&EffectState::new(EffectKind::NoiseGate), false);
 	assert_eq!(parameters.as_object().unwrap().len(), defaults.parameters.len());
 	assert_eq!(parameters["mode"], "gate");
 	assert_eq!(parameters["detector"], "peak");
 	assert!(parameters["threshold_dbfs"].is_f64());
 	let text = fs::read_to_string(directory.file("Gate.json")).unwrap();
 	let order = [
-		"\"version\": 7",
+		"\"version\": 8",
 		"\"effects_chain\"",
 		"\"kind\"",
 		"\"version\": 1",
@@ -154,7 +167,8 @@ fn version_3_effect_keeps_its_values_under_the_keys_with_units() {
 	let profile =
 		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
-	let (suppression, equalizer) = (&profile.effects[0], &profile.effects[1]);
+	let (suppression, equalizer) =
+		(built_in(&profile.effects[0]), built_in(&profile.effects[1]));
 	assert_eq!(suppression.parameters["grace_period_ms"], 300.0);
 	assert_eq!(suppression.parameters["low_latency"], 1.0);
 	assert_eq!(equalizer.parameters["band_2_gain_db"], 4.5);
@@ -212,7 +226,7 @@ fn version_4_eq_moves_its_used_bands_into_the_list() {
 	let profile =
 		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
-	let parameters = &profile.effects[0].parameters;
+	let parameters = &built_in(&profile.effects[0]).parameters;
 	assert_eq!(parameters["output_gain_db"], -1.5);
 	assert_eq!(parameters["band_1_is_used"], 1.0);
 	assert_eq!(parameters["band_1_type"], 3.0);
@@ -239,9 +253,9 @@ fn unknown_option_gets_the_default_and_a_number_still_selects_an_option() {
 	let profile =
 		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
-	assert_eq!(profile.effects[0].parameters["mode"], 1.0);
-	assert_eq!(profile.effects[0].parameters["detector"], 1.0);
-	assert_eq!(profile.effects[1].parameters["mode"], 0.0);
+	assert_eq!(built_in(&profile.effects[0]).parameters["mode"], 1.0);
+	assert_eq!(built_in(&profile.effects[0]).parameters["detector"], 1.0);
+	assert_eq!(built_in(&profile.effects[1]).parameters["mode"], 0.0);
 }
 
 #[test]
@@ -258,12 +272,15 @@ fn loaded_number_has_the_decimals_of_its_control() {
 	let profile =
 		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
 
-	assert_eq!(profile.effects[0].parameters["grace_period_ms"], 213.0);
+	assert_eq!(built_in(&profile.effects[0]).parameters["grace_period_ms"], 213.0);
 }
 
 fn profile_with(kind: EffectKind) -> Profile {
 	Profile {
-		effects: vec![ProfileEffect::new(&EffectState::new(kind), false)],
+		effects: vec![ProfileEffect::BuiltIn(BuiltInEffect::new(
+			&EffectState::new(kind),
+			false,
+		))],
 		channel_mix: None,
 	}
 }
@@ -385,4 +402,168 @@ fn profile_with_a_newer_effect_moves_to_its_backup() {
 
 	assert_eq!(profile, Profile::default());
 	assert_eq!(fs::read_to_string(directory.file("Default.json.bak")).unwrap(), text);
+}
+
+fn vst3_plugin(path: &str, processor: &[u8], controller: &[u8]) -> ProfileEffect {
+	ProfileEffect::Plugin(PluginEffect {
+		is_bypassed: false,
+		path: PathBuf::from(path),
+		state: Some(PluginState::Vst3 {
+			processor: processor.to_vec(),
+			controller: controller.to_vec(),
+		}),
+	})
+}
+
+#[test]
+fn saved_plugins_keep_their_full_path_state_and_place_in_the_chain() {
+	let directory = TestDirectory::new("plugins");
+	let library = ProfileLibrary::in_directory(directory.path());
+	let every_byte: Vec<u8> = (0..=u8::MAX).collect();
+	let profile = Profile {
+		effects: vec![
+			vst3_plugin(
+				r"C:\Program Files\Common Files\VST3\Voice EQ.vst3",
+				&every_byte,
+				b"controller",
+			),
+			ProfileEffect::BuiltIn(BuiltInEffect::new(
+				&EffectState::new(EffectKind::Preamp),
+				false,
+			)),
+			ProfileEffect::Plugin(PluginEffect {
+				is_bypassed: true,
+				path: PathBuf::from(r"D:\Plugins\Compressor.dll"),
+				state: Some(PluginState::Vst2Chunk(vec![0, 1, 2, 3, 4])),
+			}),
+			ProfileEffect::Plugin(PluginEffect {
+				is_bypassed: false,
+				path: PathBuf::from(r"D:\Plugins\Gate.dll"),
+				state: Some(PluginState::Vst2Parameters {
+					program_index: 3,
+					values: vec![0.25, 0.5, 1.0],
+				}),
+			}),
+			ProfileEffect::Plugin(PluginEffect {
+				is_bypassed: false,
+				path: PathBuf::from(r"C:\Program Files\Common Files\CLAP\Limiter.clap"),
+				state: Some(PluginState::Clap(every_byte.clone())),
+			}),
+		],
+		channel_mix: None,
+	};
+
+	library.save("Plugins", &profile).unwrap();
+
+	assert_eq!(library.load("Plugins"), profile);
+}
+
+#[test]
+fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
+	let directory = TestDirectory::new("plugin-format");
+	let library = ProfileLibrary::in_directory(directory.path());
+	let path = r"C:\Program Files\Common Files\VST3\Voice EQ.vst3";
+	let profile =
+		Profile { effects: vec![vst3_plugin(path, b"Man", b"Ma")], channel_mix: None };
+
+	library.save("Plugin", &profile).unwrap();
+
+	let text = fs::read_to_string(directory.file("Plugin.json")).unwrap();
+	let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+	let plugin = &saved["effects_chain"][0];
+	assert_eq!(plugin["kind"], "plugin");
+	assert!(plugin.get("format").is_none(), "{text}");
+	assert_eq!(plugin["path"], path);
+	assert!(plugin.get("name").is_none(), "{text}");
+	// RFC 4648 gives "Man" as "TWFu" and "Ma" as "TWE=".
+	assert_eq!(plugin["state"]["processor"], "TWFu");
+	assert_eq!(plugin["state"]["controller"], "TWE=");
+	let order = [
+		"\"version\": 8",
+		"\"effects_chain\"",
+		"\"kind\"",
+		"\"version\": 1",
+		"\"is_bypassed\"",
+		"\"path\"",
+		"\"state\"",
+	]
+	.map(|key| text.find(key).unwrap_or_else(|| panic!("{key} in {text}")));
+	assert!(order.is_sorted(), "{text}");
+}
+
+#[test]
+fn saved_clap_plugin_stores_its_state_as_base64_data() {
+	let directory = TestDirectory::new("clap-format");
+	let library = ProfileLibrary::in_directory(directory.path());
+	let profile = Profile {
+		effects: vec![ProfileEffect::Plugin(PluginEffect {
+			is_bypassed: false,
+			path: PathBuf::from(r"C:\Plugins\Limiter.clap"),
+			state: Some(PluginState::Clap(b"Man".to_vec())),
+		})],
+		channel_mix: None,
+	};
+
+	library.save("Clap", &profile).unwrap();
+
+	let text = fs::read_to_string(directory.file("Clap.json")).unwrap();
+	let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+	assert_eq!(
+		saved["effects_chain"][0]["state"],
+		serde_json::json!({ "data": "TWFu" })
+	);
+}
+
+#[test]
+fn plugin_without_a_full_path_or_a_plugin_extension_is_left_out() {
+	let directory = TestDirectory::new("invalid-plugins");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 8, "effects_chain": [
+			{ "kind": "plugin", "path": "Voice EQ.vst3" },
+			{ "kind": "plugin", "path": "C:\\Plugins\\Voice.lv2" },
+			{ "kind": "plugin", "path": "C:\\Plugins\\Gate.dll" }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	assert_eq!(profile.effects.len(), 1);
+	let ProfileEffect::Plugin(plugin) = &profile.effects[0] else {
+		panic!("the effect is not a plugin");
+	};
+	assert_eq!(plugin.path, PathBuf::from(r"C:\Plugins\Gate.dll"));
+	assert_eq!(plugin.state, None);
+}
+
+#[test]
+fn plugin_state_that_is_not_base64_or_not_of_its_format_starts_from_defaults() {
+	let directory = TestDirectory::new("plugin-states");
+	fs::write(
+		directory.file("Default.json"),
+		r#"{ "version": 8, "effects_chain": [
+			{ "kind": "plugin", "path": "C:\\A.vst3",
+				"state": { "processor": "not base64", "controller": "" } },
+			{ "kind": "plugin", "path": "C:\\B.vst3",
+				"state": { "chunk": "TWFu" } },
+			{ "kind": "plugin", "path": "C:\\C.dll",
+				"state": { "chunk": "TWE=" } }
+		] }"#,
+	)
+	.unwrap();
+
+	let profile =
+		ProfileLibrary::in_directory(directory.path()).load(DEFAULT_PROFILE_NAME);
+
+	let states: Vec<Option<PluginState>> = profile
+		.effects
+		.iter()
+		.map(|effect| match effect {
+			ProfileEffect::Plugin(plugin) => plugin.state.clone(),
+			ProfileEffect::BuiltIn(_) => panic!("the effect is not a plugin"),
+		})
+		.collect();
+	assert_eq!(states, [None, None, Some(PluginState::Vst2Chunk(b"Ma".to_vec()))]);
 }

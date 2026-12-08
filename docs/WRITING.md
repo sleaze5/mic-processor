@@ -181,7 +181,11 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 
 ### Processing
 
-- effect: One of the nine built-in processors. Not: plugin, filter (for an effect), module.
+- effect: One of the nine built-in processors, or a plugin in the chain. Not: filter (for an effect), module.
+- plugin: A VST2, VST3, or CLAP effect from a file that the user adds to the chain. Not: VST (alone), extension, add-on.
+- VST2 and VST3: The plugin formats, as Steinberg names them. Not: VST 2.4, Vst3.
+- CLAP: The open plugin format, written in capitals. Not: Clap, CLAP plugin format.
+- editor: The window of a plugin, which the plugin draws. Not: GUI, UI (for the window).
 - chain: The ordered effects. Not: rack, graph, pipeline.
 - category: A group of effects with the same purpose in the Add effect menu, such as Dynamics. It never sets the order of the chain. Not: type, family, section.
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.
@@ -196,7 +200,8 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 
 - Select: Mark an option or a device. Not: choose, pick.
 - Turn on and Turn off: Change a switch. The states are "On" and "Off". Not: enable, disable, toggle.
-- Add: Put an effect into the chain. Not: insert.
+- Add: Put an effect or a plugin into the chain. Not: insert, load (for a plugin).
+- Try again: Load a plugin that did not load. Not: retry, reload.
 - Remove: Take an effect out of the chain, or a shortcut off its action. Not: delete (for an effect), clear.
 - Record: Read the next key combination as a shortcut. Not: bind, assign.
 - Move up and Move down: Change the position of an effect in the chain.

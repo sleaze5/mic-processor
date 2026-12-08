@@ -4,7 +4,7 @@ This file gives the rules for the signal path, the audio threads, capture, block
 
 ## Scope
 
-The app processes one input device and renders it to one output device that the user selects. The chain holds exactly nine built-in effects. Do not add drivers, VST hosting, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
+The app processes one input device and renders it to one output device that the user selects. The chain holds the nine built-in effects and the VST2, VST3, and CLAP effect plugins that the user adds. Do not add drivers, instrument plugins, plugin scanning, other plugin formats, stereo processing, parallel graphs, multiple primary outputs, selectable internal sample rates, or audio backends other than WASAPI.
 
 ## Signal path
 
@@ -62,11 +62,11 @@ Two independent device clocks always drift, also at the same nominal rate.
 
 ## Effects
 
-The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noise Gate / Expander, Compressor, RNNoise Suppression, and DeepFilterNet Suppression. They run in series.
+The built-in effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noise Gate / Expander, Compressor, RNNoise Suppression, and DeepFilterNet Suppression. They run in series with the plugins.
 
 - Every effect takes mono in and gives mono out.
 - Keep floating-point headroom between effects. Do not clip inside the chain.
-- Every effect validates its parameters, smooths parameter changes, and reports its latency.
+- Every built-in effect validates its parameters, smooths parameter changes, and reports its latency.
 - Create and destroy effects off the audio thread.
 - Global bypass skips the effects, but keeps capture, mixing, resampling, output, and monitoring.
 
@@ -106,6 +106,18 @@ The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noi
 - Make it work with every block size. The output of a frame is due one block later, rounded up to whole frames, plus the headroom.
 - A frame that the worker does not finish in time passes unprocessed, and the UI shows how long the unprocessed sound lasted.
 
+### Plugins
+
+- The chain hosts 64-bit VST2, VST3, and CLAP effect plugins from a file that the user selects. The app never scans folders. It refuses an instrument without an audio input.
+- VST2 uses a custom implementation of the VST 2.4 ABI, because Steinberg no longer licenses its SDK and no maintained crate exists. VST3 uses the `vst3` bindings, and CLAP uses the `clap-sys` bindings.
+- A plugin runs at 48 kHz with the block size of the route. The chain copies the mono block to each channel of the main input bus, and takes the mean of the channels of the main output bus.
+- The app cannot make the code of a plugin real-time safe. The host side keeps the rules: preallocated buffers, parameter changes through preallocated lists, and a host callback that never allocates or locks while the plugin processes.
+- Prepare activates a plugin off the audio thread. A block that comes while the plugin activates passes unprocessed. A plugin that fails to activate at the block size passes the signal unchanged, and the UI shows it.
+- Reset keeps the state of a plugin, because suspending a plugin allocates.
+- A plugin reports its latency after it activates. A CLAP plugin that asks for a restart, such as for a new latency, is prepared again.
+- CLAP gives start and stop processing to the audio thread. The UI thread makes those calls only inside an activation, while the guard keeps the audio thread out, and the thread check of the host reports it as the audio thread meanwhile.
+- Load, open the editor of, and unload a plugin on the UI thread. A removed plugin unloads only after the chain releases it.
+
 ## Verification
 
 - Verify DSP code with measurement-based tests: tones, the Goertzel algorithm or zero crossings, and exact expected values. Never verify it by listening.
@@ -122,6 +134,7 @@ The effects are Preamp, Parametric EQ, De-esser, Leveler, True Peak Limiter, Noi
 - [ ] The block size stays independent of the device buffers and the fixed sizes of effects, and no text calls it the total latency.
 - [ ] Each output corrects clock drift with its own resampler.
 - [ ] Latency is reported by its parts and measured, never promised.
-- [ ] Each effect is mono in and mono out, keeps headroom, validates and smooths its parameters, and reports its latency.
+- [ ] Each built-in effect is mono in and mono out, keeps headroom, validates and smooths its parameters, and reports its latency.
+- [ ] Each plugin is activated off the audio thread, loads and unloads on the UI thread, and gets its parameter changes without an allocation or a lock on the audio thread.
 - [ ] Global bypass keeps capture, mixing, resampling, output, and monitoring.
 - [ ] Each DSP change has measurement-based tests with exact expected values.

@@ -16,7 +16,7 @@ use super::controls::{
 	button, card, float_over_window, icon_button, muted_text, pointer_layer,
 	text_tooltip,
 };
-use super::effect_card::EffectView;
+use super::effect_card::BuiltInView;
 use super::frequency_scale::{frequency_at, frequency_fraction, paint_frequency_lines};
 use super::keyboard::Control;
 use super::{MainWindow, icons, theme};
@@ -50,7 +50,7 @@ pub(super) type BandId = (EffectKey, usize);
 impl MainWindow {
 	pub(super) fn render_equalizer(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
@@ -88,7 +88,7 @@ impl MainWindow {
 
 	fn render_response(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		used_bands: &[usize],
 		selected: Option<usize>,
 		window: &Window,
@@ -142,7 +142,7 @@ impl MainWindow {
 
 	fn render_band_header(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		used_bands: &[usize],
 		selected: Option<usize>,
 		window: &Window,
@@ -175,7 +175,7 @@ impl MainWindow {
 
 	fn render_band_filter(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		band: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -200,7 +200,7 @@ impl MainWindow {
 
 	fn render_band_actions(
 		&self,
-		view: &EffectView,
+		view: &BuiltInView,
 		band: usize,
 		cx: &Context<Self>,
 	) -> Div {
@@ -241,7 +241,7 @@ impl MainWindow {
 
 	fn render_band_shape(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		band: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -388,12 +388,12 @@ impl MainWindow {
 	}
 
 	fn equalizer_state(&self, key: EffectKey) -> Option<EffectState> {
-		self.controller.effect(key).map(|effect| effect.state.clone())
+		self.controller.built_in_state(key).cloned()
 	}
 }
 
 fn render_node(
-	view: &EffectView,
+	view: &BuiltInView,
 	band: usize,
 	selected: Option<usize>,
 	cx: &Context<MainWindow>,
@@ -461,7 +461,7 @@ fn render_node(
 }
 
 fn render_band_tabs(
-	view: &EffectView,
+	view: &BuiltInView,
 	used_bands: &[usize],
 	selected: Option<usize>,
 	cx: &Context<MainWindow>,

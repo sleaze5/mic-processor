@@ -1,17 +1,31 @@
 mod common;
 
+use std::path::PathBuf;
+
 use mic_processor::dsp::{EffectKind, EffectState};
+use mic_processor::plugins::PluginState;
 use mic_processor::profiles::{
-	ImportError, ImportReport, NamedProfile, ParseEffectsError, Profile, ProfileEffect,
-	ProfileLibrary, export_profiles, parse_effects, parse_profiles,
+	BuiltInEffect, ImportError, ImportReport, NamedProfile, ParseEffectsError,
+	PluginEffect, Profile, ProfileEffect, ProfileLibrary, export_profiles,
+	parse_effects, parse_profiles,
 };
 
 use common::TestDirectory;
 
+fn built_in(effect: &ProfileEffect) -> &BuiltInEffect {
+	match effect {
+		ProfileEffect::BuiltIn(effect) => effect,
+		ProfileEffect::Plugin(_) => panic!("the effect is a plugin"),
+	}
+}
+
 fn preamp_profile(gain: f32) -> Profile {
 	let preamp = EffectState::new(EffectKind::Preamp);
 	preamp.values().set(0, gain);
-	Profile { effects: vec![ProfileEffect::new(&preamp, false)], channel_mix: None }
+	Profile {
+		effects: vec![ProfileEffect::BuiltIn(BuiltInEffect::new(&preamp, false))],
+		channel_mix: None,
+	}
 }
 
 fn named(name: &str, gain: f32) -> NamedProfile {
@@ -35,7 +49,7 @@ fn export_names_its_format_and_versions() {
 	assert_eq!(exported["format"], "mic-processor-profiles");
 	assert_eq!(exported["version"], 1);
 	assert_eq!(exported["profiles"][0]["name"], "Stream");
-	assert_eq!(exported["profiles"][0]["version"], 7);
+	assert_eq!(exported["profiles"][0]["version"], 8);
 	assert_eq!(exported["profiles"][0]["effects_chain"][0]["kind"], "preamp");
 	assert_eq!(exported["profiles"][0]["effects_chain"][0]["version"], 1);
 }
@@ -53,7 +67,10 @@ fn older_profiles_inside_an_export_are_migrated() {
 
 	let parsed = parse_profiles(text, None).unwrap();
 
-	assert_eq!(parsed[0].profile.effects[0].parameters["hysteresis_db"], -6.0);
+	assert_eq!(
+		built_in(&parsed[0].profile.effects[0]).parameters["hysteresis_db"],
+		-6.0
+	);
 	assert_eq!(parsed[0].profile.channel_mix, None);
 }
 
@@ -144,11 +161,11 @@ fn pasted_effect_keeps_its_values_and_bypass() {
 	let effects = parse_effects(text).unwrap();
 
 	assert_eq!(effects.len(), 1);
-	assert_eq!(effects[0].kind, EffectKind::NoiseSuppression);
-	assert!(effects[0].is_bypassed);
-	assert_eq!(effects[0].parameters["maximum_attenuation_db"], 40.0);
-	assert_eq!(effects[0].parameters["low_latency"], 1.0);
-	assert_eq!(effects[0].parameters["voice_threshold_percent"], 80.0);
+	assert_eq!(built_in(&effects[0]).kind, EffectKind::NoiseSuppression);
+	assert!(effects[0].is_bypassed());
+	assert_eq!(built_in(&effects[0]).parameters["maximum_attenuation_db"], 40.0);
+	assert_eq!(built_in(&effects[0]).parameters["low_latency"], 1.0);
+	assert_eq!(built_in(&effects[0]).parameters["voice_threshold_percent"], 80.0);
 }
 
 #[test]
@@ -170,8 +187,10 @@ fn pasted_profile_gives_its_effects_in_order() {
 
 	let effects = parse_effects(text).unwrap();
 
-	let kinds: Vec<_> =
-		effects.iter().map(|effect| (effect.kind, effect.is_bypassed)).collect();
+	let kinds: Vec<_> = effects
+		.iter()
+		.map(|effect| (built_in(effect).kind, effect.is_bypassed()))
+		.collect();
 	assert_eq!(kinds, [(EffectKind::Preamp, false), (EffectKind::Compressor, true)]);
 }
 
@@ -184,7 +203,7 @@ fn pasted_older_profile_is_migrated() {
 
 	let effects = parse_effects(text).unwrap();
 
-	assert_eq!(effects[0].parameters["hysteresis_db"], -6.0);
+	assert_eq!(built_in(&effects[0]).parameters["hysteresis_db"], -6.0);
 }
 
 #[test]
@@ -194,11 +213,11 @@ fn other_text_empty_profiles_and_newer_effects_are_refused_for_paste() {
 		("not json", ParseEffectsError::NotEffects),
 		(r#"{ "kind": "reverb" }"#, ParseEffectsError::NotEffects),
 		(r#"{ "effects_chain": [] }"#, ParseEffectsError::NotEffects),
-		(r#"{ "version": 7, "effects_chain": [] }"#, ParseEffectsError::NotEffects),
+		(r#"{ "version": 8, "effects_chain": [] }"#, ParseEffectsError::NotEffects),
 		(r#"{ "kind": "preamp", "version": 2 }"#, ParseEffectsError::Newer),
-		(r#"{ "version": 8, "effects_chain": [] }"#, ParseEffectsError::Newer),
+		(r#"{ "version": 9, "effects_chain": [] }"#, ParseEffectsError::Newer),
 		(
-			r#"{ "version": 7, "effects_chain": [{ "kind": "preamp", "version": 2 }] }"#,
+			r#"{ "version": 8, "effects_chain": [{ "kind": "preamp", "version": 2 }] }"#,
 			ParseEffectsError::Newer,
 		),
 	] {
@@ -240,4 +259,34 @@ fn a_double_comma_stays_invalid() {
 	let text = r#"{ "kind": "preamp",, "parameters": {} }"#;
 
 	assert_eq!(parse_effects(text), Err(ParseEffectsError::NotEffects));
+}
+
+#[test]
+fn pasted_plugin_keeps_its_full_path_and_state() {
+	let text = r#"{
+		"kind": "plugin",
+		"version": 1,
+		"is_bypassed": true,
+		"path": "C:\\Program Files\\VstPlugins\\De-esser.dll",
+		"state": { "program_index": 2, "parameter_values": [0.5, 2.0] }
+	}"#;
+
+	let effects = parse_effects(text).unwrap();
+
+	let expected = ProfileEffect::Plugin(PluginEffect {
+		is_bypassed: true,
+		path: PathBuf::from(r"C:\Program Files\VstPlugins\De-esser.dll"),
+		state: Some(PluginState::Vst2Parameters {
+			program_index: 2,
+			values: vec![0.5, 1.0],
+		}),
+	});
+	assert_eq!(effects, [expected]);
+}
+
+#[test]
+fn pasted_plugin_of_a_newer_version_is_refused_as_newer() {
+	let text = r#"{ "kind": "plugin", "version": 2, "path": "C:\\A.vst3" }"#;
+
+	assert_eq!(parse_effects(text), Err(ParseEffectsError::Newer));
 }
