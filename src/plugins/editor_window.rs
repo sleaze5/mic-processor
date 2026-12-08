@@ -8,11 +8,12 @@ use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
 	CW_USEDEFAULT, CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
 	GA_ROOT, GCW_ATOM, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetAncestor,
-	GetClassLongPtrW, GetWindowLongPtrW, IDC_ARROW, KillTimer, LoadCursorW, MSG,
-	PM_REMOVE, RegisterClassW, SIZE_MINIMIZED, SW_SHOW, SWP_FRAMECHANGED,
-	SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetForegroundWindow, SetTimer,
-	SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage,
-	WH_GETMESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_KEYDOWN,
+	GetClassLongPtrW, GetWindowLongPtrW, GetWindowRect, IDC_ARROW, KillTimer,
+	LoadCursorW, MSG, PM_REMOVE, RegisterClassW, SIZE_MINIMIZED, SW_SHOW,
+	SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+	SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW,
+	ShowWindow, TranslateMessage, USER_DEFAULT_SCREEN_DPI, WH_GETMESSAGE,
+	WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN,
 	WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CLIPCHILDREN,
 	WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_THICKFRAME,
 };
@@ -25,6 +26,9 @@ const CLASS_NAME: PCWSTR = w!("MicProcessorPluginEditor");
 const IDLE_TIMER_ID: usize = 1;
 // VST2 editors draw on their idle calls, so they need the refresh rate of a display.
 const IDLE_INTERVAL_MILLISECONDS: u32 = 1000 / 60;
+/// How far the editor opens from the top left corner of the window of the app, in
+/// pixels at 96 DPI.
+const OWNER_OFFSET: i32 = 48;
 
 thread_local! {
 	static HAS_KEY_TRANSLATION: Cell<bool> = const { Cell::new(false) };
@@ -57,6 +61,8 @@ impl EditorWindow {
 			is_open: Cell::new(true),
 			is_attached: Cell::new(false),
 		});
+		let owner = HWND(owner as *mut _);
+		let (x, y) = position_near(owner);
 		// SAFETY: The class exists, and the owner is the window of the app.
 		let window = unsafe {
 			CreateWindowExW(
@@ -64,11 +70,11 @@ impl EditorWindow {
 				PCWSTR(usize::from(class) as *const u16),
 				&HSTRING::from(title),
 				style | WS_CLIPCHILDREN,
+				x,
+				y,
 				CW_USEDEFAULT,
 				CW_USEDEFAULT,
-				CW_USEDEFAULT,
-				CW_USEDEFAULT,
-				Some(HWND(owner as *mut _)),
+				Some(owner),
 				None,
 				GetModuleHandleW(None).ok().map(Into::into),
 				None,
@@ -85,7 +91,11 @@ impl EditorWindow {
 			);
 		}
 		let editor = Self { window, context };
-		let size = editor.context.shared.instance().attach_editor(window)?;
+		let size = editor
+			.context
+			.shared
+			.instance()
+			.attach_editor(window, window_scale(window))?;
 		editor.context.is_attached.set(true);
 		// A VST3 editor tells whether it can resize only once it is attached.
 		if editor.context.shared.instance().can_resize_editor() {
@@ -125,6 +135,33 @@ impl Drop for EditorWindow {
 			close(self.window, &self.context);
 		}
 	}
+}
+
+/// Opens the editor on the monitor of the window of the app, so that it starts at the
+/// scale of that monitor.
+fn position_near(owner: HWND) -> (i32, i32) {
+	let mut bounds = RECT::default();
+	// SAFETY: A stale handle only fails, and the default position serves.
+	if unsafe { GetWindowRect(owner, &raw mut bounds) }.is_err() {
+		return (CW_USEDEFAULT, CW_USEDEFAULT);
+	}
+	let offset = scaled(OWNER_OFFSET, window_scale(owner));
+	(bounds.left + offset, bounds.top + offset)
+}
+
+/// The scale of the monitor of `window`, 1.0 at 96 DPI.
+fn window_scale(window: HWND) -> f32 {
+	// SAFETY: A stale handle only gives 0.
+	let dpi = unsafe { GetDpiForWindow(window) };
+	if dpi == 0 { 1.0 } else { dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32 }
+}
+
+#[expect(
+	clippy::cast_possible_truncation,
+	reason = "The offset and the scale are small, so the product fits an i32."
+)]
+fn scaled(pixels: i32, scale: f32) -> i32 {
+	(pixels as f32 * scale).round() as i32
 }
 
 /// Resizes the window so that its client area has `size`. Returns whether it did.
@@ -267,6 +304,10 @@ extern "system" fn follow_message(
 			context.shared.instance().resize_editor(EditorSize { width, height });
 			LRESULT(0)
 		},
+		(WM_DPICHANGED, Some(context)) => {
+			follow_scale_change(window, context, lparam);
+			LRESULT(0)
+		},
 		(WM_CLOSE, Some(context)) => {
 			close(window, context);
 			LRESULT(0)
@@ -283,6 +324,32 @@ extern "system" fn follow_message(
 		},
 		// SAFETY: Every other message gets the default handling.
 		_ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+	}
+}
+
+/// Moves the window where Windows suggests on the new monitor, and sizes it for the
+/// size that the editor has at the new scale. The suggested size would stretch an
+/// editor that keeps its size.
+fn follow_scale_change(window: HWND, context: &WindowContext, lparam: LPARAM) {
+	// SAFETY: `WM_DPICHANGED` passes the suggested bounds in `lparam`.
+	let suggested = unsafe { &*(lparam.0 as *const RECT) };
+	// SAFETY: The window exists. A failure leaves it where it is.
+	let _ = unsafe {
+		SetWindowPos(
+			window,
+			None,
+			suggested.left,
+			suggested.top,
+			0,
+			0,
+			SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+		)
+	};
+	if !context.is_attached.get() {
+		return;
+	}
+	if let Some(size) = context.shared.instance().rescale_editor(window_scale(window)) {
+		resize_editor_window(window.0 as isize, size);
 	}
 }
 

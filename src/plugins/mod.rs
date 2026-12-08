@@ -103,7 +103,16 @@ trait PluginInstance: Send + Sync {
 	fn can_resize_editor(&self) -> bool;
 
 	/// Places the editor of the plugin into `window` and returns its size in pixels.
-	fn attach_editor(&self, window: HWND) -> Result<EditorSize, PluginError>;
+	/// `scale` is the scale of the monitor of `window`, 1.0 at 96 DPI.
+	fn attach_editor(
+		&self,
+		window: HWND,
+		scale: f32,
+	) -> Result<EditorSize, PluginError>;
+
+	/// Passes the scale of a new monitor to the editor, and returns the size of the
+	/// editor after the change.
+	fn rescale_editor(&self, scale: f32) -> Option<EditorSize>;
 
 	fn idle_editor(&self);
 

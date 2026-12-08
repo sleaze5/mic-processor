@@ -136,6 +136,24 @@ impl Vst2Instance {
 		self.effect().flags & flag != 0
 	}
 
+	/// `None` when the editor gives no rectangle.
+	fn editor_size(&self) -> Option<EditorSize> {
+		let mut rectangle: *const EditorRectangle = ptr::null();
+		self.dispatch(
+			effect_opcodes::EDITOR_GET_RECTANGLE,
+			0,
+			0,
+			ptr::from_mut(&mut rectangle).cast(),
+			0.0,
+		);
+		// SAFETY: The plugin returns null or a rectangle that it keeps.
+		let rectangle = unsafe { rectangle.as_ref() }.copied()?;
+		Some(EditorSize {
+			width: i32::from(rectangle.right) - i32::from(rectangle.left),
+			height: i32::from(rectangle.bottom) - i32::from(rectangle.top),
+		})
+	}
+
 	fn dispatch(
 		&self,
 		opcode: i32,
@@ -309,30 +327,27 @@ impl PluginInstance for Vst2Instance {
 		false
 	}
 
-	fn attach_editor(&self, window: HWND) -> Result<EditorSize, PluginError> {
+	// VST2 has no scale for the host to pass. An editor that supports high DPI reads
+	// the scale of its window itself.
+	fn attach_editor(
+		&self,
+		window: HWND,
+		_scale: f32,
+	) -> Result<EditorSize, PluginError> {
 		if !self.has_editor() {
 			return Err(PluginError::NoEditor);
 		}
 		self.host.editor_window.store(window.0 as isize, Relaxed);
 		// Plugins differ in what this returns, so only the rectangle tells success.
 		self.dispatch(effect_opcodes::EDITOR_OPEN, 0, 0, window.0, 0.0);
-		let mut rectangle: *const EditorRectangle = ptr::null();
-		self.dispatch(
-			effect_opcodes::EDITOR_GET_RECTANGLE,
-			0,
-			0,
-			ptr::from_mut(&mut rectangle).cast(),
-			0.0,
-		);
-		// SAFETY: The plugin returns null or a rectangle that it keeps.
-		let Some(rectangle) = (unsafe { rectangle.as_ref() }).copied() else {
+		self.editor_size().ok_or_else(|| {
 			self.detach_editor();
-			return Err(PluginError::NoEditor);
-		};
-		Ok(EditorSize {
-			width: i32::from(rectangle.right) - i32::from(rectangle.left),
-			height: i32::from(rectangle.bottom) - i32::from(rectangle.top),
+			PluginError::NoEditor
 		})
+	}
+
+	fn rescale_editor(&self, _scale: f32) -> Option<EditorSize> {
+		self.editor_size()
 	}
 
 	fn idle_editor(&self) {

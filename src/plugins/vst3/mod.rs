@@ -25,9 +25,10 @@ use vst3::Steinberg::Vst::{
 	ProcessData, ProcessSetup, SpeakerArrangement, String128,
 };
 use vst3::Steinberg::{
-	FUnknown, IBStream, IPlugView, IPlugViewTrait, IPluginBaseTrait, IPluginFactory,
-	IPluginFactoryTrait, PClassInfo, ViewRect, kPlatformTypeHWND, kResultOk,
-	kResultTrue,
+	FUnknown, IBStream, IPlugView, IPlugViewContentScaleSupport,
+	IPlugViewContentScaleSupportTrait, IPlugViewTrait, IPluginBaseTrait,
+	IPluginFactory, IPluginFactoryTrait, PClassInfo, ViewRect, kPlatformTypeHWND,
+	kResultOk, kResultTrue,
 };
 use vst3::{ComPtr, ComWrapper, Interface};
 use windows::Win32::Foundation::HWND;
@@ -444,7 +445,11 @@ impl PluginInstance for Vst3Instance {
 		})
 	}
 
-	fn attach_editor(&self, window: HWND) -> Result<EditorSize, PluginError> {
+	fn attach_editor(
+		&self,
+		window: HWND,
+		scale: f32,
+	) -> Result<EditorSize, PluginError> {
 		// SAFETY: The controller gives a new view with a reference for the caller.
 		let view = unsafe { ComPtr::from_raw(self.controller.createView(kEditor)) }
 			.ok_or(PluginError::NoEditor)?;
@@ -459,6 +464,8 @@ impl PluginInstance for Vst3Instance {
 			.map_or(ptr::null_mut(), |frame| frame.as_ptr());
 		// SAFETY: The frame outlives the view, which `detach_editor` releases.
 		unsafe { view.setFrame(frame) };
+		// The editor opens at its size for the scale, so the window never jumps.
+		set_content_scale(&view, scale);
 		// SAFETY: The window exists and belongs to the UI thread.
 		if unsafe { view.attached(window.0, kPlatformTypeHWND) } != kResultOk {
 			// SAFETY: As above.
@@ -466,11 +473,16 @@ impl PluginInstance for Vst3Instance {
 			self.plug_frame.set_window(0);
 			return Err(PluginError::NoEditor);
 		}
-		let mut size = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
-		// SAFETY: The view is attached.
-		unsafe { view.getSize(&raw mut size) };
+		let size = view_size(&view);
 		*self.editor_view.borrow_mut() = Some(view);
-		Ok(EditorSize { width: size.right - size.left, height: size.bottom - size.top })
+		Ok(size)
+	}
+
+	fn rescale_editor(&self, scale: f32) -> Option<EditorSize> {
+		let view = self.editor_view.borrow();
+		let view = view.as_ref()?;
+		set_content_scale(view, scale);
+		Some(view_size(view))
 	}
 
 	fn idle_editor(&self) {}
@@ -725,4 +737,19 @@ fn steady_process_context() -> ProcessContext {
 	context.timeSigNumerator = BEATS_PER_BAR;
 	context.timeSigDenominator = BEATS_PER_BAR;
 	context
+}
+
+/// An editor without content scale support reads the scale of its window itself.
+fn set_content_scale(view: &ComPtr<IPlugView>, scale: f32) {
+	if let Some(support) = view.cast::<IPlugViewContentScaleSupport>() {
+		// SAFETY: The view exists. An editor that refuses keeps its scale.
+		unsafe { support.setContentScaleFactor(scale) };
+	}
+}
+
+fn view_size(view: &ComPtr<IPlugView>) -> EditorSize {
+	let mut size = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
+	// SAFETY: The view is attached.
+	unsafe { view.getSize(&raw mut size) };
+	EditorSize { width: size.right - size.left, height: size.bottom - size.top }
 }
