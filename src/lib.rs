@@ -6,6 +6,7 @@ pub mod endpoints;
 pub mod engine;
 pub mod logging;
 pub mod metadata;
+pub mod plugins;
 pub mod profiles;
 pub mod settings;
 mod storage;
