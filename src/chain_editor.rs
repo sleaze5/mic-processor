@@ -71,8 +71,8 @@ impl ChainedPlugin {
 		&self.saved.path
 	}
 
-	pub fn format(&self) -> PluginFormat {
-		self.saved.format
+	pub fn format(&self) -> Option<PluginFormat> {
+		self.saved.format()
 	}
 
 	/// The name that the plugin gives, or the name of its file when it did not load.
@@ -89,7 +89,6 @@ impl ChainedPlugin {
 		match &self.loaded {
 			Ok(plugin) => PluginEffect {
 				is_bypassed,
-				format: plugin.format(),
 				path: plugin.path().to_path_buf(),
 				state: Some(plugin.save_state()),
 			},
@@ -278,12 +277,8 @@ impl ChainEditor {
 		chain: Option<&mut ChainController>,
 	) -> Result<Result<EffectKey, ChainError>, PluginError> {
 		let plugin = Plugin::load(path, None)?;
-		let saved = PluginEffect {
-			is_bypassed: false,
-			format: plugin.format(),
-			path: path.to_path_buf(),
-			state: None,
-		};
+		let saved =
+			PluginEffect { is_bypassed: false, path: path.to_path_buf(), state: None };
 		let source = EffectSource::Plugin(ChainedPlugin { saved, loaded: Ok(plugin) });
 		let chained = self.create_chained_effect(source, false);
 		Ok(self.push(chained, chain))

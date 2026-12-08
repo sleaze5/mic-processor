@@ -24,17 +24,23 @@ fn plugin_version() -> u32 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PluginEffect {
 	pub is_bypassed: bool,
-	pub format: PluginFormat,
+	/// The extension of the file gives the format.
 	pub path: PathBuf,
 	/// `None` when the plugin starts from its own defaults.
 	pub state: Option<PluginState>,
+}
+
+impl PluginEffect {
+	/// `None` when the extension of the path is not of a plugin format.
+	pub fn format(&self) -> Option<PluginFormat> {
+		PluginFormat::of_path(&self.path)
+	}
 }
 
 #[derive(Deserialize)]
 struct StoredPlugin {
 	#[serde(default, deserialize_with = "deserialize_or_default")]
 	is_bypassed: bool,
-	format: PluginFormat,
 	path: PathBuf,
 	#[serde(default, deserialize_with = "deserialize_or_default")]
 	state: Option<StoredState>,
@@ -113,10 +119,9 @@ pub(super) fn read_plugin(
 	if !stored.path.is_absolute() {
 		return Err(MigrationError::Invalid);
 	}
-	let format = stored.format;
+	let format = PluginFormat::of_path(&stored.path).ok_or(MigrationError::Invalid)?;
 	Ok(PluginEffect {
 		is_bypassed: stored.is_bypassed,
-		format,
 		path: stored.path,
 		state: stored.state.and_then(|state| state.read(format)),
 	})
@@ -124,11 +129,10 @@ pub(super) fn read_plugin(
 
 impl Serialize for PluginEffect {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-		let mut effect = serializer.serialize_struct("PluginEffect", 6)?;
+		let mut effect = serializer.serialize_struct("PluginEffect", 5)?;
 		effect.serialize_field("kind", PLUGIN_KIND)?;
 		effect.serialize_field("version", &plugin_version())?;
 		effect.serialize_field("is_bypassed", &self.is_bypassed)?;
-		effect.serialize_field("format", &self.format)?;
 		effect.serialize_field("path", &self.path)?;
 		effect.serialize_field("state", &self.state.as_ref().map(StoredState::new))?;
 		effect.end()

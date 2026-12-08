@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::ChannelMix;
-use mic_processor::plugins::{PluginFormat, PluginState};
+use mic_processor::plugins::PluginState;
 use mic_processor::profiles::{
 	BuiltInEffect, DEFAULT_PROFILE_NAME, PluginEffect, Profile, ProfileEffect,
 	ProfileError, ProfileLibrary,
@@ -407,7 +407,6 @@ fn profile_with_a_newer_effect_moves_to_its_backup() {
 fn vst3_plugin(path: &str, processor: &[u8], controller: &[u8]) -> ProfileEffect {
 	ProfileEffect::Plugin(PluginEffect {
 		is_bypassed: false,
-		format: PluginFormat::Vst3,
 		path: PathBuf::from(path),
 		state: Some(PluginState::Vst3 {
 			processor: processor.to_vec(),
@@ -434,13 +433,11 @@ fn saved_plugins_keep_their_full_path_state_and_place_in_the_chain() {
 			)),
 			ProfileEffect::Plugin(PluginEffect {
 				is_bypassed: true,
-				format: PluginFormat::Vst2,
 				path: PathBuf::from(r"D:\Plugins\Compressor.dll"),
 				state: Some(PluginState::Vst2Chunk(vec![0, 1, 2, 3, 4])),
 			}),
 			ProfileEffect::Plugin(PluginEffect {
 				is_bypassed: false,
-				format: PluginFormat::Vst2,
 				path: PathBuf::from(r"D:\Plugins\Gate.dll"),
 				state: Some(PluginState::Vst2Parameters {
 					program_index: 3,
@@ -470,7 +467,7 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 	let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
 	let plugin = &saved["effects_chain"][0];
 	assert_eq!(plugin["kind"], "plugin");
-	assert_eq!(plugin["format"], "vst3");
+	assert!(plugin.get("format").is_none(), "{text}");
 	assert_eq!(plugin["path"], path);
 	assert!(plugin.get("name").is_none(), "{text}");
 	// RFC 4648 gives "Man" as "TWFu" and "Ma" as "TWE=".
@@ -482,7 +479,6 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 		"\"kind\"",
 		"\"version\": 1",
 		"\"is_bypassed\"",
-		"\"format\"",
 		"\"path\"",
 		"\"state\"",
 	]
@@ -491,14 +487,14 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 }
 
 #[test]
-fn plugin_without_a_full_path_or_a_known_format_is_left_out() {
+fn plugin_without_a_full_path_or_a_plugin_extension_is_left_out() {
 	let directory = TestDirectory::new("invalid-plugins");
 	fs::write(
 		directory.file("Default.json"),
 		r#"{ "version": 8, "effects_chain": [
-			{ "kind": "plugin", "format": "vst3", "path": "Voice EQ.vst3" },
-			{ "kind": "plugin", "format": "clap", "path": "C:\\Plugins\\Voice.clap" },
-			{ "kind": "plugin", "format": "vst2", "path": "C:\\Plugins\\Gate.dll" }
+			{ "kind": "plugin", "path": "Voice EQ.vst3" },
+			{ "kind": "plugin", "path": "C:\\Plugins\\Voice.clap" },
+			{ "kind": "plugin", "path": "C:\\Plugins\\Gate.dll" }
 		] }"#,
 	)
 	.unwrap();
@@ -520,11 +516,11 @@ fn plugin_state_that_is_not_base64_or_not_of_its_format_starts_from_defaults() {
 	fs::write(
 		directory.file("Default.json"),
 		r#"{ "version": 8, "effects_chain": [
-			{ "kind": "plugin", "format": "vst3", "path": "C:\\A.vst3",
+			{ "kind": "plugin", "path": "C:\\A.vst3",
 				"state": { "processor": "not base64", "controller": "" } },
-			{ "kind": "plugin", "format": "vst3", "path": "C:\\B.vst3",
+			{ "kind": "plugin", "path": "C:\\B.vst3",
 				"state": { "chunk": "TWFu" } },
-			{ "kind": "plugin", "format": "vst2", "path": "C:\\C.dll",
+			{ "kind": "plugin", "path": "C:\\C.dll",
 				"state": { "chunk": "TWE=" } }
 		] }"#,
 	)

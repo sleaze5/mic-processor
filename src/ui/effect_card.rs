@@ -225,7 +225,7 @@ impl MainWindow {
 			},
 			EffectView::Plugin(view) => (
 				view.file_name.clone(),
-				Some(badge(view.format.name(), Tone::Neutral)),
+				view.format.map(|format| badge(format.name(), Tone::Neutral)),
 				div().size(theme::CONTROL_HEIGHT).flex_none(),
 			),
 		};

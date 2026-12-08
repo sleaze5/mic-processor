@@ -3,7 +3,7 @@ mod common;
 use std::path::PathBuf;
 
 use mic_processor::dsp::{EffectKind, EffectState};
-use mic_processor::plugins::{PluginFormat, PluginState};
+use mic_processor::plugins::PluginState;
 use mic_processor::profiles::{
 	BuiltInEffect, ImportError, ImportReport, NamedProfile, ParseEffectsError,
 	PluginEffect, Profile, ProfileEffect, ProfileLibrary, export_profiles,
@@ -267,7 +267,6 @@ fn pasted_plugin_keeps_its_full_path_and_state() {
 		"kind": "plugin",
 		"version": 1,
 		"is_bypassed": true,
-		"format": "vst2",
 		"path": "C:\\Program Files\\VstPlugins\\De-esser.dll",
 		"state": { "program_index": 2, "parameter_values": [0.5, 2.0] }
 	}"#;
@@ -276,7 +275,6 @@ fn pasted_plugin_keeps_its_full_path_and_state() {
 
 	let expected = ProfileEffect::Plugin(PluginEffect {
 		is_bypassed: true,
-		format: PluginFormat::Vst2,
 		path: PathBuf::from(r"C:\Program Files\VstPlugins\De-esser.dll"),
 		state: Some(PluginState::Vst2Parameters {
 			program_index: 2,
@@ -288,8 +286,7 @@ fn pasted_plugin_keeps_its_full_path_and_state() {
 
 #[test]
 fn pasted_plugin_of_a_newer_version_is_refused_as_newer() {
-	let text =
-		r#"{ "kind": "plugin", "version": 2, "format": "vst3", "path": "C:\\A.vst3" }"#;
+	let text = r#"{ "kind": "plugin", "version": 2, "path": "C:\\A.vst3" }"#;
 
 	assert_eq!(parse_effects(text), Err(ParseEffectsError::Newer));
 }

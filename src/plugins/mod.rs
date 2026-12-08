@@ -8,16 +8,13 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::HWND;
 
 use crate::dsp::Effect;
 use editor_window::EditorWindow;
 use processing::{PluginEffect, SharedInstance};
 
-/// Profiles store the names, so they must stay stable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginFormat {
 	Vst2,
 	Vst3,

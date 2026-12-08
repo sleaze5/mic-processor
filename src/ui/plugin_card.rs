@@ -18,7 +18,7 @@ pub(super) struct PluginView {
 	pub index: usize,
 	pub is_last: bool,
 	pub name: SharedString,
-	pub format: PluginFormat,
+	pub format: Option<PluginFormat>,
 	pub file_name: SharedString,
 	pub path: SharedString,
 	pub load: PluginLoad,
