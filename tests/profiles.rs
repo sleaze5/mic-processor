@@ -480,8 +480,10 @@ fn saved_plugin_stores_its_path_unchanged_and_its_state_as_base64() {
 	assert_eq!(plugin["state"]["processor"], "TWFu");
 	assert_eq!(plugin["state"]["controller"], "TWE=");
 	let order = [
+		"\"version\": 8",
+		"\"effects_chain\"",
 		"\"kind\"",
-		"\"version\"",
+		"\"version\": 1",
 		"\"is_bypassed\"",
 		"\"format\"",
 		"\"path\"",

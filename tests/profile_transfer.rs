@@ -49,7 +49,7 @@ fn export_names_its_format_and_versions() {
 	assert_eq!(exported["format"], "mic-processor-profiles");
 	assert_eq!(exported["version"], 1);
 	assert_eq!(exported["profiles"][0]["name"], "Stream");
-	assert_eq!(exported["profiles"][0]["version"], 7);
+	assert_eq!(exported["profiles"][0]["version"], 8);
 	assert_eq!(exported["profiles"][0]["effects_chain"][0]["kind"], "preamp");
 	assert_eq!(exported["profiles"][0]["effects_chain"][0]["version"], 1);
 }
@@ -213,11 +213,11 @@ fn other_text_empty_profiles_and_newer_effects_are_refused_for_paste() {
 		("not json", ParseEffectsError::NotEffects),
 		(r#"{ "kind": "reverb" }"#, ParseEffectsError::NotEffects),
 		(r#"{ "effects_chain": [] }"#, ParseEffectsError::NotEffects),
-		(r#"{ "version": 7, "effects_chain": [] }"#, ParseEffectsError::NotEffects),
+		(r#"{ "version": 8, "effects_chain": [] }"#, ParseEffectsError::NotEffects),
 		(r#"{ "kind": "preamp", "version": 2 }"#, ParseEffectsError::Newer),
-		(r#"{ "version": 8, "effects_chain": [] }"#, ParseEffectsError::Newer),
+		(r#"{ "version": 9, "effects_chain": [] }"#, ParseEffectsError::Newer),
 		(
-			r#"{ "version": 7, "effects_chain": [{ "kind": "preamp", "version": 2 }] }"#,
+			r#"{ "version": 8, "effects_chain": [{ "kind": "preamp", "version": 2 }] }"#,
 			ParseEffectsError::Newer,
 		),
 	] {
