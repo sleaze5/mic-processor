@@ -9,8 +9,8 @@ use mic_processor::dsp::{
 use mic_processor::engine::SignalLevel;
 
 use super::controls::{
-	Panel, SelectOption, SelectSetup, Tone, chain_stage, icon, icon_button, muted_text,
-	select, switch, toned_text,
+	Panel, SelectOption, SelectSetup, Tone, badge, chain_stage, icon, icon_button,
+	muted_text, select, switch, toned_text,
 };
 use super::effect_drag::drag_strip;
 use super::equalizer_editor::used_bands;
@@ -19,9 +19,10 @@ use super::meter::{
 	DisplayedLevel, level_bar, level_gain_bar, level_scale, reduction_bar,
 	threshold_bar,
 };
+use super::plugin_card::PluginView;
 use super::transfer_curve::transfer_curve;
 use super::{MainWindow, SelectId, icons, theme};
-use crate::chain_editor::EffectKey;
+use crate::chain_editor::{EffectKey, EffectSource};
 
 const SUMMARY_VALUE_COUNT: usize = 3;
 
@@ -70,7 +71,50 @@ impl DisplayedEffect {
 }
 
 #[derive(Clone)]
-pub(super) struct EffectView {
+pub(super) enum EffectView {
+	BuiltIn(BuiltInView),
+	Plugin(PluginView),
+}
+
+impl EffectView {
+	pub fn key(&self) -> EffectKey {
+		match self {
+			Self::BuiltIn(view) => view.key,
+			Self::Plugin(view) => view.key,
+		}
+	}
+
+	pub fn index(&self) -> usize {
+		match self {
+			Self::BuiltIn(view) => view.index,
+			Self::Plugin(view) => view.index,
+		}
+	}
+
+	pub fn is_last(&self) -> bool {
+		match self {
+			Self::BuiltIn(view) => view.is_last,
+			Self::Plugin(view) => view.is_last,
+		}
+	}
+
+	fn is_bypassed(&self) -> bool {
+		match self {
+			Self::BuiltIn(view) => view.is_bypassed,
+			Self::Plugin(view) => view.is_bypassed,
+		}
+	}
+
+	pub fn name(&self) -> SharedString {
+		match self {
+			Self::BuiltIn(view) => view.state.kind().name().into(),
+			Self::Plugin(view) => view.name.clone(),
+		}
+	}
+}
+
+#[derive(Clone)]
+pub(super) struct BuiltInView {
 	pub key: EffectKey,
 	pub state: EffectState,
 	pub is_bypassed: bool,
@@ -94,12 +138,26 @@ impl MainWindow {
 		effects
 			.iter()
 			.enumerate()
-			.map(|(index, effect)| EffectView {
-				key: effect.key,
-				state: effect.state.clone(),
-				is_bypassed: effect.is_bypassed,
-				index,
-				is_last: index + 1 == effects.len(),
+			.map(|(index, effect)| {
+				let is_last = index + 1 == effects.len();
+				match &effect.source {
+					EffectSource::BuiltIn(state) => EffectView::BuiltIn(BuiltInView {
+						key: effect.key,
+						state: state.clone(),
+						is_bypassed: effect.is_bypassed,
+						index,
+						is_last,
+					}),
+					EffectSource::Plugin(plugin) => {
+						EffectView::Plugin(PluginView::new(
+							effect,
+							plugin,
+							index,
+							is_last,
+							self.effect_panels.expanded.contains(&effect.key),
+						))
+					},
+				}
 			})
 			.collect()
 	}
@@ -110,11 +168,28 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Panel {
-		let is_expanded = self.effect_panels.expanded.contains(&view.key);
+		let is_expanded = self.effect_panels.expanded.contains(&view.key());
 		let card = chain_stage(self.render_effect_header(view, is_expanded, cx));
 		if !is_expanded {
 			return card;
 		}
+		match view {
+			EffectView::BuiltIn(view) => {
+				self.render_built_in_effect(card, view, window, cx)
+			},
+			EffectView::Plugin(view) => {
+				card.child(self.render_plugin(view, window, cx))
+			},
+		}
+	}
+
+	fn render_built_in_effect(
+		&mut self,
+		card: Panel,
+		view: &BuiltInView,
+		window: &Window,
+		cx: &mut Context<Self>,
+	) -> Panel {
 		let card = card.child(self.render_effect_introduction(view, window, cx));
 		if view.state.kind() == EffectKind::ParametricEq {
 			return card.child(self.render_equalizer(view, window, cx));
@@ -143,7 +218,17 @@ impl MainWindow {
 		is_expanded: bool,
 		cx: &Context<Self>,
 	) -> Div {
-		let (key, index, is_bypassed) = (view.key, view.index, view.is_bypassed);
+		let (key, index, is_bypassed) = (view.key(), view.index(), view.is_bypassed());
+		let (summary, format_badge, reset) = match view {
+			EffectView::BuiltIn(view) => {
+				(summary(&view.state).into(), None, self.render_effect_reset(view, cx))
+			},
+			EffectView::Plugin(view) => (
+				view.file_name.clone(),
+				Some(badge(view.format.name(), Tone::Neutral)),
+				div().size(theme::CONTROL_HEIGHT).flex_none(),
+			),
+		};
 		let chevron =
 			if is_expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
 		let name_color = if is_bypassed { theme::text_muted() } else { theme::text() };
@@ -163,9 +248,10 @@ impl MainWindow {
 						.text_sm()
 						.font_weight(gpui::FontWeight::SEMIBOLD)
 						.text_color(name_color)
-						.child(view.state.kind().name()),
+						.child(view.name()),
 				)
-				.child(muted_text(summary(&view.state)).min_w_0().truncate())
+				.children(format_badge)
+				.child(muted_text(summary).min_w_0().truncate())
 		})
 		.on_click(cx.listener(move |main_window, _, _, cx| {
 			if !main_window.effect_panels.expanded.remove(&key) {
@@ -178,7 +264,7 @@ impl MainWindow {
 			.items_center()
 			.gap_2()
 			.min_h(theme::PANEL_HEADER_HEIGHT)
-			.child(drag_strip(view))
+			.child(drag_strip(key, view.name()))
 			.child(title)
 			.child(switch(key.element_id("bypass"), "", !is_bypassed).on_click(
 				cx.listener(move |main_window, _, _, cx| {
@@ -186,7 +272,7 @@ impl MainWindow {
 					cx.notify();
 				}),
 			))
-			.child(self.render_effect_reset(view, cx))
+			.child(reset)
 			.child(button_slot((index > 0).then(|| {
 				icon_button(
 					key.element_id("move-up"),
@@ -199,7 +285,7 @@ impl MainWindow {
 					cx.notify();
 				}))
 			})))
-			.child(button_slot((!view.is_last).then(|| {
+			.child(button_slot((!view.is_last()).then(|| {
 				icon_button(
 					key.element_id("move-down"),
 					&self.icon_font,
@@ -226,7 +312,7 @@ impl MainWindow {
 			)
 	}
 
-	fn render_effect_reset(&self, view: &EffectView, cx: &Context<Self>) -> Div {
+	fn render_effect_reset(&self, view: &BuiltInView, cx: &Context<Self>) -> Div {
 		let key = view.key;
 		// The space stays so that the other buttons never move.
 		div().size(theme::CONTROL_HEIGHT).flex_none().when(
@@ -253,7 +339,7 @@ impl MainWindow {
 
 	fn render_effect_introduction(
 		&self,
-		view: &EffectView,
+		view: &BuiltInView,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
@@ -275,7 +361,7 @@ impl MainWindow {
 
 	fn render_preset_select(
 		&self,
-		view: &EffectView,
+		view: &BuiltInView,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> AnyElement {

@@ -57,6 +57,10 @@ impl MainWindow {
 					.w(theme::PICKER_MIN_WIDTH)
 					.child(self.render_add_effect(window, cx)),
 			)
+			.child(
+				button("add-plugin", "Add plugin")
+					.on_click(cx.listener(|_, _, _, cx| Self::open_plugin_file(cx))),
+			)
 			.child(button("paste-effects", "Paste effects").on_click(cx.listener(
 				|main_window, _, _, cx| {
 					let text = cx

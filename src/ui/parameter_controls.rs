@@ -12,7 +12,7 @@ use super::controls::{
 	SelectOption, SelectSetup, SliderSetup, Tone, group_grid, icon_button, segmented,
 	muted_text, select, slider, switch, toned_text, tooltip_frame, tooltip_surface,
 };
-use super::effect_card::EffectView;
+use super::effect_card::BuiltInView;
 use super::keyboard::Control;
 use super::{MainWindow, SelectId, icons, theme};
 use crate::chain_editor::EffectKey;
@@ -107,7 +107,7 @@ pub(super) struct ValueEdit {
 impl MainWindow {
 	pub(super) fn render_parameters(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
@@ -128,7 +128,7 @@ impl MainWindow {
 
 	pub(super) fn render_parameter_rows(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		indices: impl IntoIterator<Item = usize>,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -142,7 +142,7 @@ impl MainWindow {
 
 	pub(super) fn render_parameter(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		index: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -177,7 +177,7 @@ impl MainWindow {
 			.children(self.render_parameter_status(view, index))
 	}
 
-	fn render_parameter_status(&self, view: &EffectView, index: usize) -> Option<Div> {
+	fn render_parameter_status(&self, view: &BuiltInView, index: usize) -> Option<Div> {
 		let is_low_latency = view.state.kind() == EffectKind::NoiseSuppression
 			&& index == noise_suppression::LOW_LATENCY;
 		if !is_low_latency || !view.state.values().is_on(index) {
@@ -211,7 +211,7 @@ impl MainWindow {
 
 	pub(super) fn render_parameter_control(
 		&mut self,
-		view: &EffectView,
+		view: &BuiltInView,
 		index: usize,
 		window: &Window,
 		cx: &mut Context<Self>,
@@ -435,7 +435,10 @@ impl MainWindow {
 		self.controller.set_parameter(key, index, value, is_final);
 	}
 
-	fn slider_bounds(&mut self, id: ParameterId) -> Rc<Cell<Bounds<Pixels>>> {
+	pub(super) fn slider_bounds(
+		&mut self,
+		id: ParameterId,
+	) -> Rc<Cell<Bounds<Pixels>>> {
 		Rc::clone(self.effect_panels.parameter_track_bounds.entry(id).or_default())
 	}
 
@@ -449,9 +452,10 @@ impl MainWindow {
 			return;
 		};
 		let (key, index) = edit.parameter;
-		let value = self.controller.effect(key).and_then(|effect| {
-			effect.state.values().parameters()[index].parse(&edit.text)
-		});
+		let value = self
+			.controller
+			.built_in_state(key)
+			.and_then(|state| state.values().parameters()[index].parse(&edit.text));
 		if let Some(value) = value {
 			self.change_parameter(edit.parameter, value, true);
 		}

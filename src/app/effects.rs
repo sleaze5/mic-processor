@@ -1,17 +1,21 @@
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::{ChainController, ChainError};
+use mic_processor::plugins::Plugin;
 use mic_processor::profiles::parse_effects;
 
 use super::RouteController;
-use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey};
+use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey, EffectSource};
+
+/// How long the values of a plugin rest before a change in its editor is saved, so
+/// that a turned knob saves once.
+const PLUGIN_SAVE_DELAY: Duration = Duration::from_millis(500);
 
 impl RouteController {
 	pub fn effects(&self) -> &[ChainedEffect] {
 		self.chain_editor.effects()
-	}
-
-	pub fn effect(&self, key: EffectKey) -> Option<&ChainedEffect> {
-		self.chain_editor.find(key)
 	}
 
 	pub fn add_effect(&mut self, kind: EffectKind) -> Option<EffectKey> {
@@ -35,19 +39,95 @@ impl RouteController {
 		};
 		let mut keys = Vec::new();
 		let outcome = self.edit_chain(|editor, mut chain| {
-			for effect in &effects {
-				let state = effect.to_state();
-				keys.push(editor.add(
-					state,
-					effect.is_bypassed,
-					chain.as_deref_mut(),
-				)?);
+			for effect in effects {
+				keys.push(editor.add_from_profile(effect, chain.as_deref_mut())?);
 			}
 			Ok(())
 		});
 		self.log("effects pasted", &[("count", &keys.len())]);
 		self.finish_chain_edit(outcome);
 		keys
+	}
+
+	/// Adds the VST2 or VST3 plugin at `path` to the end of the chain.
+	pub fn add_plugin(&mut self, path: &Path) -> Option<EffectKey> {
+		let outcome = match self
+			.edit_chain(|editor, chain| Ok(editor.add_plugin(path, chain)))
+		{
+			Ok(Ok(outcome)) => outcome,
+			Ok(Err(error)) => {
+				self.log("could not add plugin", &[("error", &format!("{error:?}"))]);
+				self.show_notice(error.to_string());
+				return None;
+			},
+			Err(error) => Err(error),
+		};
+		self.log("plugin added", &[]);
+		let key = outcome.as_ref().ok().copied();
+		self.finish_chain_edit(outcome.map(|_| ()));
+		key
+	}
+
+	pub fn reload_plugin(&mut self, key: EffectKey) {
+		let outcome = self.edit_chain(|editor, chain| editor.reload_plugin(key, chain));
+		self.finish_chain_edit(outcome);
+	}
+
+	pub fn set_plugin_parameter(
+		&mut self,
+		key: EffectKey,
+		parameter_index: usize,
+		value: f32,
+		is_final: bool,
+	) {
+		let Some(plugin) = self.plugin(key) else {
+			return;
+		};
+		plugin.set_parameter_value(parameter_index, value);
+		if is_final {
+			self.save_profile();
+		}
+	}
+
+	pub fn open_plugin_editor(&mut self, key: EffectKey, owner: isize) {
+		let outcome = self
+			.chain_editor
+			.find_plugin_mut(key)
+			.and_then(|plugin| plugin.plugin_mut())
+			.map(|plugin| plugin.open_editor(owner));
+		if let Some(Err(error)) = outcome {
+			self.show_notice(error.to_string());
+		}
+	}
+
+	fn plugin(&self, key: EffectKey) -> Option<&Plugin> {
+		match &self.chain_editor.find(key)?.source {
+			EffectSource::Plugin(plugin) => plugin.plugin(),
+			EffectSource::BuiltIn(_) => None,
+		}
+	}
+
+	/// Saves the profile once the values that the editor of a plugin changed rest.
+	pub(super) fn follow_plugin_changes(&mut self) {
+		self.chain_editor.release_retired_plugins();
+		// Every plugin takes its change, so the count goes through all of them.
+		let has_change = self
+			.chain_editor
+			.loaded_plugins()
+			.filter(|plugin| plugin.take_change())
+			.count()
+			> 0;
+		let now = Instant::now();
+		if has_change {
+			self.plugin_change_at = Some(now);
+		}
+		if self
+			.plugin_change_at
+			.is_some_and(|changed_at| now - changed_at >= PLUGIN_SAVE_DELAY)
+		{
+			self.plugin_change_at = None;
+			self.save_profile();
+		}
 	}
 
 	pub fn remove_effect(&mut self, key: EffectKey) {
@@ -74,12 +154,12 @@ impl RouteController {
 		value: f32,
 		is_final: bool,
 	) {
-		let Some(effect) = self.chain_editor.find(key) else {
+		let Some(state) = self.built_in_state(key) else {
 			return;
 		};
-		effect.state.values().set(parameter_index, value);
+		state.values().set(parameter_index, value);
 		let can_change_latency =
-			effect.state.values().parameters()[parameter_index].can_change_latency;
+			state.values().parameters()[parameter_index].can_change_latency;
 		if is_final {
 			self.finish_parameter_change(key, can_change_latency);
 		}
@@ -103,7 +183,7 @@ impl RouteController {
 		key: EffectKey,
 		change: impl FnOnce(&EffectState),
 	) {
-		let Some(effect) = self.chain_editor.find(key) else {
+		let Some(state) = self.built_in_state(key) else {
 			return;
 		};
 		let latency_values = |state: &EffectState| -> Vec<u32> {
@@ -113,11 +193,17 @@ impl RouteController {
 				.map(|index| values.get(index).to_bits())
 				.collect()
 		};
-		let latency_values_before = latency_values(&effect.state);
-		change(&effect.state);
-		let has_changed_latency =
-			latency_values(&effect.state) != latency_values_before;
+		let latency_values_before = latency_values(state);
+		change(state);
+		let has_changed_latency = latency_values(state) != latency_values_before;
 		self.finish_parameter_change(key, has_changed_latency);
+	}
+
+	pub fn built_in_state(&self, key: EffectKey) -> Option<&EffectState> {
+		match &self.chain_editor.find(key)?.source {
+			EffectSource::BuiltIn(state) => Some(state),
+			EffectSource::Plugin(_) => None,
+		}
 	}
 
 	fn finish_parameter_change(&mut self, key: EffectKey, can_change_latency: bool) {

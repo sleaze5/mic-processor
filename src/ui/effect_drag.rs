@@ -14,7 +14,7 @@ const GRIP_COLUMNS: usize = 2;
 #[derive(Clone)]
 struct DraggedEffect {
 	key: EffectKey,
-	name: &'static str,
+	name: SharedString,
 }
 
 struct DragPreview(SharedString);
@@ -34,8 +34,8 @@ impl Render for DragPreview {
 	}
 }
 
-pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
-	let dragged = DraggedEffect { key: view.key, name: view.state.kind().name() };
+pub(super) fn drag_strip(key: EffectKey, name: SharedString) -> impl IntoElement {
+	let dragged = DraggedEffect { key, name };
 	let dot_row = || {
 		div().flex().gap(theme::GRIP_GAP).children(
 			(0..GRIP_COLUMNS)
@@ -43,7 +43,7 @@ pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
 		)
 	};
 	div()
-		.id(view.key.element_id("drag"))
+		.id(key.element_id("drag"))
 		.flex()
 		.flex_none()
 		.flex_col()
@@ -59,7 +59,7 @@ pub(super) fn drag_strip(view: &EffectView) -> impl IntoElement {
 		.hover(|strip| strip.bg(theme::hover()))
 		.tooltip(text_tooltip("Drag to move the effect"))
 		.on_drag(dragged, |dragged, _, _, cx| {
-			cx.new(|_| DragPreview(dragged.name.into()))
+			cx.new(|_| DragPreview(dragged.name.clone()))
 		})
 		.children((0..GRIP_ROWS).map(|_| dot_row()))
 }
@@ -76,7 +76,7 @@ impl MainWindow {
 		}
 		let mut cards = div().flex().flex_col().gap_2();
 		for view in views {
-			let index = view.index;
+			let index = view.index();
 			let card = self.render_effect(view, window, cx);
 			let drop_gap = self.drop_gap;
 			cards = cards.child(
@@ -103,7 +103,7 @@ impl MainWindow {
 					.when(drop_gap == Some(index), |target| {
 						target.child(drop_line().top(-theme::DROP_LINE_OFFSET))
 					})
-					.when(view.is_last && drop_gap == Some(index + 1), |target| {
+					.when(view.is_last() && drop_gap == Some(index + 1), |target| {
 						target.child(drop_line().bottom(-theme::DROP_LINE_OFFSET))
 					}),
 			);

@@ -1,4 +1,6 @@
+mod base64;
 mod library;
+mod plugin_effect;
 mod transfer;
 
 use std::collections::BTreeMap;
@@ -17,6 +19,7 @@ use crate::dsp::{
 use crate::engine::ChannelMix;
 use crate::storage::{Migration, MigrationError, deserialize_or_default, migrate};
 
+pub use plugin_effect::PluginEffect;
 pub use library::{
 	DEFAULT_PROFILE_NAME, ImportReport, ProfileError, ProfileLibrary, is_default,
 };
@@ -25,7 +28,7 @@ pub use transfer::{
 	parse_profiles,
 };
 
-const PROFILE_VERSION: u32 = 7;
+const PROFILE_VERSION: u32 = 8;
 const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
 	negate_gate_hysteresis,
 	add_channel_mix,
@@ -33,6 +36,7 @@ const MIGRATIONS: [Migration; PROFILE_VERSION as usize - 1] = [
 	nest_equalizer_bands,
 	move_channel_mix_to_settings,
 	add_effect_versions,
+	add_plugins,
 ];
 const FIRST_EFFECT_VERSION: u32 = 1;
 /// Before version 5, a band without its switch had the default, which used the
@@ -123,17 +127,42 @@ fn effect_version(kind: EffectKind) -> u32 {
 	FIRST_EFFECT_VERSION + migration_count
 }
 
+/// One effect of the chain: a built-in effect or a plugin.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProfileEffect {
+	BuiltIn(BuiltInEffect),
+	Plugin(PluginEffect),
+}
+
+impl ProfileEffect {
+	pub fn is_bypassed(&self) -> bool {
+		match self {
+			Self::BuiltIn(effect) => effect.is_bypassed,
+			Self::Plugin(plugin) => plugin.is_bypassed,
+		}
+	}
+}
+
+impl Serialize for ProfileEffect {
+	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		match self {
+			Self::BuiltIn(effect) => effect.serialize(serializer),
+			Self::Plugin(plugin) => plugin.serialize(serializer),
+		}
+	}
+}
+
 /// An EQ band is stored in the `bands` list, without the prefix of its key. A band
 /// that is not in the list is not used.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ProfileEffect {
+pub struct BuiltInEffect {
 	pub kind: EffectKind,
 	pub is_bypassed: bool,
 	/// Each key of the effect with its value, also for every EQ band.
 	pub parameters: BTreeMap<String, f32>,
 }
 
-impl ProfileEffect {
+impl BuiltInEffect {
 	pub fn new(state: &EffectState, is_bypassed: bool) -> Self {
 		let values = state.values();
 		let parameters = values
@@ -175,10 +204,18 @@ impl ProfileEffect {
 	}
 }
 
+fn read_effect(effect: Map<String, Value>) -> Result<ProfileEffect, MigrationError> {
+	if plugin_effect::is_plugin(&effect) {
+		plugin_effect::read_plugin(effect).map(ProfileEffect::Plugin)
+	} else {
+		read_built_in_effect(effect).map(ProfileEffect::BuiltIn)
+	}
+}
+
 /// An effect without a version has the current version of its type.
-fn read_effect(
+fn read_built_in_effect(
 	mut effect: Map<String, Value>,
-) -> Result<ProfileEffect, MigrationError> {
+) -> Result<BuiltInEffect, MigrationError> {
 	let kind = effect
 		.get("kind")
 		.and_then(|kind| EffectKind::deserialize(kind).ok())
@@ -186,7 +223,7 @@ fn read_effect(
 	let version = effect_version(kind);
 	effect.entry("version").or_insert_with(|| Value::from(version));
 	let stored: StoredEffect = migrate(effect, version, effect_migrations(kind))?;
-	Ok(ProfileEffect::from(stored))
+	Ok(BuiltInEffect::from(stored))
 }
 
 fn has_newer_effect(profile: &Map<String, Value>) -> bool {
@@ -212,7 +249,7 @@ struct StoredEffect {
 
 /// Clamps each value into its range, and adds the missing parameters with their
 /// defaults.
-impl From<StoredEffect> for ProfileEffect {
+impl From<StoredEffect> for BuiltInEffect {
 	fn from(stored: StoredEffect) -> Self {
 		let mut values = stored.parameters;
 		if stored.kind == EffectKind::ParametricEq
@@ -276,12 +313,12 @@ impl StoredValue {
 }
 
 /// Writes the parameters in the order of the effect.
-impl Serialize for ProfileEffect {
+impl Serialize for BuiltInEffect {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 		let is_equalizer = self.kind == EffectKind::ParametricEq;
 		let parameter_count = self.kind.parameters().len();
 		let first_parameter = if is_equalizer { OUTPUT_GAIN } else { 0 };
-		let mut effect = serializer.serialize_struct("ProfileEffect", 5)?;
+		let mut effect = serializer.serialize_struct("BuiltInEffect", 5)?;
 		effect.serialize_field("kind", &self.kind)?;
 		effect.serialize_field("version", &effect_version(self.kind))?;
 		effect.serialize_field("is_bypassed", &self.is_bypassed)?;
@@ -452,5 +489,10 @@ fn add_effect_versions(mut document: Map<String, Value>) -> Map<String, Value> {
 	for effect in effects.into_iter().flatten().filter_map(Value::as_object_mut) {
 		effect.insert("version".to_owned(), Value::from(FIRST_EFFECT_VERSION));
 	}
+	document
+}
+
+/// Version 8 added plugins. The file format stays, but an older app would drop them.
+fn add_plugins(document: Map<String, Value>) -> Map<String, Value> {
 	document
 }
