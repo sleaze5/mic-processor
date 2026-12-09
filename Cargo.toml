@@ -7,7 +7,7 @@ name = "mic-processor"
 publish = false
 repository = "https://github.com/sleaze5/mic-processor"
 rust-version = "1.99"
-version = "0.1.0"
+version = "0.2.0"
 
 [workspace]
 members = [ "xtask" ]
