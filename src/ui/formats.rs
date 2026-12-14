@@ -44,7 +44,8 @@ pub fn period(frames: usize, sample_rate: u32) -> String {
 	)
 }
 
+/// One decimal, right-aligned to the width of "100.0%", so that a live value
+/// keeps its width.
 pub fn percentage(share: f64) -> String {
-	let percent = share * 100.0;
-	if percent < 10.0 { format!("{percent:.1}%") } else { format!("{percent:.0}%") }
+	format!("{:>5.1}%", share * 100.0)
 }

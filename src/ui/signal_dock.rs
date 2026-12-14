@@ -2,8 +2,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-	Context, Div, MouseMoveEvent, Rems, Rgba, SharedString, Window, canvas, div,
-	prelude::*,
+	AnyElement, Context, Div, MouseMoveEvent, Rems, Rgba, SharedString, Stateful,
+	Window, canvas, div, prelude::*,
 };
 use mic_processor::dsp::{HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ};
 use mic_processor::engine::{
@@ -381,6 +381,28 @@ impl MainWindow {
 			formats::milliseconds(latency.device_periods),
 			meters.output().drift_correction_ppm(),
 		);
+		let mut facts = Vec::new();
+		if dropout_count > 0 {
+			facts.push(
+				fact(
+					"dropouts",
+					format!("{dropout_count} dropouts"),
+					format!(
+						"{underrun_count} underruns, when the output found the queue empty, and {overrun_count} overruns, when the capture side found the queue full"
+					),
+				)
+				.text_color(theme::warning()),
+			);
+		}
+		if let Some(loudness) = meters.loudness() {
+			facts.extend(loudness_facts(loudness));
+		}
+		facts.extend(self.usage_facts());
+		facts.push(fact(
+			"latency",
+			format!("Latency {:>5.1} ms", latency.total().as_secs_f64() * 1000.0),
+			latency_text,
+		));
 		div()
 			.flex()
 			.flex_wrap()
@@ -400,94 +422,99 @@ impl MainWindow {
 					.flex()
 					.flex_wrap()
 					.items_center()
-					.gap_x_3()
+					.gap_x_2()
 					.gap_y_1()
-					.when(dropout_count > 0, |row| {
-						row.child(
-							div()
-								.id("dropouts")
-								.text_xs()
-								.text_color(theme::warning())
-								.tooltip(text_tooltip(format!(
-									"{underrun_count} underruns, when the output found the queue empty, and {overrun_count} overruns, when the capture side found the queue full"
-								)))
-								.child(format!("{dropout_count} dropouts")),
-						)
-					})
-					.children(meters.loudness().map(loudness_readout))
-					.child(self.render_usage())
-					.child(
-						div()
-							.id("latency")
-							.text_xs()
-							.text_color(theme::text_muted())
-							.tooltip(text_tooltip(latency_text))
-							.child(format!(
-								"Latency {}",
-								formats::milliseconds(latency.total())
-							)),
-					),
+					.children(separated(facts)),
 			)
 	}
 
-	fn render_usage(&self) -> Div {
+	fn usage_facts(&self) -> Vec<Stateful<Div>> {
+		const PROCESSING_TOOLTIP: &str = "The time that the audio threads take to mix, resample, and process the audio, as a share of the time that the audio lasts. Peak is the slowest device period in the last half second. Near 100%, the device drops audio";
 		let usage = &self.usage;
-		let app_text = usage.app_share.map_or_else(
-			|| "CPU".to_owned(),
-			|share| format!("CPU {}", formats::percentage(share)),
-		);
-		let processing_text = usage.processing_share.map(|share| {
+		let mut facts = vec![fact(
+			"app-usage",
 			format!(
-				"Processing {}, peak {}",
-				formats::percentage(share),
-				formats::percentage(f64::from(usage.largest_packet_share))
-			)
-		});
-		let readout = |id: &'static str, text: String, tooltip: &'static str| {
-			div()
-				.id(id)
-				.text_xs()
-				.font_family(theme::MONOSPACE_FONT)
-				.text_color(theme::text_muted())
-				.tooltip(text_tooltip(tooltip))
-				.child(text)
-		};
-		div()
-			.flex()
-			.items_center()
-			.gap_3()
-			.child(readout(
-				"app-usage",
-				app_text,
-				"The processor time of the whole app, with the window, as a share of all logical processors, as Task Manager shows it",
-			))
-			.children(processing_text.map(|text| {
-				readout(
-					"processing-load",
-					text,
-					"The time that the audio threads take to mix, resample, and process the audio, as a share of the time that the audio lasts. Peak is the slowest device period in the last half second. Near 100%, the device drops audio",
-				)
-			}))
+				"CPU {}",
+				usage
+					.app_share
+					.map_or_else(|| format!("{:>6}", "-"), formats::percentage)
+			),
+			"The processor time of the whole app, with the window, as a share of all logical processors, as Task Manager shows it",
+		)];
+		if let Some(share) = usage.processing_share {
+			facts.push(fact(
+				"processing-load",
+				format!("Processing {}", formats::percentage(share)),
+				PROCESSING_TOOLTIP,
+			));
+			facts.push(fact(
+				"processing-peak",
+				format!(
+					"Peak {}",
+					formats::percentage(f64::from(usage.largest_packet_share))
+				),
+				PROCESSING_TOOLTIP,
+			));
+		}
+		facts
 	}
 }
 
-fn loudness_readout(loudness: Loudness) -> impl IntoElement {
-	let text = |value: f32| {
-		if value <= SILENT_LOUDNESS { "-inf".to_owned() } else { format!("{value:.1}") }
-	};
+/// One fact of the route row, in the monospace font with a fixed-width value,
+/// so that the row does not shift as the values change.
+fn fact(
+	id: &'static str,
+	text: String,
+	tooltip: impl Into<SharedString>,
+) -> Stateful<Div> {
 	div()
-		.id("loudness")
+		.id(id)
 		.text_xs()
 		.font_family(theme::MONOSPACE_FONT)
 		.text_color(theme::text_muted())
-		.tooltip(text_tooltip(
-			"The loudness of the processed output, as ITU-R BS.1770 measures it. Short-term is the last 3 seconds and momentary the last 400 ms. Streams often aim for -14 to -16 LUFS and voice calls near -20 LUFS",
-		))
-		.child(format!(
-			"Loudness {} LUFS, momentary {}",
-			text(loudness.short_term),
-			text(loudness.momentary)
-		))
+		.tooltip(text_tooltip(tooltip))
+		.child(text)
+}
+
+/// The facts with a " · " between each pair.
+fn separated(facts: Vec<Stateful<Div>>) -> Vec<AnyElement> {
+	let mut elements = Vec::with_capacity(facts.len() * 2);
+	for (index, fact) in facts.into_iter().enumerate() {
+		if index > 0 {
+			elements.push(
+				div()
+					.text_xs()
+					.text_color(theme::text_muted())
+					.child("·")
+					.into_any_element(),
+			);
+		}
+		elements.push(fact.into_any_element());
+	}
+	elements
+}
+
+fn loudness_facts(loudness: Loudness) -> [Stateful<Div>; 2] {
+	const TOOLTIP: &str = "The loudness of the processed output, as ITU-R BS.1770 measures it. Short-term is the last 3 seconds and momentary the last 400 ms. Streams often aim for -14 to -16 LUFS and voice calls near -20 LUFS";
+	let text = |value: f32| {
+		if value <= SILENT_LOUDNESS {
+			format!("{:>5}", "-inf")
+		} else {
+			format!("{value:>5.1}")
+		}
+	};
+	[
+		fact(
+			"loudness-short-term",
+			format!("Short-term {} LUFS", text(loudness.short_term)),
+			TOOLTIP,
+		),
+		fact(
+			"loudness-momentary",
+			format!("Momentary {} LUFS", text(loudness.momentary)),
+			TOOLTIP,
+		),
+	]
 }
 
 struct SignalPlot {
