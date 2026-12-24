@@ -333,10 +333,24 @@ fn exit(tray_window: HWND) {
 }
 
 fn add_icon(tray_window: HWND) -> windows::core::Result<()> {
+	let icon = visible_icon(tray_window, is_muted())?;
+	// SAFETY: The icon data outlives both calls.
+	unsafe {
+		Shell_NotifyIconW(NIM_ADD, &raw const icon).ok()?;
+		Shell_NotifyIconW(NIM_SETVERSION, &raw const icon).ok()
+	}
+}
+
+/// Windows hides the tooltip after a change that does not ask for it again, so each
+/// call gives the full icon.
+fn visible_icon(
+	tray_window: HWND,
+	is_muted: bool,
+) -> windows::core::Result<NOTIFYICONDATAW> {
 	let mut icon = icon_of(tray_window);
 	icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
 	icon.uCallbackMessage = ICON_MESSAGE;
-	icon.hIcon = load_icon(tray_icon_resource(is_muted()))?;
+	icon.hIcon = load_icon(tray_icon_resource(is_muted))?;
 	let length_before_terminator = icon.szTip.len() - 1;
 	for (target, unit) in icon.szTip[..length_before_terminator]
 		.iter_mut()
@@ -345,11 +359,7 @@ fn add_icon(tray_window: HWND) -> windows::core::Result<()> {
 		*target = unit;
 	}
 	icon.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-	// SAFETY: The icon data outlives both calls.
-	unsafe {
-		Shell_NotifyIconW(NIM_ADD, &raw const icon).ok()?;
-		Shell_NotifyIconW(NIM_SETVERSION, &raw const icon).ok()
-	}
+	Ok(icon)
 }
 
 fn icon_of(tray_window: HWND) -> NOTIFYICONDATAW {
@@ -377,11 +387,8 @@ fn show_mute(tray_window: HWND, main_window: NativeWindow, is_muted: bool) {
 		}
 		state.taskbar.clone()
 	});
-	let mut icon = icon_of(tray_window);
-	icon.uFlags = NIF_ICON;
 	// A failure keeps the previous icon until the next change.
-	if let Ok(handle) = load_icon(tray_icon_resource(is_muted)) {
-		icon.hIcon = handle;
+	if let Ok(icon) = visible_icon(tray_window, is_muted) {
 		// SAFETY: The icon data outlives the call.
 		let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const icon) };
 	}
