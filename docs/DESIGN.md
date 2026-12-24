@@ -136,7 +136,7 @@ The user must never see UI that looks like a default Windows dialog or control. 
 - Draw the title bar in GPUI, with the app name, Processing, Mute, and the window controls. Hide the title bar of Windows. Mark the drag area and the minimize, maximize, and close buttons as window control areas, so that Windows keeps snap layouts and the resize edges.
 - After the window opens, keep every interaction inside the GPUI UI. Do not show Windows message boxes, dialogs, context menus, or tooltips.
 - Build every control, such as a button, a select, a slider, or a switch, from the building blocks in `src/ui/`. Do not use native controls.
-- Only these native surfaces are allowed: the tray icon with its tooltip and its muted badge, the muted badge on the taskbar button, file dialogs, Windows Sound settings when the app opens them as a fallback, and the editor window of a plugin, whose content the plugin draws.
+- Only these native surfaces are allowed: the tray icon with its tooltip and its crossed-out version while muted, the muted badge on the taskbar button, file dialogs, Windows Sound settings when the app opens them as a fallback, and the editor window of a plugin, whose content the plugin draws.
 - The editor window of a plugin opens on the monitor of the window of the app. It passes the scale of its monitor to a VST3 or CLAP editor, and when it moves to a monitor with another scale, it passes the new scale and fits the size of the editor. A VST2 editor reads the scale itself.
 
 ## Building blocks
