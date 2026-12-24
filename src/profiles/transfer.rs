@@ -53,6 +53,12 @@ pub fn export_profiles(profiles: &[NamedProfile]) -> String {
 	serde_json::to_string_pretty(&export).unwrap_or_default()
 }
 
+/// The JSON that [`parse_effects`] takes.
+pub fn export_effect(effect: &ProfileEffect) -> String {
+	// An effect holds only strings, numbers, and booleans, which always serialize.
+	serde_json::to_string_pretty(effect).unwrap_or_default()
+}
+
 pub fn parse_profiles(
 	text: &str,
 	file_name: Option<&str>,

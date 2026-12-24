@@ -6,8 +6,8 @@ use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::plugins::PluginState;
 use mic_processor::profiles::{
 	BuiltInEffect, ImportError, ImportReport, NamedProfile, ParseEffectsError,
-	PluginEffect, Profile, ProfileEffect, ProfileLibrary, export_profiles,
-	parse_effects, parse_profiles,
+	PluginEffect, Profile, ProfileEffect, ProfileLibrary, export_effect,
+	export_profiles, parse_effects, parse_profiles,
 };
 
 use common::TestDirectory;
@@ -176,6 +176,22 @@ fn pasted_effect_without_a_version_reads_as_the_current_version() {
 
 	assert_eq!(parse_effects(without_version), parse_effects(with_version));
 	assert_eq!(parse_effects(with_version).unwrap(), preamp_profile(4.5).effects);
+}
+
+#[test]
+fn copied_effect_pastes_unchanged() {
+	let compressor = EffectState::new(EffectKind::Compressor);
+	compressor.values().set(0, -30.0);
+	let built_in = ProfileEffect::BuiltIn(BuiltInEffect::new(&compressor, true));
+	let plugin = ProfileEffect::Plugin(PluginEffect {
+		is_bypassed: false,
+		path: PathBuf::from(r"C:\Plugins\Reverb.dll"),
+		state: Some(PluginState::Vst2Chunk(vec![1, 2, 3])),
+	});
+
+	for effect in [built_in, plugin] {
+		assert_eq!(parse_effects(&export_effect(&effect)), Ok(vec![effect]));
+	}
 }
 
 #[test]
