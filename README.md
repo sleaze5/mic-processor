@@ -25,7 +25,7 @@ Sleaze's Mic Processor replaces Equalizer APO, LightHost, SoundVolumeView, NirCm
     - Opens the input device in Shared Raw, Shared, or Exclusive mode.
 - **Effect chain:** Nine built-in effects with presets, grouped by purpose, and your own VST2, VST3, and CLAP effect plugins with their editors. Drag to reorder them, and bypass one effect or the whole chain.
 - **Profiles:** Save sets of sound settings and switch between them. Export them as JSON and import them on another computer.
-- **Signal dock:** See the waveform, spectrum, peak, and loudness of the input and the processed output.
+- **Signal view:** See the waveform, spectrum, spectrogram, peak, and loudness of the input and the processed output.
 - **Monitoring:** Listen to the processed signal on headphones with its own volume.
 - **Mute:** Mute from any app, also in a game, with a shortcut. An overlay and the tray icon show the state.
 - **Windows integration:** Set the virtual microphone as the default microphone, freeze device volumes, start with Windows, and run from the tray.

@@ -28,9 +28,10 @@ application:
 
 ## Technology stack
 
-- Language: Rust `1.99.0`, pinned in `rust-toolchain.toml`, edition 2024
+- Language: Rust, edition 2024, at the version that `rust-toolchain.toml` pins
 - Workspace: one package, `mic-processor`, with a library and the binary, and the `xtask` member
-- UI: GPUI `0.2.2`, the official crate of Zed, with no WebView
+- UI: GPUI `0.3`, the official crate of Zed, with no WebView, and `gpui_platform` `0.3`, which starts GPUI on Windows
+- Font and icons of the UI: Geist with its license, and the icons of the project, in `assets/`
 - Audio: `wasapi` `0.28` and `windows` `0.62` for WASAPI streams and Core Audio, `rtrb` for lock-free bounded queues, and `rubato` `5` for resampling
 - Settings: `serde` and `serde_json`
 - Build: `winresource`, which embeds the Windows version resource from `src/metadata.rs` and the icon
