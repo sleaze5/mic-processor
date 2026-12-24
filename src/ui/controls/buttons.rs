@@ -134,18 +134,22 @@ pub fn icon_button(
 	})
 }
 
-pub fn disabled_icon_button(
+/// An icon that opens a menu.
+pub fn icon_menu_button(
 	id: impl Into<ElementId>,
 	icon: Icon,
-	action: &'static str,
-	reason: &'static str,
-) -> Stateful<Div> {
-	icon_button_face(div().id(id), icon)
-		.role(Role::Button)
-		.aria_label(action)
-		.aria_description(reason)
-		.opacity(theme::INACTIVE_OPACITY)
-		.tooltip(text_tooltip(reason))
+	name: &'static str,
+	is_open: bool,
+) -> Control {
+	Control::new(id, Role::Button, name, |button| {
+		icon_button_face(button, icon)
+			.aria_expanded(is_open)
+			.cursor_pointer()
+			.when(is_open, |button| button.bg(theme::row_pressed()))
+			.hover(|button| button.bg(theme::row_pressed()))
+			// It would cover the menu.
+			.when(!is_open, |button| button.tooltip(text_tooltip(name)))
+	})
 }
 
 fn icon_button_face(button: Stateful<Div>, icon_name: Icon) -> Stateful<Div> {

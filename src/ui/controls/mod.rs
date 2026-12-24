@@ -13,9 +13,10 @@ use gpui::{
 use super::theme;
 
 pub use buttons::{
-	button, colored_switch, disabled_control, disabled_icon_button, field_face,
-	icon_button, icon_label_button, icon_option, inactive_option_button, option_button,
-	primary_button, switch, switch_state, text_button, toggle_button, toggle_face,
+	button, colored_switch, disabled_control, field_face, icon_button,
+	icon_label_button, icon_menu_button, icon_option, inactive_option_button,
+	option_button, primary_button, switch, switch_state, text_button, toggle_button,
+	toggle_face,
 };
 pub use layout::{labeled, options_row, property_row, section};
 pub use pointer_area::{DragMove, before_press, follow_drag, measure_bounds};

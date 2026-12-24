@@ -2,7 +2,7 @@
 
 This file gives the core ideas, the design standards, and the conventions of the UI: visual design, interaction, accessibility, and motion. Write UI text as [WRITING.md](./WRITING.md#ui-text) describes. [ARCHITECTURE.md](./ARCHITECTURE.md#modules) says where UI code goes.
 
-The app is a precise tool for people who like to tune their sound. It is black and dark gray, compact, and sharp, its text is white and gray, and green is its only accent. The window works like a workbench: the devices are at the sides, the signal and the chain are in the middle, and every control is in view. It never has the complexity of a DAW, and it copies neither another app nor the default look of Windows.
+The app is a precise tool for people who like to tune their sound. It is black and dark gray, compact, and sharp, its text is white and gray, and green is its only accent. The window works like a workbench: the devices are at the sides, the signal and the chain are in the middle, and each effect is a row that expands to its controls. It never has the complexity of a DAW, and it copies neither another app nor the default look of Windows.
 
 When this file does not cover a case, copy the closest existing pattern in the app. If no pattern fits, follow the description above and the [Design principles](#design-principles), and name the new pattern in the change summary.
 
@@ -12,7 +12,7 @@ Design the interface as one system. Take every value from the theme, and judge e
 
 1. Signal first: The plots and the meters get the strongest contrast after the values that the user sets. Everything else is quieter.
 2. Technical, not decorative: Lines, numbers, and small pictures carry information. Do not add an ornament that only looks technical, a gradient, a glow, or a decorative shadow.
-3. Everything in view: Show every control and every number at once, in short rows, so that the user never searches in tabs or folds. Only the effects that the user can add are in a menu.
+3. Calm at first, complete on demand: Show the state of everything at once, and every control one click away. An effect is a row until the user expands it. Presets, the actions on an effect, and the effects that the user can add are in menus. Show each fact once.
 4. Geometric harmony: Derive each inset, border width, and proportion from adjacent elements. A part inside another one has a smaller radius.
 5. Optical precision: Align to perceived edges and visual weight, not to bounding boxes. Align adjacent text on one baseline. Balance icon size and stroke against adjacent text.
 6. System-wide consistency: Use one spacing scale, type scale, set of color roles, and set of radii. A one-off value is a defect. Give a role the same appearance and behavior everywhere.
@@ -42,7 +42,7 @@ These standards give the scales of the theme and the states of every component. 
 
 ### Color roles
 
-- Surfaces: `window_background` for the window, `field` for a value that the user can change and for an effect in the chain strip, `plot_background` for plots, and `menu_background` for a menu and a tooltip.
+- Surfaces: `window_background` for the window, `field` for a value that the user can change, `plot_background` for plots, and `menu_background` for a menu and a tooltip.
 - Rows: `row_hover`, `row_selected`, and `row_pressed`, each one step lighter.
 - Lines: `separator` between the parts of the window, `field_border` around a field and an option, and `menu_border` around a menu.
 - Text: `text` for content and for what is selected, `text_muted` for a label and for what is not selected, and `text_low` for a unit, a detail, and a value without an effect now.
@@ -55,7 +55,7 @@ These standards give the scales of the theme and the states of every component. 
 - Space with the rem steps of GPUI: 1 for 4 pixels, 1.5 for 6, 2 for 8, 2.5 for 10, and 5 for 20 between columns. The edges of a pane use `PANE_PADDING`.
 - `CONTROL_HEIGHT` is the height of a field, an option, a button, and the target of a switch. Each target is at least 24 by 24 pixels.
 - Use `RADIUS` for a field, a button, and a menu, and `RADIUS_SMALL` for a part inside them. Panes and rows have square corners. Nothing is a circle or a pill.
-- Separate parts with a line of 1 pixel. Do not put a part on a card. Only an effect in the chain strip has a frame, because the user moves it. Only a menu and a tooltip have a shadow, because they lie over other parts.
+- Separate parts with a line of 1 pixel. Do not put a part on a card. Only a menu and a tooltip have a shadow, because they lie over other parts.
 
 ### States
 
@@ -69,16 +69,16 @@ Every interactive building block shows each state that applies to it, in the sam
 - On: `accent` in the frame and the block of the switch, with the block on the right. `danger` replaces it for Mute.
 - Disabled: `INACTIVE_OPACITY` and a help text that says why. It takes no input.
 - Without an effect now: `text_low` for the label and the value, and a gray track. The user can still change it, and its help says when it acts.
-- Off: an effect or a band that is off keeps every control, slightly dimmed.
+- Off: an effect or a band that is off keeps every control, slightly dimmed. The level of an effect that is off is Off.
 - Warning and error: a `notice` with the warning icon and its recovery action, or `toned_text` below the part.
 - Empty: one line that says what is missing and how to add it.
 
 ### Responsive layout
 
-- The window opens at 1540 by 840 pixels times the text size of Windows, a ratio of 11:6, and keeps the ratio when the monitor is smaller.
+- The window opens at 1364 by 744 pixels times the text size of Windows, a ratio of 11:6, and keeps the ratio when the monitor is smaller.
 - From `THREE_COLUMNS_MIN_WIDTH`, the input and the app are in the left pane, and the output, monitoring, the block size, and the latency are in the right pane. From `TWO_COLUMNS_MIN_WIDTH`, one pane holds all of them. Below it, the whole window is one column in the order of the signal.
-- The signals and the chain strip stay above the effects while the window is higher than `FIXED_SIGNALS_MIN_HEIGHT`. Below `FIXED_BARS_MIN_HEIGHT`, the profile bar and the status bar of a window with one column scroll with the content.
-- The parameters of an effect take as many columns as fit. The help area is at the bottom of the left pane, or across the window when it has fewer than 3 columns.
+- The signals and the title of the effects stay above the effects while the window is higher than `FIXED_SIGNALS_MIN_HEIGHT`. Below `FIXED_BARS_MIN_HEIGHT`, the profile bar and the status bar of a window with one column scroll with the content.
+- The parameters of an effect take as many columns as fit, and the level in its row gets shorter in a narrow window. The help area is at the bottom of the left pane, or across the window when it has fewer than 3 columns.
 - The window is at least 560 by 560 pixels times the text size of Windows, but never larger than the monitor allows.
 - Test each change at the minimum size, at the default size, at a wide size, and at 150% and 200% text size of Windows. No text may clip or overlap, and nothing may scroll sideways.
 - Truncate a long name in one line instead of wrapping it into a control, and give the full name in the help area.
@@ -88,7 +88,7 @@ Every interactive building block shows each state that applies to it, in the sam
 - Tab and Shift+Tab move through the controls in visual order. The focus shows only after a key press, and the content scrolls to keep it in view.
 - An action never depends on hover alone. The help area and a tooltip only explain, and the same action has a visible control.
 - An icon-only button names its action in its tooltip.
-- A pointer gesture has a control that does the same: the nodes of the EQ graph have the table of bands, a drag of a number has the arrow keys and typed digits, and a drag of an effect has Move up and Move down.
+- A pointer gesture has a control that does the same: the nodes of the EQ graph have the table of bands, a drag of a number has the arrow keys and typed digits, and a drag of an effect has Move up and Move down in its menu.
 - The tray menu moves with Up and Down and closes with Escape.
 
 ## UI conventions
@@ -105,16 +105,17 @@ Every interactive building block shows each state that applies to it, in the sam
 - The title bar has the name of the app, Processing, Mute with its shortcut, and the window buttons. Its free space moves the window.
 - The profile bar has each profile as a tab and every action on the selected one. A form opens in a row below it. Never open a dialog.
 - The signals are a plot between the level meters of the mixed input and the processed output.
-- The chain strip shows the effects in their order, each with its icon, its switch, and its output level. A click shows its controls below.
+- The effects are rows in their order. A click on a row expands or collapses it, and Expand all shows the controls of every effect. When the window opens, only the first effect is expanded.
 - One menu, Add effect, adds a built-in effect, a plugin, or a copied effect. Each option has its icon, one line about what it does, and its category.
 - The status bar has the state of the route, the dropouts, the processor usage, and the periods of the devices.
 - The help area explains the control under the pointer or with the keyboard focus: what it does, its range, its default, and its key in a file. It never holds the only copy of a warning.
 
 ### Effects
 
-- Give each effect a header with its grip, its position, its icon, its name, its switch, its presets, Move up, Move down, Copy, Reset, and Remove. A button that cannot act now is disabled and keeps its place.
+- Give each effect a row with its grip, its icon, its name, its output level, its switch, and its menu, in the same columns for every effect. The menu has Move up, Move down, Copy effect, Reset effect, and Remove effect. An action that cannot act now is disabled and says why.
+- An expanded effect also shows its preset in the row. The select shows Custom when the values match no preset.
 - Show every parameter that a built-in effect has. Put the parameters that act on the same thing in one group, with the same group names and order in every effect: Curve or Level, Timing, Detection, Output.
-- Show the meters and the graph of an effect to the left of its parameters.
+- Show the graph of an effect to the left of its parameters, with its meters below the graph. Without a graph, the meters are above the parameters.
 - The Parametric EQ shows its response with a node for each band, and a table with one row for each band and every value in it.
 - A plugin shows its format, its full path, Open editor when it has an editor, and a field with the text of the plugin for each of its first 128 parameters. Its editor shows the rest. A plugin that does not load shows why, with Try again.
 
@@ -150,16 +151,16 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/assets.rs`: the font Geist and the icons of the effects, the EQ shapes, and the actions, from `assets/`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with its role and name for screen readers, its help, keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
 - `src/ui/help.rs`: the help area, `Help` with the text of a control, and `Explained` for a readout that only explains itself.
-- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `disabled_icon_button`, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `toggle_button` for a held state such as Freeze, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section`, `property_row` and `labeled` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `icon_menu_button` for an icon that opens a menu, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `toggle_button` for a held state such as Freeze, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section`, `property_row` and `labeled` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
 - `src/ui/title_bar.rs`: the name of the app, Processing, Mute with its shortcut, and the window buttons.
 - `src/ui/profile_bar.rs`: the tabs of the profiles and their actions.
 - `src/ui/profile_forms.rs`: the forms that rename, reset, delete, import, and export profiles.
 - `src/ui/status_bar.rs`: the state of the route, the underruns and overruns, the processing load, the processor usage, the periods of the devices, and the notices above the panes.
 - `src/ui/signal_view.rs`: the waveform, the spectrum, or the spectrogram between the level meters of the mixed input and the processed output, with the switch between them, the Mixed input switch, the signal tap of the spectrogram, and the loudness.
-- `src/ui/chain_strip.rs`: the effects as nodes in their order, the Add effect menu, and the list of the effects with their controls.
-- `src/ui/effect_section.rs`: one effect with its header, meters, graph, and parameters.
-- `src/ui/effect_meters.rs`: the levels of an effect, and its gain reduction, voice probability, SNR, gain, or loudness, with the state of a model that loads, fails, or comes late.
-- `src/ui/effect_drag.rs`: the grip of an effect, the preview while the user drags it, and the line where it lands, in the strip and in the list.
+- `src/ui/effect_list.rs`: the title of the effects with Expand all and the Add effect menu, the list of the effects, and which of them are expanded.
+- `src/ui/effect_section.rs`: one effect with its row, its preset, the menu of its actions, and its meters, graph, and parameters while it is expanded.
+- `src/ui/effect_meters.rs`: the output level in the row of an effect, and its gain reduction, voice probability, SNR, gain, or loudness, with the state of a model that loads, fails, or comes late.
+- `src/ui/effect_drag.rs`: the preview of an effect while the user drags it, and the line where it lands.
 - `src/ui/parameter_controls.rs`: the parameters of a built-in effect in groups, the help of each one, and the status of a parameter that depends on another setting.
 - `src/ui/value_field.rs`: the field of a number, with drag, arrow keys, typing, and Reset.
 - `src/ui/text_field.rs`: a field for one line of text, such as the name of a profile.
@@ -218,7 +219,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 Review the full window, then each component in each state, at the real window size and then in a 2× screenshot.
 
-- [ ] The window looks like a precise tool, every control is in view, and every part reads as one system with no DAW-style complexity.
+- [ ] The window looks like a precise tool, the state of everything is in view, every control is at most one click away, and every part reads as one system with no DAW-style complexity.
 - [ ] All values come from the theme module. A new pattern has a name and a reason.
 - [ ] The change follows the [UI conventions](#ui-conventions). Edges share axes, and adjacent text shares a baseline.
 - [ ] Waveforms, meters, and statuses show the real state of the engine. Nothing shows simulated data.

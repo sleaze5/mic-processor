@@ -1,9 +1,9 @@
 mod app_settings;
 mod assets;
-mod chain_strip;
 mod channel_mix;
 mod controls;
 mod effect_drag;
+mod effect_list;
 mod effect_meters;
 mod effect_section;
 mod equalizer_graph;
@@ -39,7 +39,7 @@ mod value_field;
 mod waveform;
 mod windows_microphone;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -91,9 +91,9 @@ const BACKGROUND_FRAME_INTERVAL: Duration = Duration::from_millis(30);
 /// Digits that change on every frame are hard to read, and slow to draw.
 const SHOWN_VALUES_INTERVAL: Duration = Duration::from_millis(100);
 
-/// 11:6, which shows both panes beside a wide chain. The window grows with the text
+/// 11:6, which shows both panes beside the effects. The window grows with the text
 /// size of Windows.
-const WINDOW_SIZE: Size<Pixels> = size(px(1540.0), px(840.0));
+const WINDOW_SIZE: Size<Pixels> = size(px(1364.0), px(744.0));
 const MIN_WINDOW_SIZE: Size<Pixels> = size(px(560.0), px(560.0));
 
 pub fn run() {
@@ -188,6 +188,8 @@ enum SelectId {
 	VirtualMicrophone,
 	Monitor,
 	AddEffect,
+	Preset(EffectKey),
+	EffectActions(EffectKey),
 }
 
 /// What the refresh loop does outside the update of the main window.
@@ -225,10 +227,11 @@ struct MainWindow {
 	left_scroll: ScrollHandle,
 	center_scroll: ScrollHandle,
 	right_scroll: ScrollHandle,
-	strip_scroll: ScrollHandle,
 	drop_gap: Option<DropGap>,
-	/// The effect that the user chose in the strip, until they scroll.
-	current_effect: Option<EffectKey>,
+	/// The effects that show their controls. `None` until the window shows the chain.
+	expanded_effects: Option<HashSet<EffectKey>>,
+	/// The user expanded all effects, so the effects of another profile are too.
+	expands_every_effect: bool,
 	/// Waits until the layout gives the effect its place.
 	effect_to_show: Option<EffectKey>,
 	effect_bounds: HashMap<EffectKey, MeasuredBounds>,
@@ -264,14 +267,13 @@ impl MainWindow {
 			});
 		}
 		window.set_rem_size(px(theme::BASE_TEXT_SIZE * windows_text_scale()));
-		let scrolls: [ScrollHandle; 5] = std::array::from_fn(|_| ScrollHandle::new());
+		let scrolls: [ScrollHandle; 4] = std::array::from_fn(|_| ScrollHandle::new());
 		cx.set_global(KeyboardNavigation::new(
 			Window::window_handle(window),
 			scrolls.to_vec(),
 		));
 		cx.set_global(HelpArea::default());
-		let [profile_scroll, left_scroll, center_scroll, right_scroll, strip_scroll] =
-			scrolls;
+		let [profile_scroll, left_scroll, center_scroll, right_scroll] = scrolls;
 		let mut main_window = Self {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 2],
@@ -293,9 +295,9 @@ impl MainWindow {
 			left_scroll,
 			center_scroll,
 			right_scroll,
-			strip_scroll,
 			drop_gap: None,
-			current_effect: None,
+			expanded_effects: None,
+			expands_every_effect: false,
 			effect_to_show: None,
 			effect_bounds: HashMap::new(),
 			graph_bounds: HashMap::new(),
@@ -548,6 +550,9 @@ impl MainWindow {
 
 	fn forget_effect(&mut self, key: EffectKey) {
 		self.still_parts.forget_effect(key);
+		if let Some(expanded) = &mut self.expanded_effects {
+			expanded.remove(&key);
+		}
 		self.effect_bounds.remove(&key);
 		self.graph_bounds.remove(&key);
 		self.graph_ranges.remove(&key);
@@ -560,7 +565,7 @@ impl MainWindow {
 		self.forget_values();
 		self.profile_form = None;
 		self.dragged_band = None;
-		self.current_effect = None;
+		self.expanded_effects = None;
 		self.effect_to_show = None;
 		self.still_parts.forget_effects();
 		self.effect_bounds.clear();

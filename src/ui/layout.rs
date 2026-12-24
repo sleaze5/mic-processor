@@ -22,7 +22,7 @@ enum Columns {
 #[derive(Clone, Copy)]
 pub(super) struct WindowLayout {
 	columns: Columns,
-	/// The signals and the chain strip stay above the effects.
+	/// The signals and the bar of the effects stay above the effects.
 	are_signals_fixed: bool,
 	/// The profile bar, the help, and the status bar stay at the edges.
 	are_bars_fixed: bool,
@@ -63,7 +63,7 @@ impl WindowLayout {
 }
 
 impl MainWindow {
-	/// The signals, the chain, and the effects between the panes.
+	/// The signals and the effects between the panes.
 	fn render_center(
 		&mut self,
 		layout: WindowLayout,
@@ -72,24 +72,22 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Div {
 		let signals = self.render_signals(cx);
-		let strip = self.render_chain_strip(views, window, cx);
+		let bar = self.render_effects_bar(views, window, cx);
 		let effects = self.render_effects(views, layout.effect_width, window, cx);
 		let center = div().flex().flex_1().flex_col().min_w_0().h_full();
 		if layout.are_signals_fixed {
-			center.child(signals).child(strip).child(self.render_scroll(effects, cx))
+			center.child(signals).child(bar).child(self.render_scroll(effects, cx))
 		} else {
 			let content =
-				div().flex().flex_col().child(signals).child(strip).child(effects);
+				div().flex().flex_col().child(signals).child(bar).child(effects);
 			center.child(self.render_scroll(content, cx))
 		}
 	}
 
-	/// The scroll area with the effects. Scrolling makes the effect at its top the
-	/// current one.
+	/// The scroll area with the effects. Scrolling cancels the scroll to an effect.
 	fn render_scroll(&self, content: Div, cx: &Context<Self>) -> Div {
 		scroll_area("effects", &self.center_scroll, content).on_scroll(cx.listener(
 			|main_window, _, _, _| {
-				main_window.current_effect = None;
 				main_window.effect_to_show = None;
 			},
 		))
@@ -113,7 +111,7 @@ impl MainWindow {
 			.child(self.render_signals(cx))
 			.child(self.still(StillPart::Input, cx))
 			.child(self.still(StillPart::ChannelMix, cx))
-			.child(self.render_chain_strip(views, window, cx))
+			.child(self.render_effects_bar(views, window, cx))
 			.child(self.render_effects(views, layout.effect_width, window, cx))
 			.child(self.still(StillPart::Output, cx))
 			.child(self.still(StillPart::Monitoring, cx))
@@ -262,6 +260,7 @@ impl Render for MainWindow {
 		});
 		let layout = WindowLayout::of(window);
 		let views = self.effect_views();
+		self.expand_new_chain(&views);
 		let body = if layout.columns == Columns::One {
 			self.render_narrow(layout, &views, window, cx)
 		} else {

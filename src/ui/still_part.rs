@@ -26,14 +26,17 @@ pub(super) enum StillPart {
 	BlockSize,
 	Latency,
 	AppSettings,
-	EffectHeader(EffectKey),
+	EffectTitle(EffectKey),
+	EffectActions(EffectKey),
 	EffectControls(EffectKey),
 }
 
 impl StillPart {
 	fn effect(self) -> Option<EffectKey> {
 		match self {
-			Self::EffectHeader(key) | Self::EffectControls(key) => Some(key),
+			Self::EffectTitle(key)
+			| Self::EffectActions(key)
+			| Self::EffectControls(key) => Some(key),
 			_ => None,
 		}
 	}
@@ -177,9 +180,12 @@ impl MainWindow {
 			StillPart::BlockSize => self.render_block_size(cx),
 			StillPart::Latency => self.render_latency(),
 			StillPart::AppSettings => self.render_app_settings(cx),
-			StillPart::EffectHeader(key) => self
+			StillPart::EffectTitle(key) => self
 				.effect_view(key)
-				.map_or_else(div, |view| Self::render_effect_header(&view, cx)),
+				.map_or_else(div, |view| self.render_effect_title(&view, window, cx)),
+			StillPart::EffectActions(key) => self
+				.effect_view(key)
+				.map_or_else(div, |view| self.render_effect_actions(&view, window, cx)),
 			StillPart::EffectControls(key) => {
 				let width = WindowLayout::of(window).effect_width;
 				self.effect_view(key).map_or_else(div, |view| {

@@ -39,8 +39,8 @@ pub const PANE_PADDING: Rems = at_full_size(14.0);
 /// The panes and a useful chain fit side by side.
 pub const THREE_COLUMNS_MIN_WIDTH: Rems = at_full_size(1200.0);
 pub const TWO_COLUMNS_MIN_WIDTH: Rems = at_full_size(840.0);
-/// The signals and the chain strip keep their place above the effects.
-pub const FIXED_SIGNALS_MIN_HEIGHT: Rems = at_full_size(720.0);
+/// The signals keep their place above the effects.
+pub const FIXED_SIGNALS_MIN_HEIGHT: Rems = at_full_size(640.0);
 /// In a lower window, the bars scroll with the content.
 pub const FIXED_BARS_MIN_HEIGHT: Rems = at_full_size(480.0);
 pub const HELP_AREA_HEIGHT: Rems = at_full_size(176.0);
@@ -94,22 +94,23 @@ pub const CURVE_WIDTH: Pixels = px(2.0);
 pub const CURVE_STEP: Pixels = px(2.0);
 pub const CURVE_MARK_SIZE: Pixels = px(8.0);
 
-pub const CHAIN_NODE_MIN_WIDTH: Rems = at_full_size(136.0);
-pub const CHAIN_NODE_MAX_WIDTH: Rems = at_full_size(260.0);
-pub const CHAIN_NODE_HEIGHT: Rems = at_full_size(48.0);
-pub const CHAIN_NODE_PADDING: Rems = at_full_size(5.0);
-/// Three rows of nodes. The strip scrolls when there are more.
-pub const CHAIN_STRIP_MAX_HEIGHT: Rems = at_full_size(156.0);
-pub const CHAIN_LINE_WIDTH: Rems = at_full_size(12.0);
 pub const LATENCY_BAR_HEIGHT: Rems = at_full_size(8.0);
 pub const BAR_HEIGHT: Pixels = px(4.0);
 pub const BAR_MARK_WIDTH: Pixels = px(2.0);
 pub const DROP_LINE_WIDTH: Pixels = px(2.0);
 
 pub const EFFECT_HEADER_HEIGHT: Rems = at_full_size(40.0);
-pub const EFFECT_NUMBER_WIDTH: Rems = at_full_size(14.0);
-pub const EFFECT_GRAPH_SIZE: Rems = at_full_size(196.0);
-pub const EFFECT_CURVE_HEIGHT: Rems = at_full_size(150.0);
+/// The level of every effect is at the same place, and so is its switch.
+pub const EFFECT_LEVEL_WIDTH: Rems = at_full_size(140.0);
+pub const EFFECT_NARROW_LEVEL_WIDTH: Rems = at_full_size(72.0);
+/// The row of an effect has space for the wide level bar.
+pub const EFFECT_WIDE_ROW_MIN_WIDTH: Rems = at_full_size(640.0);
+pub const EFFECT_TITLE_MIN_WIDTH: Rems = at_full_size(250.0);
+/// The switch and the menu of the actions.
+pub const EFFECT_ACTIONS_WIDTH: Rems = at_full_size(64.0);
+pub const PRESET_WIDTH: Rems = at_full_size(136.0);
+pub const EFFECT_GRAPH_SIZE: Rems = at_full_size(168.0);
+pub const EFFECT_CURVE_HEIGHT: Rems = at_full_size(136.0);
 pub const EFFECT_GAP: Rems = at_full_size(20.0);
 pub const EFFECT_COLUMN_MIN_WIDTH: Rems = at_full_size(256.0);
 pub const PARAMETER_LABEL_WIDTH: Rems = at_full_size(146.0);
@@ -122,17 +123,17 @@ pub const HALF_ROW: DefiniteLength = DefiniteLength::Fraction(0.485);
 pub const EQUALIZER_HEIGHT: Rems = at_full_size(184.0);
 pub const EQUALIZER_NODE_SIZE: Rems = at_full_size(18.0);
 /// Every value of a band fits in one row.
-pub const EQUALIZER_ROW_MIN_WIDTH: Rems = at_full_size(804.0);
-pub const BAND_GAP: Rems = at_full_size(8.0);
+pub const EQUALIZER_ROW_MIN_WIDTH: Rems = at_full_size(742.0);
+pub const BAND_GAP: Rems = at_full_size(6.0);
 pub const BAND_NUMBER_WIDTH: Rems = at_full_size(16.0);
-pub const BAND_SWITCH_WIDTH: Rems = at_full_size(28.0);
+pub const BAND_SWITCH_WIDTH: Rems = at_full_size(26.0);
 /// Seven icons in one frame.
 pub const BAND_TYPES_WIDTH: Rems = at_full_size(184.0);
-pub const BAND_FREQUENCY_WIDTH: Rems = at_full_size(96.0);
-pub const BAND_GAIN_WIDTH: Rems = at_full_size(80.0);
+pub const BAND_FREQUENCY_WIDTH: Rems = at_full_size(84.0);
+pub const BAND_GAIN_WIDTH: Rems = at_full_size(72.0);
 pub const BAND_UNIT_WIDTH: Rems = at_full_size(98.0);
-pub const BAND_WIDTH_WIDTH: Rems = at_full_size(88.0);
-pub const BAND_SLOPE_WIDTH: Rems = at_full_size(132.0);
+pub const BAND_WIDTH_WIDTH: Rems = at_full_size(64.0);
+pub const BAND_SLOPE_WIDTH: Rems = at_full_size(124.0);
 pub const OUTPUT_GAIN_WIDTH: Rems = at_full_size(300.0);
 
 pub fn window_background() -> Rgba {
