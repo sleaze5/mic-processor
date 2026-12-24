@@ -176,7 +176,7 @@ impl MainWindow {
 			)
 		};
 		row.child(state).child(
-			button("set-default-microphone", "Set as default")
+			button("set-default-microphone", "Set as default microphone")
 				.help(Help::new(
 					"Default microphone",
 					"Makes the virtual microphone the default microphone of Windows for every role. Apps that record the default microphone then record the processed signal.",
