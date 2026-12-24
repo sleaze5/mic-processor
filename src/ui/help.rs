@@ -142,7 +142,8 @@ pub fn explain(
 pub fn help_at_control(help: Help) -> impl IntoElement {
 	canvas(
 		move |control, window, cx| {
-			let mut tooltip = help.render_box(true).into_any_element();
+			// The root of a layout gets its height before its text wraps.
+			let mut tooltip = div().child(help.render_box(true)).into_any_element();
 			let size = tooltip.layout_as_root(AvailableSpace::min_size(), window, cx);
 			let origin = tooltip_origin(control, size, window.viewport_size());
 			window.defer_draw(tooltip, origin, TOOLTIP_PRIORITY, None);
