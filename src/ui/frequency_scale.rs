@@ -26,6 +26,6 @@ pub fn paint_frequency_lines(
 			),
 			size: size(theme::LINE_WIDTH, bounds.size.height),
 		};
-		window.paint_quad(fill(line, theme::border()));
+		window.paint_quad(fill(line, theme::plot_line()));
 	}
 }

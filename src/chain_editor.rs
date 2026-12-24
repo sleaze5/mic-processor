@@ -27,6 +27,20 @@ pub struct ChainedEffect {
 	id_in_chain: Option<EffectId>,
 }
 
+impl ChainedEffect {
+	/// The effect as a profile stores it.
+	pub fn to_saved(&self) -> ProfileEffect {
+		match &self.source {
+			EffectSource::BuiltIn(state) => {
+				ProfileEffect::BuiltIn(BuiltInEffect::new(state, self.is_bypassed))
+			},
+			EffectSource::Plugin(plugin) => {
+				ProfileEffect::Plugin(plugin.to_saved(self.is_bypassed))
+			},
+		}
+	}
+}
+
 pub enum EffectSource {
 	BuiltIn(EffectState),
 	Plugin(ChainedPlugin),
@@ -137,18 +151,7 @@ impl ChainEditor {
 
 	pub fn profile(&self) -> Profile {
 		Profile {
-			effects: self
-				.effects
-				.iter()
-				.map(|effect| match &effect.source {
-					EffectSource::BuiltIn(state) => ProfileEffect::BuiltIn(
-						BuiltInEffect::new(state, effect.is_bypassed),
-					),
-					EffectSource::Plugin(plugin) => {
-						ProfileEffect::Plugin(plugin.to_saved(effect.is_bypassed))
-					},
-				})
-				.collect(),
+			effects: self.effects.iter().map(ChainedEffect::to_saved).collect(),
 			channel_mix: None,
 		}
 	}

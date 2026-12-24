@@ -3,7 +3,7 @@ use gpui::{
 	relative, size,
 };
 
-use super::controls::plot_label;
+use super::controls::small_text;
 use super::theme;
 
 pub struct AxisLabel {
@@ -44,7 +44,7 @@ impl PlotPointer {
 
 /// The labels of the vertical axis, right-aligned in the gutter left of a plot.
 pub fn vertical_axis(labels: Vec<AxisLabel>) -> Div {
-	let half_height = theme::METER_LABEL_SIZE / 2.0;
+	let half_height = theme::TEXT_AXIS / 2.0;
 	div().relative().size_full().children(labels.into_iter().map(|label| {
 		let text = axis_text(label.text).absolute().right_0();
 		if label.fraction <= 0.0 {
@@ -59,33 +59,31 @@ pub fn vertical_axis(labels: Vec<AxisLabel>) -> Div {
 
 /// The labels of the horizontal axis below a plot.
 pub fn horizontal_axis(labels: Vec<AxisLabel>) -> Div {
-	div().relative().h(theme::METER_LABEL_SIZE).children(labels.into_iter().map(
-		|label| {
-			let text = axis_text(label.text).absolute();
-			if label.fraction <= 0.0 {
-				text.left_0()
-			} else if label.fraction >= 1.0 {
-				text.right_0()
-			} else {
-				div()
-					.absolute()
-					.flex()
-					.justify_center()
-					.w(theme::METER_LABEL_WIDTH)
-					.left(relative(label.fraction))
-					.ml(-theme::METER_LABEL_WIDTH / 2.0)
-					.child(text.relative())
-			}
-		},
-	))
+	div().relative().h(theme::TEXT_AXIS).children(labels.into_iter().map(|label| {
+		let text = axis_text(label.text).absolute();
+		if label.fraction <= 0.0 {
+			text.left_0()
+		} else if label.fraction >= 1.0 {
+			text.right_0()
+		} else {
+			div()
+				.absolute()
+				.flex()
+				.justify_center()
+				.w(theme::PLOT_LABEL_WIDTH)
+				.left(relative(label.fraction))
+				.ml(-theme::PLOT_LABEL_WIDTH / 2.0)
+				.child(text.relative())
+		}
+	}))
 }
 
 pub fn axis_text(text: impl Into<SharedString>) -> Div {
 	div()
 		.whitespace_nowrap()
-		.text_size(theme::METER_LABEL_SIZE)
-		.line_height(theme::METER_LABEL_SIZE)
-		.text_color(theme::text_muted())
+		.text_size(theme::TEXT_AXIS)
+		.line_height(theme::TEXT_AXIS)
+		.text_color(theme::text_low())
 		.child(text.into())
 }
 
@@ -112,7 +110,7 @@ pub fn paint_time_lines(
 			origin: point(bounds.left() + bounds.size.width * fraction, bounds.top()),
 			size: size(theme::LINE_WIDTH, bounds.size.height),
 		};
-		window.paint_quad(fill(line, theme::border()));
+		window.paint_quad(fill(line, theme::plot_line()));
 	}
 }
 
@@ -148,7 +146,7 @@ pub fn pointer_marker(
 		.h_full()
 		.left(relative(pointer.x))
 		.w(theme::LINE_WIDTH)
-		.bg(theme::text_faint());
+		.bg(theme::plot_pointer());
 	let horizontal_line = has_horizontal_line.then(|| {
 		div()
 			.absolute()
@@ -156,12 +154,16 @@ pub fn pointer_marker(
 			.w_full()
 			.top(relative(pointer.y))
 			.h(theme::LINE_WIDTH)
-			.bg(theme::text_faint())
+			.bg(theme::plot_pointer())
 	});
-	let label = plot_label(readout)
+	let label = small_text(readout)
+		.absolute()
 		.top_1()
-		.font_family(theme::MONOSPACE_FONT)
-		.text_color(theme::text());
+		.px_1p5()
+		.py_0p5()
+		.rounded(theme::RADIUS_SMALL)
+		.whitespace_nowrap()
+		.bg(theme::plot_label_background());
 	let label = if pointer.x < 0.5 {
 		label.left(relative(pointer.x)).ml_1()
 	} else {

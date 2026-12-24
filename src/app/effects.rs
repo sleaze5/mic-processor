@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use mic_processor::dsp::{EffectKind, EffectState};
 use mic_processor::engine::{ChainController, ChainError};
 use mic_processor::plugins::Plugin;
-use mic_processor::profiles::parse_effects;
+use mic_processor::profiles::{export_effect, parse_effects};
 
 use super::RouteController;
 use crate::chain_editor::{ChainEditor, ChainedEffect, EffectKey, EffectSource};
@@ -49,6 +49,12 @@ impl RouteController {
 		keys
 	}
 
+	/// The effect as JSON, which [`Self::paste_effects`] takes.
+	pub fn export_effect(&self, key: EffectKey) -> Option<String> {
+		let effect = self.chain_editor.find(key)?;
+		Some(export_effect(&effect.to_saved()))
+	}
+
 	/// Adds the VST2, VST3, or CLAP plugin at `path` to the end of the chain.
 	pub fn add_plugin(&mut self, path: &Path) -> Option<EffectKey> {
 		let plugin = match Plugin::load(path, None) {
@@ -71,6 +77,19 @@ impl RouteController {
 	pub fn reload_plugin(&mut self, key: EffectKey) {
 		let outcome = self.edit_chain(|editor, chain| editor.reload_plugin(key, chain));
 		self.finish_chain_edit(outcome);
+	}
+
+	pub fn plugin_parameter(&self, key: EffectKey, index: usize) -> Option<f32> {
+		let plugin = self.plugin(key)?;
+		(index < plugin.parameters().len()).then(|| plugin.parameter_value(index))
+	}
+
+	pub fn plugin_parameter_default(
+		&self,
+		key: EffectKey,
+		index: usize,
+	) -> Option<f32> {
+		Some(self.plugin(key)?.parameters().get(index)?.default)
 	}
 
 	pub fn set_plugin_parameter(

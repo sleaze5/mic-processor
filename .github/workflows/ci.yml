@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "assets/**", "LICENSE", ".gitignore", ".editorconfig"]
+    paths-ignore: ["**.md", "docs/**", "assets/icon.png", "LICENSE", ".gitignore", ".editorconfig"]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -40,7 +40,7 @@ jobs:
           code=true
           if [ -n "$PR" ]; then
             files=$(gh api "repos/$REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')
-            if ! grep -qvE '\.md$|^docs/|^assets/|^LICENSE$|^\.gitignore$|^\.editorconfig$' <<< "$files"; then
+            if ! grep -qvE '\.md$|^docs/|^assets/icon\.png$|^LICENSE$|^\.gitignore$|^\.editorconfig$' <<< "$files"; then
               code=false
             fi
           fi

@@ -1,9 +1,9 @@
 use std::ops::Range;
 
 use gpui::{
-	Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-	FocusHandle, KeyDownEvent, Pixels, Point, Render, SharedString, UTF16Selection,
-	Window, canvas, div, prelude::*,
+	Bounds, Context, Div, ElementInputHandler, Entity, EntityInputHandler,
+	EventEmitter, FocusHandle, KeyDownEvent, Pixels, Point, Render, Role, SharedString,
+	UTF16Selection, Window, canvas, div, prelude::*,
 };
 
 use super::theme;
@@ -14,6 +14,7 @@ pub enum TextFieldEvent {
 }
 
 pub struct TextField {
+	label: &'static str,
 	text: String,
 	focus: FocusHandle,
 	is_replacing: bool,
@@ -23,10 +24,15 @@ pub struct TextField {
 impl EventEmitter<TextFieldEvent> for TextField {}
 
 impl TextField {
-	pub fn new(text: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+	pub fn new(
+		label: &'static str,
+		text: String,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) -> Self {
 		let focus = cx.focus_handle().tab_stop(true);
-		window.focus(&focus);
-		Self { text, focus, is_replacing: true, marked_length: 0 }
+		window.focus(&focus, cx);
+		Self { label, text, focus, is_replacing: true, marked_length: 0 }
 	}
 
 	pub fn text(&self) -> &str {
@@ -186,10 +192,11 @@ impl Render for TextField {
 			.left_0()
 			.size_full()
 		};
-		let border_color =
-			if is_focused { theme::accent() } else { theme::control_border() };
 		div()
 			.id("text-field")
+			.role(Role::TextInput)
+			.aria_label(self.label)
+			.aria_value(self.text.clone())
 			.relative()
 			.track_focus(&self.focus)
 			.on_key_down(cx.listener(Self::follow_key))
@@ -198,21 +205,29 @@ impl Render for TextField {
 			.w_full()
 			.h(theme::CONTROL_HEIGHT)
 			.px_2()
-			.rounded(theme::RADIUS)
 			.border_1()
-			.border_color(border_color)
-			.bg(theme::control())
+			.border_color(if is_focused {
+				theme::accent()
+			} else {
+				theme::field_border()
+			})
+			.rounded(theme::RADIUS)
+			.bg(theme::field())
 			.overflow_hidden()
 			.cursor_text()
-			.text_xs()
 			.child(input)
 			.child(
 				div()
 					.when(self.is_replacing && is_focused, |text| {
-						text.bg(theme::accent_fill())
+						text.bg(theme::accent_surface())
 					})
 					.child(text),
 			)
-			.when(is_focused, |field| field.child("|"))
+			.when(is_focused, |field| field.child(caret()))
 	}
+}
+
+/// The end of the text that the user types.
+pub fn caret() -> Div {
+	div().flex_none().w(theme::CARET_WIDTH).h(theme::ICON_SIZE).bg(theme::text())
 }

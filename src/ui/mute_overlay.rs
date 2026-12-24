@@ -1,11 +1,13 @@
 use std::time::Duration;
 
 use gpui::{
-	App, Context, SharedString, TitlebarOptions, Window, WindowHandle, WindowKind,
+	App, AsyncApp, Context, TitlebarOptions, Window, WindowHandle, WindowKind,
 	WindowOptions, div, prelude::*, px,
 };
 
-use super::{icons, native_window, theme, windows_text_scale};
+use super::assets::Icon;
+use super::controls::icon;
+use super::{native_window, theme, windows_text_scale};
 
 const SHOWN_FOR: Duration = Duration::from_millis(1200);
 /// A change while the overlay shows hides it this long first, so that the change
@@ -14,17 +16,18 @@ const REPLACE_GAP: Duration = Duration::from_millis(80);
 
 /// Shows the new mute state centered, three quarters down the screen, above games
 /// in a window or borderless.
-pub fn show(
+pub async fn show(
 	previous: Option<WindowHandle<MuteOverlay>>,
 	is_muted: bool,
-	icon_font: SharedString,
-	cx: &mut App,
+	cx: &mut AsyncApp,
 ) -> Option<WindowHandle<MuteOverlay>> {
-	let reused = previous.filter(|overlay| {
+	let show_in = |overlay: WindowHandle<MuteOverlay>, cx: &mut App| {
 		overlay
 			.update(cx, |overlay, window, cx| overlay.show(is_muted, window, cx))
 			.is_ok()
-	});
+			.then_some(overlay)
+	};
+	let reused = previous.and_then(|overlay| cx.update(|cx| show_in(overlay, cx)));
 	if reused.is_some() {
 		return reused;
 	}
@@ -37,20 +40,17 @@ pub fn show(
 		..WindowOptions::default()
 	};
 	let overlay = cx
-		.open_window(options, |window, cx| {
+		.open_window(options, move |window, cx| {
 			window.set_rem_size(px(theme::BASE_TEXT_SIZE * windows_text_scale()));
-			cx.new(|_| MuteOverlay { is_muted, icon_font, shown_count: 0 })
+			cx.new(|_| MuteOverlay { is_muted, shown_count: 0 })
 		})
+		.await
 		.ok()?;
-	// The overlay was just opened.
-	let _ =
-		overlay.update(cx, |overlay, window, cx| overlay.show(is_muted, window, cx));
-	Some(overlay)
+	cx.update(|cx| show_in(overlay, cx))
 }
 
 pub struct MuteOverlay {
 	is_muted: bool,
-	icon_font: SharedString,
 	/// Only the timer of the latest show hides the overlay.
 	shown_count: u32,
 }
@@ -67,8 +67,8 @@ impl MuteOverlay {
 			return;
 		};
 		let rem_size = window.rem_size();
-		let width = f32::from(theme::MUTE_OVERLAY_WIDTH.to_pixels(rem_size).ceil());
-		let height = f32::from(theme::MUTE_OVERLAY_HEIGHT.to_pixels(rem_size).ceil());
+		let width = f32::from(theme::mute_overlay::WIDTH.to_pixels(rem_size).ceil());
+		let height = f32::from(theme::mute_overlay::HEIGHT.to_pixels(rem_size).ceil());
 		let was_visible = handle.is_visible();
 		if was_visible {
 			handle.hide();
@@ -85,6 +85,8 @@ impl MuteOverlay {
 				}
 			}
 			handle.show_overlay(width as i16, height as i16);
+			// A hidden window does not draw, so its first frame comes now.
+			let _ = this.update(cx, |_, cx| cx.notify());
 			cx.background_executor().timer(SHOWN_FOR).await;
 			let is_latest =
 				this.read_with(cx, |overlay, _| overlay.shown_count == shown_count);
@@ -98,30 +100,25 @@ impl MuteOverlay {
 
 impl Render for MuteOverlay {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-		let (glyph, color, text) = if self.is_muted {
-			(icons::MICROPHONE_OFF, theme::danger(), "Muted")
+		let (icon_name, color, text) = if self.is_muted {
+			(Icon::MicrophoneOff, theme::danger(), "Muted")
 		} else {
-			(icons::MICROPHONE, theme::text(), "Unmuted")
+			(Icon::Microphone, theme::accent(), "Unmuted")
 		};
 		div()
 			.size_full()
 			.flex()
 			.items_center()
 			.justify_center()
-			.gap_2()
-			.rounded(theme::RADIUS)
+			.gap_2p5()
 			.border_1()
-			.border_color(theme::control_border())
-			.bg(theme::surface())
-			.text_sm()
+			.border_color(theme::menu_border())
+			.bg(theme::menu_background())
+			.font_family(theme::FONT)
+			.font_weight(theme::WEIGHT_STRONG)
+			.text_size(theme::TEXT_BODY)
 			.text_color(theme::text())
-			.child(
-				div()
-					.font_family(self.icon_font.clone())
-					.text_size(theme::MUTE_OVERLAY_ICON_SIZE)
-					.text_color(color)
-					.child(glyph),
-			)
+			.child(icon(icon_name, theme::mute_overlay::ICON_SIZE, color))
 			.child(text)
 	}
 }

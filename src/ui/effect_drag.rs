@@ -1,119 +1,144 @@
 use gpui::{
-	Context, Div, DragMoveEvent, IntoElement, Render, SharedString, Window, div,
-	prelude::*,
+	Context, Div, DragMoveEvent, IntoElement, Render, SharedString, Stateful, Window,
+	div, prelude::*,
 };
 
-use super::controls::text_tooltip;
-use super::effect_card::EffectView;
+use super::assets::Icon;
+use super::controls::icon;
+use super::effect_section::EffectView;
 use super::{MainWindow, theme};
 use crate::chain_editor::EffectKey;
 
-const GRIP_ROWS: usize = 3;
-const GRIP_COLUMNS: usize = 2;
-
-#[derive(Clone)]
-struct DraggedEffect {
-	key: EffectKey,
-	name: SharedString,
+/// Where the user drops an effect: between the nodes of the strip, which are side by
+/// side, or between the effects in the list, which are below each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DropPlace {
+	Strip,
+	List,
 }
 
-struct DragPreview(SharedString);
+/// The place before the effect with this index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct DropGap {
+	place: DropPlace,
+	index: usize,
+}
+
+#[derive(Clone)]
+pub(super) struct DraggedEffect {
+	key: EffectKey,
+	name: SharedString,
+	icon: Icon,
+}
+
+impl DraggedEffect {
+	pub fn new(view: &EffectView) -> Self {
+		Self { key: view.key, name: view.name.clone(), icon: view.icon }
+	}
+
+	pub fn preview(&self, cx: &mut gpui::App) -> gpui::Entity<DragPreview> {
+		cx.new(|_| DragPreview(self.clone()))
+	}
+}
+
+pub(super) struct DragPreview(DraggedEffect);
 
 impl Render for DragPreview {
 	fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
 		div()
-			.px_3()
-			.py_1()
-			.rounded(theme::RADIUS)
-			.bg(theme::overlay())
+			.flex()
+			.items_center()
+			.gap_2()
+			.h(theme::CONTROL_HEIGHT)
+			.px_2p5()
 			.border_1()
 			.border_color(theme::accent())
-			.text_xs()
+			.rounded(theme::RADIUS)
+			.bg(theme::menu_background())
+			.font_family(theme::FONT)
+			.text_size(theme::TEXT_BODY)
 			.text_color(theme::text())
-			.child(self.0.clone())
+			.child(icon(self.0.icon, theme::ICON_SIZE, theme::text()))
+			.child(self.0.name.clone())
 	}
 }
 
-pub(super) fn drag_strip(key: EffectKey, name: SharedString) -> impl IntoElement {
-	let dragged = DraggedEffect { key, name };
-	let dot_row = || {
-		div().flex().gap(theme::GRIP_GAP).children(
-			(0..GRIP_COLUMNS)
-				.map(|_| div().size(theme::GRIP_DOT_SIZE).bg(theme::text_faint())),
-		)
-	};
-	div()
-		.id(key.element_id("drag"))
-		.flex()
-		.flex_none()
-		.flex_col()
-		.items_center()
-		.justify_center()
-		.gap(theme::GRIP_GAP)
-		.w(theme::DRAG_STRIP_WIDTH)
-		.h(theme::PANEL_HEADER_HEIGHT)
-		.ml(-theme::PANEL_PADDING)
-		.border_r_1()
-		.border_color(theme::border())
-		.cursor_grab()
-		.hover(|strip| strip.bg(theme::hover()))
-		.tooltip(text_tooltip("Drag to move the effect"))
-		.on_drag(dragged, |dragged, _, _, cx| {
-			cx.new(|_| DragPreview(dragged.name.clone()))
-		})
-		.children((0..GRIP_ROWS).map(|_| dot_row()))
-}
-
 impl MainWindow {
-	pub(super) fn render_effects(
-		&mut self,
-		views: &[EffectView],
-		window: &Window,
-		cx: &mut Context<Self>,
-	) -> Div {
-		if !cx.has_active_drag() {
-			self.drop_gap = None;
-		}
-		let mut cards = div().flex().flex_col().gap_2();
-		for view in views {
-			let index = view.index;
-			let card = self.render_effect(view, window, cx);
-			let drop_gap = self.drop_gap;
-			cards = cards.child(
-				div()
-					.relative()
-					.flex()
-					.flex_col()
-					.on_drag_move(cx.listener(
-						move |main_window,
-						      event: &DragMoveEvent<DraggedEffect>,
-						      _,
-						      cx| {
-							let position = event.event.position;
-							if !event.bounds.contains(&position) {
-								return;
-							}
-							let is_lower_half = position.y > event.bounds.center().y;
-							main_window.drop_gap =
-								Some(if is_lower_half { index + 1 } else { index });
-							cx.notify();
-						},
-					))
-					.child(card)
-					.when(drop_gap == Some(index), |target| {
-						target.child(drop_line().top(-theme::DROP_LINE_OFFSET))
-					})
-					.when(view.is_last && drop_gap == Some(index + 1), |target| {
-						target.child(drop_line().bottom(-theme::DROP_LINE_OFFSET))
-					}),
-			);
-		}
-		cards.on_drop(cx.listener(|main_window, dragged: &DraggedEffect, _, cx| {
-			if let Some(gap) = main_window.drop_gap.take() {
-				main_window.drop_effect(dragged.key, gap);
+	pub(super) fn render_grip(view: &EffectView) -> Stateful<Div> {
+		div()
+			.id(view.key.element_id("grip"))
+			.flex()
+			.flex_none()
+			.items_center()
+			.justify_center()
+			.h(theme::CONTROL_HEIGHT)
+			.rounded(theme::RADIUS)
+			.cursor_grab()
+			.hover(|grip| grip.bg(theme::row_pressed()))
+			.child(icon(Icon::Drag, theme::ICON_SIZE, theme::text_low()))
+			.on_drag(DraggedEffect::new(view), |dragged, _, _, cx| dragged.preview(cx))
+	}
+
+	/// Shows where a dragged effect would go, next to this one.
+	pub(super) fn follow_drop(
+		&self,
+		element: Stateful<Div>,
+		place: DropPlace,
+		view: &EffectView,
+		cx: &Context<Self>,
+	) -> Stateful<Div> {
+		let index = view.index;
+		let line = |is_after: bool| {
+			let line = div().absolute().bg(theme::accent());
+			match (place, is_after) {
+				(DropPlace::Strip, false) => {
+					line.top_0().bottom_0().left_0().w(theme::DROP_LINE_WIDTH)
+				},
+				(DropPlace::Strip, true) => {
+					line.top_0().bottom_0().right_0().w(theme::DROP_LINE_WIDTH)
+				},
+				(DropPlace::List, false) => {
+					line.left_0().right_0().top_0().h(theme::DROP_LINE_WIDTH)
+				},
+				(DropPlace::List, true) => {
+					line.left_0().right_0().bottom_0().h(theme::DROP_LINE_WIDTH)
+				},
 			}
-			cx.notify();
-		}))
+		};
+		let gap = self.drop_gap.filter(|gap| gap.place == place).map(|gap| gap.index);
+		element
+			.on_drag_move(cx.listener(
+				move |main_window, event: &DragMoveEvent<DraggedEffect>, _, cx| {
+					let position = event.event.position;
+					// An effect that is scrolled out of view keeps its bounds.
+					let visible = match place {
+						DropPlace::Strip => main_window.strip_scroll.bounds(),
+						DropPlace::List => main_window.center_scroll.bounds(),
+					};
+					if !event.bounds.contains(&position) || !visible.contains(&position)
+					{
+						return;
+					}
+					let center = event.bounds.center();
+					let is_after = match place {
+						DropPlace::Strip => position.x > center.x,
+						DropPlace::List => position.y > center.y,
+					};
+					main_window.drop_gap =
+						Some(DropGap { place, index: index + usize::from(is_after) });
+					cx.notify();
+				},
+			))
+			.on_drop(cx.listener(|main_window, dragged: &DraggedEffect, _, cx| {
+				if let Some(gap) = main_window.drop_gap.take() {
+					main_window.drop_effect(dragged.key, gap.index);
+				}
+				cx.notify();
+			}))
+			.when(gap == Some(index), |element| element.child(line(false)))
+			.when(view.is_last && gap == Some(index + 1), |element| {
+				element.child(line(true))
+			})
 	}
 
 	fn drop_effect(&mut self, key: EffectKey, gap: usize) {
@@ -128,8 +153,4 @@ impl MainWindow {
 			self.controller.move_effect(key, target);
 		}
 	}
-}
-
-fn drop_line() -> Div {
-	div().absolute().left_0().w_full().h(theme::DROP_LINE_WIDTH).bg(theme::accent())
 }

@@ -1,6 +1,6 @@
 use mic_processor::profiles::{
-	DEFAULT_PROFILE_NAME, ImportReport, NamedProfile, Profile, ProfileError,
-	ProfileLibrary, export_profiles, parse_profiles,
+	DEFAULT_PROFILE_NAME, ImportReport, NamedProfile, Profile, ProfileEffect,
+	ProfileError, ProfileLibrary, export_profiles, parse_profiles,
 };
 
 use super::RouteController;
@@ -25,6 +25,22 @@ impl RouteController {
 		self.chain_editor.profile_name()
 	}
 
+	/// The effects of each profile, in the order of the names.
+	pub fn profile_chains(&self) -> Vec<Vec<ProfileEffect>> {
+		let library = self.chain_editor.library();
+		self.profile_names
+			.iter()
+			.map(|name| {
+				let profile = if name == self.chain_editor.profile_name() {
+					self.chain_editor.profile()
+				} else {
+					library.map_or_default(|library| library.load(name))
+				};
+				profile.effects
+			})
+			.collect()
+	}
+
 	pub fn select_profile(&mut self, name: &str) {
 		let outcome =
 			self.edit_chain(|editor, chain| editor.switch(name.to_owned(), chain));
@@ -33,7 +49,8 @@ impl RouteController {
 	}
 
 	pub fn create_profile(&mut self) {
-		let outcome = self.create_and_select_profile("Profile", &Profile::default());
+		let outcome =
+			self.create_and_select_profile("New profile", &Profile::default());
 		self.show_error(outcome);
 	}
 

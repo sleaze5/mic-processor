@@ -2,7 +2,9 @@ use gpui::{AnyElement, Context, div, prelude::*};
 use mic_processor::updates::{Release, UpdateCheck, check_for_update};
 
 use super::MainWindow;
-use super::controls::{Tone, button, toned_text};
+use super::controls::{Tone, button, muted_text, primary_button, toned_text};
+use super::help::Help;
+use super::keyboard::Control;
 
 #[derive(Default)]
 pub(super) enum UpdateCheckState {
@@ -15,45 +17,41 @@ pub(super) enum UpdateCheckState {
 }
 
 impl MainWindow {
-	pub(super) fn render_update_check(&self, cx: &mut Context<Self>) -> AnyElement {
-		let status = match &self.update_check {
-			UpdateCheckState::NotChecked | UpdateCheckState::Available(_) => None,
-			UpdateCheckState::Checking => {
-				Some(toned_text("Checking for updates…", Tone::Neutral))
-			},
-			UpdateCheckState::UpToDate => Some(toned_text("Up to date", Tone::Neutral)),
-			UpdateCheckState::Failed => {
-				Some(toned_text("Could not check for updates", Tone::Warning))
-			},
+	/// The result of the last check, and the next action.
+	pub(super) fn render_update_check(&self, cx: &Context<Self>) -> AnyElement {
+		let check = |label: &'static str| {
+			button("update-check", label)
+				.help(Help::new(
+					"Check for updates",
+					"Asks GitHub for the newest release. The app never asks on its own.",
+				))
+				.on_click(cx.listener(|main_window, _, _, cx| {
+					main_window.check_for_updates(cx);
+				}))
 		};
-		let action = match &self.update_check {
-			UpdateCheckState::Checking => None,
+		match &self.update_check {
+			UpdateCheckState::NotChecked => {
+				check("Check for updates").into_any_element()
+			},
+			UpdateCheckState::Checking => muted_text("Checking…").into_any_element(),
+			UpdateCheckState::UpToDate => {
+				with_result("Up to date", Tone::Good, check("Check again"))
+			},
+			UpdateCheckState::Failed => {
+				with_result("Could not check", Tone::Warning, check("Try again"))
+			},
 			UpdateCheckState::Available(release) => {
 				let page_url = release.page_url.clone();
-				Some(
-					button("update-download", format!("Download {}", release.tag))
-						.on_click(
-							cx.listener(move |_, _, _, cx| cx.open_url(&page_url)),
-						),
-				)
+				let label = format!("Download {}", release.tag);
+				primary_button("update-download", label.clone())
+					.help(Help::new(
+						label,
+						"Opens the page of the release in your browser.",
+					))
+					.on_click(cx.listener(move |_, _, _, cx| cx.open_url(&page_url)))
+					.into_any_element()
 			},
-			UpdateCheckState::NotChecked
-			| UpdateCheckState::UpToDate
-			| UpdateCheckState::Failed => {
-				Some(button("update-check", "Check for updates").on_click(cx.listener(
-					|main_window, _, _, cx| main_window.check_for_updates(cx),
-				)))
-			},
-		};
-		div()
-			.flex()
-			.flex_none()
-			.items_center()
-			.gap_2()
-			.px_2()
-			.children(status)
-			.children(action)
-			.into_any_element()
+		}
 	}
 
 	fn check_for_updates(&mut self, cx: &mut Context<Self>) {
@@ -77,4 +75,14 @@ impl MainWindow {
 		})
 		.detach();
 	}
+}
+
+fn with_result(text: &'static str, tone: Tone, action: Control) -> AnyElement {
+	div()
+		.flex()
+		.items_center()
+		.gap_2p5()
+		.child(toned_text(text, tone))
+		.child(action)
+		.into_any_element()
 }

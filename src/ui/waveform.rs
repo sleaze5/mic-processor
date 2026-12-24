@@ -122,7 +122,7 @@ pub fn waveform(history: &WaveformHistory, is_mixed_input_shown: bool) -> Div {
 					bounds,
 					&visible,
 					|span| span.mixed_input,
-					theme::waveform_input(),
+					theme::input_signal_dim(),
 					window,
 				);
 			}
@@ -130,7 +130,7 @@ pub fn waveform(history: &WaveformHistory, is_mixed_input_shown: bool) -> Div {
 				bounds,
 				&visible,
 				|span| span.processed_output,
-				theme::waveform_output(),
+				theme::output_signal(),
 				window,
 			);
 		},
@@ -175,20 +175,20 @@ pub fn waveform_readout(
 
 fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 	let half_height = bounds.size.height / 2.0;
-	let paint_line = |offset: Pixels, window: &mut Window| {
+	let paint_line = |offset: Pixels, color: Rgba, window: &mut Window| {
 		let line = Bounds {
 			origin: point(bounds.left(), bounds.center().y + offset),
 			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
-		window.paint_quad(fill(line, theme::border()));
+		window.paint_quad(fill(line, color));
 	};
-	paint_line(px(0.0), window);
 	for decibels in GRID_DECIBELS {
 		let offset = half_height * grid_fraction(decibels);
-		paint_line(offset, window);
-		paint_line(-offset, window);
+		paint_line(offset, theme::plot_line(), window);
+		paint_line(-offset, theme::plot_line(), window);
 	}
 	paint_time_lines(bounds, WINDOW_SECONDS, window);
+	paint_line(px(0.0), theme::plot_line_strong(), window);
 }
 
 fn grid_fraction(decibels: i16) -> f32 {
@@ -220,20 +220,19 @@ fn paint_columns(
 		let spans_to_right_edge = visible.playhead - column as f64 * spans_per_column;
 		bounds.right() - column_width * (spans_to_right_edge / spans_per_column) as f32
 	};
-	let paint =
-		|column: u64, range: SampleRange, has_clipped: bool, window: &mut Window| {
-			let top = bounds.center().y - half_height * signed_fraction(range.maximum);
-			let bottom =
-				bounds.center().y - half_height * signed_fraction(range.minimum);
-			let quad = Bounds {
-				origin: point(column_left(column), top),
-				size: size(column_width, (bottom - top).max(theme::LINE_WIDTH)),
-			};
-			window.paint_quad(fill(
-				quad,
-				if has_clipped { theme::meter_clip() } else { color },
-			));
+	let paint = |column: u64,
+	             range: SampleRange,
+	             has_clipped: bool,
+	             window: &mut Window| {
+		let top = bounds.center().y - half_height * signed_fraction(range.maximum);
+		let bottom = bounds.center().y - half_height * signed_fraction(range.minimum);
+		let quad = Bounds {
+			origin: point(column_left(column), top),
+			size: size(column_width, (bottom - top).max(theme::LINE_WIDTH)),
 		};
+		window
+			.paint_quad(fill(quad, if has_clipped { theme::danger() } else { color }));
+	};
 	let mut current: Option<(u64, SampleRange, bool)> = None;
 	for (offset, span) in visible.spans.iter().enumerate().rev() {
 		let index = visible.first_index + offset as u64;

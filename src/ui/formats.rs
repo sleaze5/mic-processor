@@ -39,13 +39,26 @@ pub fn milliseconds(duration: Duration) -> String {
 
 pub fn period(frames: usize, sample_rate: u32) -> String {
 	format!(
-		"{:.1} ms · {frames} frames",
+		"{frames} frames, {:.1} ms",
 		frames as f64 * 1000.0 / f64::from(sample_rate)
 	)
 }
 
-/// One decimal, right-aligned to the width of "100.0%", so that a live value
-/// keeps its width.
+pub fn decibels(decibels: f32) -> String {
+	format!("{decibels:.1} dB")
+}
+
+/// ITU-R BS.1770 gates everything below this loudness.
+const SILENT_LOUDNESS: f32 = -70.0;
+
+pub fn loudness(loudness: f32) -> String {
+	if loudness <= SILENT_LOUDNESS {
+		"-inf LUFS".to_owned()
+	} else {
+		format!("{loudness:.1} LUFS")
+	}
+}
+
 pub fn percentage(share: f64) -> String {
-	format!("{:>5.1}%", share * 100.0)
+	format!("{:.1}%", share * 100.0)
 }

@@ -8,7 +8,7 @@ use mic_processor::endpoints::{
 use super::RouteController;
 
 /// A microphone whose volume and mute in Windows the route card shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Microphone {
 	Input,
 	Virtual,

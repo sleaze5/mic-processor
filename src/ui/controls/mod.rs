@@ -1,8 +1,7 @@
 mod buttons;
-mod cascading_menu;
-mod panel;
+mod layout;
+mod pointer_area;
 mod select;
-mod slider;
 mod text;
 mod tooltip;
 
@@ -14,14 +13,20 @@ use gpui::{
 use super::theme;
 
 pub use buttons::{
-	button, disabled_button, disabled_toggle_button, icon_button, segmented, switch,
-	switch_state, toggle_button,
+	button, colored_switch, disabled_control, disabled_icon_button, field_face,
+	icon_button, icon_label_button, icon_option, inactive_option_button, option_button,
+	primary_button, switch, switch_state, text_button, toggle_button, toggle_face,
 };
-pub use panel::{Panel, card, card_header, chain_stage, field, flow_node, group_grid};
-pub use select::{OpenMenu, SelectEvent, SelectOption, SelectSetup, select};
-pub use slider::{SliderSetup, disabled_slider, slider};
-pub use text::{Tone, badge, icon, muted_text, notice, plot_label, toned_text};
-pub use tooltip::{text_tooltip, tooltip_frame, tooltip_surface};
+pub use layout::{labeled, options_row, property_row, section};
+pub use pointer_area::{DragMove, follow_drag, measure_bounds};
+pub use select::{
+	MenuSetup, OpenMenu, SelectEvent, SelectOption, select_field, selection_bar,
+	with_menu,
+};
+pub use text::{
+	Tone, heading, icon, measurement, muted_text, notice, small_text, toned_text,
+};
+pub use tooltip::text_tooltip;
 
 const POINTER_LAYER_PRIORITY: usize = 1;
 // Ignores the rounding of the layout.
@@ -31,7 +36,7 @@ pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
 	canvas(
 		|_, _, _| {},
 		move |bounds, (), window, _| {
-			let hidden_height = scroll.max_offset().height;
+			let hidden_height = scroll.max_offset().y;
 			if hidden_height <= SCROLL_TOLERANCE {
 				return;
 			}
@@ -46,7 +51,7 @@ pub fn scroll_indicator(scroll: ScrollHandle) -> impl IntoElement {
 				),
 				size: size(theme::SCROLL_INDICATOR_WIDTH, thumb_height),
 			};
-			window.paint_quad(fill(thumb, theme::control_border()));
+			window.paint_quad(fill(thumb, theme::field_border_hover()));
 		},
 	)
 	.absolute()
