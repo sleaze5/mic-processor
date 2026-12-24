@@ -228,10 +228,10 @@ struct MainWindow {
 	center_scroll: ScrollHandle,
 	right_scroll: ScrollHandle,
 	drop_gap: Option<DropGap>,
-	/// The effects that show their controls. `None` until the window shows the chain.
-	expanded_effects: Option<HashSet<EffectKey>>,
 	/// The user expanded all effects, so the effects of another profile are too.
-	expands_every_effect: bool,
+	are_effects_expanded: bool,
+	/// The effects that the user expanded or collapsed against the others.
+	flipped_effects: HashSet<EffectKey>,
 	/// Waits until the layout gives the effect its place.
 	effect_to_show: Option<EffectKey>,
 	effect_bounds: HashMap<EffectKey, MeasuredBounds>,
@@ -296,8 +296,8 @@ impl MainWindow {
 			center_scroll,
 			right_scroll,
 			drop_gap: None,
-			expanded_effects: None,
-			expands_every_effect: false,
+			are_effects_expanded: false,
+			flipped_effects: HashSet::new(),
 			effect_to_show: None,
 			effect_bounds: HashMap::new(),
 			graph_bounds: HashMap::new(),
@@ -550,9 +550,7 @@ impl MainWindow {
 
 	fn forget_effect(&mut self, key: EffectKey) {
 		self.still_parts.forget_effect(key);
-		if let Some(expanded) = &mut self.expanded_effects {
-			expanded.remove(&key);
-		}
+		self.flipped_effects.remove(&key);
 		self.effect_bounds.remove(&key);
 		self.graph_bounds.remove(&key);
 		self.graph_ranges.remove(&key);
@@ -565,7 +563,7 @@ impl MainWindow {
 		self.forget_values();
 		self.profile_form = None;
 		self.dragged_band = None;
-		self.expanded_effects = None;
+		self.flipped_effects.clear();
 		self.effect_to_show = None;
 		self.still_parts.forget_effects();
 		self.effect_bounds.clear();

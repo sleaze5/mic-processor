@@ -260,7 +260,6 @@ impl Render for MainWindow {
 		});
 		let layout = WindowLayout::of(window);
 		let views = self.effect_views();
-		self.expand_new_chain(&views);
 		let body = if layout.columns == Columns::One {
 			self.render_narrow(layout, &views, window, cx)
 		} else {

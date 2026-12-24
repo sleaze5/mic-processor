@@ -105,7 +105,7 @@ Every interactive building block shows each state that applies to it, in the sam
 - The title bar has the name of the app, Processing, Mute with its shortcut, and the window buttons. Its free space moves the window.
 - The profile bar has each profile as a tab and every action on the selected one. A form opens in a row below it. Never open a dialog.
 - The signals are a plot between the level meters of the mixed input and the processed output.
-- The effects are rows in their order. A click on a row expands or collapses it, and Expand all shows the controls of every effect. When the window opens, only the first effect is expanded.
+- The effects are rows in their order. A click on a row expands or collapses it, and Expand all shows the controls of every effect. They are collapsed when the window opens, so that the whole chain is in view, and a new effect is expanded.
 - One menu, Add effect, adds a built-in effect, a plugin, or a copied effect. Each option has its icon, one line about what it does, and its category.
 - The status bar has the state of the route, the dropouts, the processor usage, and the periods of the devices.
 - The help area explains the control under the pointer or with the keyboard focus: what it does, its range, its default, and its key in a file. It never holds the only copy of a warning.

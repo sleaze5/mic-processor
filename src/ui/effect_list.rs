@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use gpui::{Context, Div, Pixels, Role, Window, div, prelude::*};
 use mic_processor::dsp::{EffectCategory, EffectKind};
 
@@ -105,35 +103,20 @@ impl MainWindow {
 	}
 
 	pub(super) fn is_expanded(&self, key: EffectKey) -> bool {
-		self.expanded_effects.as_ref().is_some_and(|expanded| expanded.contains(&key))
+		self.are_effects_expanded != self.flipped_effects.contains(&key)
 	}
 
 	pub(super) fn set_expanded(&mut self, key: EffectKey, is_expanded: bool) {
-		let expanded = self.expanded_effects.get_or_insert_default();
-		if is_expanded {
-			expanded.insert(key);
+		if is_expanded == self.are_effects_expanded {
+			self.flipped_effects.remove(&key);
 		} else {
-			expanded.remove(&key);
+			self.flipped_effects.insert(key);
 		}
 	}
 
 	fn expand_every_effect(&mut self, is_expanded: bool) {
-		self.expands_every_effect = is_expanded;
-		self.expanded_effects = Some(if is_expanded {
-			self.controller.effects().iter().map(|effect| effect.key).collect()
-		} else {
-			HashSet::new()
-		});
-	}
-
-	/// The first effect of a chain shows its controls, so that the user sees that the
-	/// others have them too.
-	pub(super) fn expand_new_chain(&mut self, views: &[EffectView]) {
-		if self.expanded_effects.is_none() && !views.is_empty() {
-			let count = if self.expands_every_effect { views.len() } else { 1 };
-			self.expanded_effects =
-				Some(views.iter().take(count).map(|view| view.key).collect());
-		}
+		self.are_effects_expanded = is_expanded;
+		self.flipped_effects.clear();
 	}
 
 	/// Every source of an effect is in one menu.
