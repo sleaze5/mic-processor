@@ -109,14 +109,14 @@ impl MainWindow {
 					.children(self.render_profile_form(cx))
 			})
 			.child(self.render_signals(cx))
-			.child(self.still(StillPart::Input, cx))
-			.child(self.still(StillPart::ChannelMix, cx))
+			.child(separated(self.still(StillPart::Input, cx)))
+			.child(separated(self.still(StillPart::ChannelMix, cx)))
 			.child(self.render_effects_bar(views, window, cx))
 			.child(self.render_effects(views, layout.effect_width, window, cx))
-			.child(self.still(StillPart::Output, cx))
-			.child(self.still(StillPart::Monitoring, cx))
-			.child(self.still(StillPart::BlockSize, cx))
-			.child(self.still(StillPart::Latency, cx))
+			.child(separated(self.still(StillPart::Output, cx)))
+			.child(separated(self.still(StillPart::VirtualMicrophone, cx)))
+			.child(separated(self.still(StillPart::Monitoring, cx)))
+			.child(separated(self.still(StillPart::Latency, cx)))
 			.child(self.still(StillPart::AppSettings, cx))
 			.when(!layout.are_bars_fixed, |content| {
 				content.child(self.render_status_bar())
@@ -134,8 +134,8 @@ impl MainWindow {
 		let input = self.still(StillPart::Input, cx);
 		let channel_mix = self.still(StillPart::ChannelMix, cx);
 		let output = self.still(StillPart::Output, cx);
+		let virtual_microphone = self.still(StillPart::VirtualMicrophone, cx);
 		let monitoring = self.still(StillPart::Monitoring, cx);
-		let block_size = self.still(StillPart::BlockSize, cx);
 		let latency = self.still(StillPart::Latency, cx);
 		let app = self.still(StillPart::AppSettings, cx);
 		let center = self.render_center(layout, views, window, cx);
@@ -148,17 +148,17 @@ impl MainWindow {
 				.h_full()
 				.border_color(theme::separator())
 		};
-		let sections = || div().flex().flex_col();
 		let columns = div().flex().flex_1().min_w_0().h_full();
 		if layout.columns == Columns::Two {
-			let left = sections()
-				.child(input)
-				.child(channel_mix)
-				.child(output)
-				.child(monitoring)
-				.child(block_size)
-				.child(latency)
-				.child(app);
+			let left = stacked([
+				input,
+				channel_mix,
+				output,
+				virtual_microphone,
+				monitoring,
+				latency,
+				app,
+			]);
 			return columns
 				.child(pane().border_r_1().child(scroll_area(
 					"left-pane",
@@ -167,9 +167,8 @@ impl MainWindow {
 				)))
 				.child(center);
 		}
-		let left = sections().child(input).child(channel_mix).child(app);
-		let right =
-			sections().child(output).child(monitoring).child(block_size).child(latency);
+		let left = stacked([input, channel_mix, app]);
+		let right = stacked([output, virtual_microphone, monitoring, latency]);
 		columns
 			.child(
 				pane()
@@ -226,6 +225,20 @@ impl MainWindow {
 				cx,
 			))
 	}
+}
+
+/// The sections of a pane below each other, with a line between them.
+fn stacked<const COUNT: usize>(sections: [Div; COUNT]) -> Div {
+	let last = COUNT - 1;
+	div().flex().flex_col().children(sections.into_iter().enumerate().map(
+		|(index, section)| {
+			if index == last { section } else { separated(section) }
+		},
+	))
+}
+
+fn separated(section: Div) -> Div {
+	section.border_b_1().border_color(theme::separator())
 }
 
 fn scroll_area(id: &'static str, scroll: &ScrollHandle, content: Div) -> Div {

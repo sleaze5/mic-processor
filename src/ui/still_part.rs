@@ -22,8 +22,8 @@ pub(super) enum StillPart {
 	Input,
 	ChannelMix,
 	Output,
+	VirtualMicrophone,
 	Monitoring,
-	BlockSize,
 	Latency,
 	AppSettings,
 	EffectTitle(EffectKey),
@@ -177,8 +177,8 @@ impl MainWindow {
 			StillPart::ChannelMix => self.render_channel_mix(cx),
 			StillPart::Output => self.render_output(window, cx),
 			StillPart::Monitoring => self.render_monitoring(window, cx),
-			StillPart::BlockSize => self.render_block_size(cx),
-			StillPart::Latency => self.render_latency(),
+			StillPart::VirtualMicrophone => self.render_virtual_microphone(window, cx),
+			StillPart::Latency => self.render_latency(window, cx),
 			StillPart::AppSettings => self.render_app_settings(cx),
 			StillPart::EffectTitle(key) => self
 				.effect_view(key)

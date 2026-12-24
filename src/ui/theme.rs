@@ -43,17 +43,20 @@ pub const TWO_COLUMNS_MIN_WIDTH: Rems = at_full_size(840.0);
 pub const FIXED_SIGNALS_MIN_HEIGHT: Rems = at_full_size(640.0);
 /// In a lower window, the bars scroll with the content.
 pub const FIXED_BARS_MIN_HEIGHT: Rems = at_full_size(480.0);
-pub const HELP_AREA_HEIGHT: Rems = at_full_size(176.0);
+pub const HELP_AREA_HEIGHT: Rems = at_full_size(166.0);
 pub const HELP_STRIP_HEIGHT: Rems = at_full_size(78.0);
 
-pub const SECTION_HEADER_HEIGHT: Rems = at_full_size(36.0);
+pub const SECTION_TOP_PADDING: Rems = at_full_size(12.0);
+pub const SECTION_BOTTOM_PADDING: Rems = at_full_size(18.0);
+pub const PANE_ROW_GAP: Rems = at_full_size(8.0);
+pub const PANE_ROW_INNER_GAP: Rems = at_full_size(6.0);
 pub const ROW_GAP: Rems = at_full_size(5.0);
 pub const CONTROL_HEIGHT: Rems = at_full_size(26.0);
-pub const LABEL_WIDTH: Rems = at_full_size(92.0);
-pub const FREEZE_WIDTH: Rems = at_full_size(66.0);
 pub const FACT_HEIGHT: Rems = at_full_size(21.0);
 pub const ICON_SIZE: Rems = at_full_size(16.0);
 pub const SMALL_ICON_SIZE: Rems = at_full_size(14.0);
+/// The space around the icon of an icon button, which is as high as a control.
+pub const ICON_BUTTON_INSET: Rems = at_full_size(5.0);
 
 pub const SWITCH_WIDTH: Rems = at_full_size(26.0);
 pub const SWITCH_HEIGHT: Rems = at_full_size(14.0);

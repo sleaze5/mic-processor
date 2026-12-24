@@ -1,150 +1,193 @@
-use gpui::{AnyElement, Context, Div, Role, SharedString, div, prelude::*};
+use gpui::{AnyElement, Context, Div, Role, SharedString, Window, div, prelude::*};
 
+use super::assets::Icon;
 use super::controls::{
-	Tone, button, disabled_control, field_face, muted_text, property_row, switch,
-	switch_state, toggle_button, toggle_face, toned_text,
+	MenuSetup, SelectOption, button, disabled_control, disabled_icon_button,
+	field_face, icon, icon_menu_button, icon_switch, muted_text, pane_row, row_icon,
+	warning_row,
 };
-use super::help::Help;
+use super::help::{Explained, Help};
 use super::value_field::{NumberField, ValueId};
-use super::{MainWindow, theme};
+use super::{MainWindow, SelectId, theme};
 use crate::app::Microphone;
 
 const HELD_BY_MUTE: &str =
 	"Mute holds this device muted at 0% in Windows. Turn off Mute to change it.";
 
-/// A state of the device that the app can hold.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Held {
-	Volume,
-	Mute,
-}
+/// What the app holds of a device: the volume, the mute, or both.
+const FREEZE_OPTIONS: [(&str, bool, bool); 4] = [
+	("Freeze nothing", false, false),
+	("Freeze the volume", true, false),
+	("Freeze the mute", false, true),
+	("Freeze the volume and the mute", true, true),
+];
 
 impl MainWindow {
 	/// The volume and the mute of a microphone in Windows.
 	pub(super) fn render_windows_microphone(
 		&mut self,
 		microphone: Microphone,
+		window: &Window,
 		cx: &mut Context<Self>,
-	) -> Vec<AnyElement> {
-		if self.controller.microphone_endpoint(microphone).is_none() {
-			return Vec::new();
-		}
+	) -> Option<Div> {
+		self.controller.microphone_endpoint(microphone)?;
 		if self.controller.volume_state(microphone).is_none() {
 			let text = "Windows gives no volume for this device.";
-			return vec![muted_text(text).into_any_element()];
+			return Some(pane_row(
+				row_icon("Volume in Windows", Icon::Volume),
+				muted_text(text).flex_1().min_w_0(),
+			));
 		}
-		vec![
-			self.render_windows_volume(microphone, cx).into_any_element(),
-			self.render_windows_mute(microphone, cx).into_any_element(),
-		]
+		let mute = self.render_windows_mute(microphone, cx);
+		let volume = self.render_windows_volume(microphone, cx);
+		let freeze = self.render_freeze(microphone, window, cx);
+		Some(pane_row(mute, volume).child(freeze))
 	}
 
 	fn render_windows_volume(
 		&mut self,
 		microphone: Microphone,
 		cx: &mut Context<Self>,
-	) -> Div {
+	) -> AnyElement {
 		let state = self.controller.volume_state(microphone).unwrap_or_default();
 		let label = format!("Volume of {}", device_name(microphone));
-		let control = if self.controller.is_output_muted() {
+		if self.controller.is_output_muted() {
 			let text = format!("{:.0} %", state.volume_scalar * 100.0);
-			disabled_control(
+			return disabled_control(
 				element_id("volume", microphone),
 				Role::SpinButton,
 				label,
 				HELD_BY_MUTE,
 				|control| control.flex_1().min_w_0().child(field_face(text)),
 			)
-			.into_any_element()
-		} else {
-			let id = ValueId::WindowsVolume(microphone);
-			let help = self.help_of_value(id, label.clone());
-			self.render_number(NumberField::new(id, label, help), cx)
-		};
-		property_row("Volume", theme::LABEL_WIDTH, control).child(self.render_freeze(
-			Held::Volume,
-			microphone,
-			cx,
-		))
+			.into_any_element();
+		}
+		let id = ValueId::WindowsVolume(microphone);
+		let help = self.help_of_value(id, label.clone());
+		self.render_number(NumberField::new(id, label, help), cx)
 	}
 
-	fn render_windows_mute(&self, microphone: Microphone, cx: &Context<Self>) -> Div {
+	fn render_windows_mute(
+		&self,
+		microphone: Microphone,
+		cx: &Context<Self>,
+	) -> AnyElement {
 		let state = self.controller.volume_state(microphone).unwrap_or_default();
 		let is_muted = state.is_muted;
 		let id = element_id("muted", microphone);
-		let label = format!("Muted {}", device_name(microphone));
-		let control = if self.controller.is_output_muted() {
-			disabled_control(id, Role::Switch, label, HELD_BY_MUTE, |control| {
-				control.child(switch_state(is_muted, theme::danger()))
-			})
+		let name = format!("Mute {}", device_name(microphone));
+		let icon = if is_muted { Icon::VolumeOff } else { Icon::Volume };
+		if self.controller.is_output_muted() {
+			return disabled_icon_button(id, icon, name, HELD_BY_MUTE)
+				.into_any_element();
+		}
+		icon_switch(id, icon, name.clone(), is_muted.then(theme::danger))
+			.help(Help::new(
+				name,
+				"Changes the mute of the device in Windows for every app. Mute in the title bar silences the output of this app too.",
+			))
+			.on_click(cx.listener(move |main_window, _, _, cx| {
+				main_window.controller.set_windows_muted(microphone, !is_muted);
+				cx.notify();
+			}))
 			.into_any_element()
-		} else {
-			switch(id, label, is_muted)
-				.help(Help::new(
-					"Muted",
-					"Mutes the device in Windows for every app. Mute in the title bar silences the output of this app too.",
-				))
-				.on_click(cx.listener(move |main_window, _, _, cx| {
-					main_window.controller.set_windows_muted(microphone, !is_muted);
-					cx.notify();
-				}))
-				.into_any_element()
-		};
-		property_row("Muted", theme::LABEL_WIDTH, div().flex().flex_1().child(control))
-			.child(self.render_freeze(Held::Mute, microphone, cx))
 	}
 
 	fn render_freeze(
 		&self,
-		held: Held,
 		microphone: Microphone,
+		window: &Window,
 		cx: &Context<Self>,
 	) -> AnyElement {
-		const LABEL: &str = "Freeze";
 		let frozen = self.controller.frozen_volume(microphone);
-		let (part, is_frozen, title, text) = match held {
-			Held::Volume => (
-				"freeze-volume",
-				frozen.volume_percent.is_some(),
-				"Freeze the volume",
-				"Holds the volume of the device. Each time an app or Windows changes it, this app sets it back. A change here moves the held volume.",
-			),
-			Held::Mute => (
-				"freeze-mute",
-				frozen.is_muted.is_some(),
-				"Freeze the mute",
-				"Holds the mute of the device. Each time an app or Windows changes it, this app sets it back. A change here moves the held state.",
-			),
+		let (has_volume, has_mute) =
+			(frozen.volume_percent.is_some(), frozen.is_muted.is_some());
+		let device = device_name(microphone);
+		let name = match (has_volume, has_mute) {
+			(false, false) => format!("Freeze {device}"),
+			(true, false) => format!("Frozen: the volume of {device}"),
+			(false, true) => format!("Frozen: the mute of {device}"),
+			(true, true) => format!("Frozen: the volume and the mute of {device}"),
 		};
-		let id = element_id(part, microphone);
-		let freeze = if self.controller.is_output_muted() {
-			disabled_control(id, Role::Button, title, HELD_BY_MUTE, |control| {
-				control.w_full().child(toggle_face(LABEL, is_frozen))
-			})
-			.into_any_element()
+		let is_frozen = has_volume || has_mute;
+		let (icon, color) = if is_frozen {
+			(Icon::Lock, theme::accent())
 		} else {
-			toggle_button(id, title, LABEL, is_frozen)
-				.help(Help::new(title, text))
-				.on_click(cx.listener(move |main_window, _, _, cx| {
-					let controller = &mut main_window.controller;
-					match held {
-						Held::Volume => {
-							controller.freeze_volume(microphone, !is_frozen);
-						},
-						Held::Mute => {
-							controller.freeze_windows_mute(microphone, !is_frozen);
-						},
-					}
-					cx.notify();
-				}))
-				.into_any_element()
+			(Icon::LockOpen, theme::text_muted())
 		};
-		div().flex().flex_none().w(theme::FREEZE_WIDTH).child(freeze).into_any_element()
+		let id = element_id("freeze", microphone);
+		if self.controller.is_output_muted() {
+			return disabled_icon_button(id, icon, name, HELD_BY_MUTE)
+				.into_any_element();
+		}
+		let select = SelectId::Freeze(microphone);
+		let open_menu = self.open_menu_of(select);
+		let trigger =
+			icon_menu_button(id.clone(), icon, color, name.clone(), open_menu.is_some())
+				.help(Help::new(
+					name,
+					"Holds the volume, the mute, or both. Each time an app or Windows changes it, this app sets it back. A change here moves the held value.",
+				));
+		let setup = MenuSetup {
+			id,
+			selected_index: FREEZE_OPTIONS.iter().position(|(_, volume, mute)| {
+				(*volume, *mute) == (has_volume, has_mute)
+			}),
+			options: FREEZE_OPTIONS
+				.iter()
+				.map(|(label, ..)| SelectOption {
+					label: (*label).into(),
+					..SelectOption::default()
+				})
+				.collect(),
+			open_menu,
+		};
+		Self::render_menu(
+			select,
+			trigger,
+			setup,
+			move |main_window, index, _| {
+				let Some((_, volume, mute)) = FREEZE_OPTIONS.get(index) else {
+					return;
+				};
+				let controller = &mut main_window.controller;
+				// Freezing again would hold the value of this moment.
+				if *volume != has_volume {
+					controller.freeze_volume(microphone, *volume);
+				}
+				if *mute != has_mute {
+					controller.freeze_windows_mute(microphone, *mute);
+				}
+			},
+			window,
+			cx,
+		)
+		.flex_none()
+		.into_any_element()
 	}
 
-	/// Whether apps record the virtual microphone when they follow Windows.
-	pub(super) fn render_default_role(&self, cx: &Context<Self>) -> Div {
+	/// Says that apps record the virtual microphone when they follow Windows.
+	pub(super) fn render_default_mark(&self) -> Option<Explained> {
+		let is_default = self.controller.virtual_microphone_roles().is_every_role();
+		is_default.then(|| {
+			Explained::new("default-microphone", default_role_help(), |mark| {
+				mark.flex()
+					.items_center()
+					.gap_1p5()
+					.child(icon(Icon::Check, theme::SMALL_ICON_SIZE, theme::accent()))
+					.child(muted_text("Default"))
+			})
+		})
+	}
+
+	/// Makes the virtual microphone the one that apps record when they follow Windows,
+	/// unless it already is.
+	pub(super) fn render_default_role(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+		const LABEL: &str = "Set as default microphone";
 		let roles = self.controller.virtual_microphone_roles();
+		if roles.is_every_role() {
+			return Vec::new();
+		}
 		let role_names: Vec<&str> = [
 			(roles.is_console_default, "console"),
 			(roles.is_multimedia_default, "multimedia"),
@@ -153,40 +196,29 @@ impl MainWindow {
 		.into_iter()
 		.filter_map(|(is_default, role)| is_default.then_some(role))
 		.collect();
-		let row = div()
-			.flex()
-			.flex_wrap()
-			.items_center()
-			.justify_between()
-			.gap_x_2()
-			.min_h(theme::CONTROL_HEIGHT);
-		if roles.is_every_role() {
-			return row
-				.child(
-					div().text_color(theme::text_muted()).child("Default microphone"),
-				)
-				.child(div().text_color(theme::accent()).child("Yes"));
-		}
-		let state = if role_names.is_empty() {
-			muted_text("Not the default microphone")
-		} else {
-			toned_text(
-				format!("Default for {}", role_names.join(" and ")),
-				Tone::Warning,
-			)
-		};
-		row.child(state).child(
-			button("set-default-microphone", "Set as default microphone")
-				.help(Help::new(
-					"Default microphone",
-					"Makes the virtual microphone the default microphone of Windows for every role. Apps that record the default microphone then record the processed signal.",
-				))
-				.on_click(cx.listener(|main_window, _, _, cx| {
-					main_window.controller.set_default_microphone();
-					cx.notify();
-				})),
-		)
+		let warning = (!role_names.is_empty()).then(|| {
+			warning_row(format!("Default only for {}.", role_names.join(" and ")))
+				.into_any_element()
+		});
+		let set_default = button("set-default-microphone", LABEL)
+			.help(default_role_help())
+			.on_click(cx.listener(|main_window, _, _, cx| {
+				main_window.controller.set_default_microphone();
+				cx.notify();
+			}));
+		let set_default = div().flex().flex_1().flex_col().child(set_default);
+		let row =
+			pane_row(row_icon("Default microphone", Icon::DefaultDevice), set_default)
+				.into_any_element();
+		std::iter::once(row).chain(warning).collect()
 	}
+}
+
+fn default_role_help() -> Help {
+	Help::new(
+		"Default microphone",
+		"Apps that record the default microphone of Windows record the processed signal when the virtual microphone is the default for every role.",
+	)
 }
 
 fn device_name(microphone: Microphone) -> &'static str {

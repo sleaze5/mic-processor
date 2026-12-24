@@ -12,7 +12,7 @@ Design the interface as one system. Take every value from the theme, and judge e
 
 1. Signal first: The plots and the meters get the strongest contrast after the values that the user sets. Everything else is quieter.
 2. Technical, not decorative: Lines, numbers, and small pictures carry information. Do not add an ornament that only looks technical, a gradient, a glow, or a decorative shadow.
-3. Calm at first, complete on demand: Show the state of everything at once, and every control one click away. An effect is a row until the user expands it. Presets, the actions on an effect, and the effects that the user can add are in menus. Show each fact once.
+3. Calm at first, complete on demand: Show the state of everything at once, and every control one click away. An effect is a row until the user expands it. Presets, the actions on an effect, and the effects that the user can add are in menus. Show each fact once, and leave space between the parts.
 4. Geometric harmony: Derive each inset, border width, and proportion from adjacent elements. A part inside another one has a smaller radius.
 5. Optical precision: Align to perceived edges and visual weight, not to bounding boxes. Align adjacent text on one baseline. Balance icon size and stroke against adjacent text.
 6. System-wide consistency: Use one spacing scale, type scale, set of color roles, and set of radii. A one-off value is a defect. Give a role the same appearance and behavior everywhere.
@@ -55,7 +55,8 @@ These standards give the scales of the theme and the states of every component. 
 - Space with the rem steps of GPUI: 1 for 4 pixels, 1.5 for 6, 2 for 8, 2.5 for 10, and 5 for 20 between columns. The edges of a pane use `PANE_PADDING`.
 - `CONTROL_HEIGHT` is the height of a field, an option, a button, and the target of a switch. Each target is at least 24 by 24 pixels.
 - Use `RADIUS` for a field, a button, and a menu, and `RADIUS_SMALL` for a part inside them. Panes and rows have square corners. Nothing is a circle or a pill.
-- Separate parts with a line of 1 pixel. Do not put a part on a card. Only a menu and a tooltip have a shadow, because they lie over other parts.
+- In a pane, use `PANE_ROW_GAP` between rows, and `SECTION_TOP_PADDING` and `SECTION_BOTTOM_PADDING` around a section.
+- Separate parts with a line of 1 pixel. The last section of a pane has none. Do not put a part on a card. Only a menu and a tooltip have a shadow, because they lie over other parts.
 
 ### States
 
@@ -87,7 +88,7 @@ Every interactive building block shows each state that applies to it, in the sam
 
 - Tab and Shift+Tab move through the controls in visual order. The focus shows only after a key press, and the content scrolls to keep it in view.
 - An action never depends on hover alone. The help area and a tooltip only explain, and the same action has a visible control.
-- An icon-only button names its action in its tooltip.
+- An icon-only button names its action in its tooltip, and an icon in place of a label names its control. The text stays the same after a click, because the tooltip stays open.
 - A pointer gesture has a control that does the same: the nodes of the EQ graph have the table of bands, a drag of a number has the arrow keys and typed digits, and a drag of an effect has Move up and Move down in its menu.
 - The tray menu moves with Up and Down and closes with Escape.
 
@@ -107,6 +108,11 @@ Every interactive building block shows each state that applies to it, in the sam
 - The signals are a plot between the level meters of the mixed input and the processed output.
 - The effects are rows in their order. A click on a row expands or collapses it, and Expand all shows the controls of every effect. They are collapsed when the window opens, so that the whole chain is in view, and a new effect is expanded.
 - One menu, Add effect, adds a built-in effect, a plugin, or a copied effect. Each option has its icon, one line about what it does, and its category.
+- A section of a pane has a title, with one fact or one control at its right edge, and rows below it. Every row has the same columns: an icon, the control, and an icon button for the action on it. Build each row with `pane_row`, so that all edges align.
+- In a pane, the icon replaces the label. Use words only for a switch without another control in its row, a button, and a value.
+- A choice in a pane is a select when its options need a description or do not fit in one row.
+- A warning in a pane is one short line below its row. The help area gives the reason and the recovery.
+- The latency shows its total and a bar with its parts. It expands to a row for each part and the clock drift.
 - The status bar has the state of the route, the dropouts, the processor usage, and the periods of the devices.
 - The help area explains the control under the pointer or with the keyboard focus: what it does, its range, its default, and its key in a file. It never holds the only copy of a warning.
 
@@ -123,6 +129,7 @@ Every interactive building block shows each state that applies to it, in the sam
 
 - A number is a field. A drag to the left or right changes it, a click or Enter starts typing, and an arrow key moves it by 1% of its range, or by 0.1% with Shift. Page Up and Page Down move it by 10%, Home and End to its limits, and Delete resets it. The track of the field shows where the value is in its range, and starts at 0 when the range has negative values.
 - Reset appears next to the label of a number that differs from its default, and never moves another part.
+- A volume of a device in Windows has its mute as the icon in front of it, and Freeze as the lock after it. The lock is closed and green while the app holds something.
 - A choice of a parameter shows each option as a button, with a picture when a picture says more than the word. A device is a select.
 - A select opens on Enter, Space, or an arrow. Arrows, Home, and End move in its menu, Enter selects, and Escape closes it. A click on the selected option changes nothing.
 - The ring of the keyboard focus is `FOCUS_RING_WIDTH` wide and never moves the control. It stands around a control, and inside a row or a part of a field. Show it only after the user pressed a key. A field that the user types into shows its caret instead.
@@ -151,7 +158,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/assets.rs`: the font Geist and the icons of the effects, the EQ shapes, and the actions, from `assets/`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with its role and name for screen readers, its help, keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
 - `src/ui/help.rs`: the help area, `Help` with the text of a control, and `Explained` for a readout that only explains itself.
-- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `icon_menu_button` for an icon that opens a menu, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `toggle_button` for a held state such as Freeze, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section`, `property_row` and `labeled` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `disabled_icon_button`, `icon_menu_button` for an icon that opens a menu, `icon_switch` for an icon that switches a state, `expander` for a chevron that shows or hides rows, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section` with `pane_row`, `row_icon`, and `warning_row` for the panes, `property_row` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
 - `src/ui/title_bar.rs`: the name of the app, Processing, Mute with its shortcut, and the window buttons.
 - `src/ui/profile_bar.rs`: the tabs of the profiles and their actions.
 - `src/ui/profile_forms.rs`: the forms that rename, reset, delete, import, and export profiles.
@@ -168,11 +175,11 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/equalizer_table.rs`: the row of each band with its switch, type, frequency, gain, width, and slope, Add band, the range of the graph, and the output gain.
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
 - `src/ui/plugin_section.rs`: the content of a plugin, with its path, Open editor, its parameters, and the notice with Try again when it does not load, and the selection of a plugin file.
-- `src/ui/input_pane.rs`: the input device, the capture mode with its fallback notice, and the menu of every device.
-- `src/ui/windows_microphone.rs`: the volume and the mute of a microphone in Windows, each with Freeze, both without input while muted, and the default roles of the virtual microphone with Set as default microphone.
+- `src/ui/input_pane.rs`: the input device, the capture mode with its fallback warning, Open Sound settings, and the menu of every device.
+- `src/ui/windows_microphone.rs`: the volume and the mute of a microphone in Windows, the menu of Freeze, all without input while muted, and the default roles of the virtual microphone with Set as default microphone.
 - `src/ui/channel_mix.rs`: the channel mix with its presets and the weight of each channel.
-- `src/ui/output_pane.rs`: the output device, the virtual microphone, monitoring, the block size, and the latency with its parts and the clock drift.
-- `src/ui/app_settings.rs`: the mute shortcut, Start with Windows, the version with the update check, and Open Sound settings.
+- `src/ui/output_pane.rs`: the output device, the virtual microphone, monitoring, and the latency with the block size, its parts, and the clock drift.
+- `src/ui/app_settings.rs`: the mute shortcut, Start with Windows, and the version with the update check.
 - `src/ui/mute_shortcut.rs`: the recorder of the mute shortcut, which gives the shortcut to the keyboard hook.
 - `src/ui/update_check.rs`: Check for updates, its result, and Download with the tag of a newer release, which opens its release page.
 - `src/ui/tray_menu.rs`: the menu of the tray icon, with the levels, Mute, Processing, Monitoring, the profiles with the icons of their effects, Start with Windows, Open window, and Exit.

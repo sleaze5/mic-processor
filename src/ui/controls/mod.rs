@@ -13,12 +13,12 @@ use gpui::{
 use super::theme;
 
 pub use buttons::{
-	button, colored_switch, disabled_control, field_face, icon_button,
-	icon_label_button, icon_menu_button, icon_option, inactive_option_button,
-	option_button, primary_button, switch, switch_state, text_button, toggle_button,
-	toggle_face,
+	button, colored_switch, disabled_control, disabled_icon_button, expander,
+	field_face, icon_button, icon_label_button, icon_menu_button, icon_option,
+	icon_switch, inactive_option_button, option_button, primary_button, switch,
+	switch_state, text_button,
 };
-pub use layout::{labeled, options_row, property_row, section};
+pub use layout::{options_row, pane_row, property_row, row_icon, section, warning_row};
 pub use pointer_area::{DragMove, before_press, follow_drag, measure_bounds};
 pub use select::{
 	MenuSetup, OpenMenu, SelectEvent, SelectOption, select_field, selection_bar,

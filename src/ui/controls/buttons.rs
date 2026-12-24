@@ -127,10 +127,43 @@ pub fn icon_button(
 ) -> Control {
 	let action = action.into();
 	Control::new(id, Role::Button, action.clone(), |button| {
-		icon_button_face(button, icon)
+		icon_button_face(button, icon, theme::text_muted())
 			.cursor_pointer()
 			.hover(|button| button.bg(theme::row_pressed()))
 			.tooltip(text_tooltip(action))
+	})
+}
+
+/// An icon that switches a state, and has `on_color` while the state is on.
+pub fn icon_switch(
+	id: impl Into<ElementId>,
+	icon: Icon,
+	name: impl Into<SharedString>,
+	on_color: Option<Rgba>,
+) -> Control {
+	let name = name.into();
+	Control::new(id, Role::Switch, name.clone(), |button| {
+		icon_button_face(button, icon, on_color.unwrap_or_else(theme::text_muted))
+			.aria_toggled(toggled(on_color.is_some()))
+			.cursor_pointer()
+			.hover(|button| button.bg(theme::row_pressed()))
+			.tooltip(text_tooltip(name))
+	})
+}
+
+/// Shows or hides the lines below it.
+pub fn expander(
+	id: impl Into<ElementId>,
+	name: &'static str,
+	is_expanded: bool,
+) -> Control {
+	let icon = if is_expanded { Icon::ChevronDown } else { Icon::ChevronRight };
+	Control::new(id, Role::Button, name, |button| {
+		icon_button_face(button, icon, theme::text_muted())
+			.aria_expanded(is_expanded)
+			.cursor_pointer()
+			.hover(|button| button.bg(theme::row_pressed()))
+			.tooltip(text_tooltip(name))
 	})
 }
 
@@ -138,11 +171,13 @@ pub fn icon_button(
 pub fn icon_menu_button(
 	id: impl Into<ElementId>,
 	icon: Icon,
-	name: &'static str,
+	color: Rgba,
+	name: impl Into<SharedString>,
 	is_open: bool,
 ) -> Control {
-	Control::new(id, Role::Button, name, |button| {
-		icon_button_face(button, icon)
+	let name = name.into();
+	Control::new(id, Role::Button, name.clone(), |button| {
+		icon_button_face(button, icon, color)
 			.aria_expanded(is_open)
 			.cursor_pointer()
 			.when(is_open, |button| button.bg(theme::row_pressed()))
@@ -152,7 +187,24 @@ pub fn icon_menu_button(
 	})
 }
 
-fn icon_button_face(button: Stateful<Div>, icon_name: Icon) -> Stateful<Div> {
+/// Keeps the place of an icon button that nobody can use now, and explains why.
+pub fn disabled_icon_button(
+	id: impl Into<ElementId>,
+	icon: Icon,
+	name: impl Into<SharedString>,
+	reason: &'static str,
+) -> Explained {
+	let name = name.into();
+	disabled_control(id, Role::Button, name.clone(), reason, |button| {
+		icon_button_face(button, icon, theme::text_muted()).tooltip(text_tooltip(name))
+	})
+}
+
+fn icon_button_face(
+	button: Stateful<Div>,
+	icon_name: Icon,
+	color: Rgba,
+) -> Stateful<Div> {
 	button
 		.flex()
 		.flex_none()
@@ -160,7 +212,7 @@ fn icon_button_face(button: Stateful<Div>, icon_name: Icon) -> Stateful<Div> {
 		.justify_center()
 		.size(theme::CONTROL_HEIGHT)
 		.rounded(theme::RADIUS)
-		.child(icon(icon_name, theme::ICON_SIZE, theme::text_muted()))
+		.child(icon(icon_name, theme::ICON_SIZE, color))
 }
 
 /// One of several options, of which one is selected.
@@ -176,7 +228,7 @@ pub fn option_button(
 			.flex()
 			.flex_1()
 			.cursor_pointer()
-			.child(toggle_face(label, is_selected))
+			.child(option_face(label, is_selected))
 	})
 }
 
@@ -207,25 +259,7 @@ pub fn inactive_option_button(
 	})
 }
 
-/// A button that stays pressed while its state is on.
-pub fn toggle_button(
-	id: impl Into<ElementId>,
-	name: impl Into<SharedString>,
-	label: impl Into<SharedString>,
-	is_on: bool,
-) -> Control {
-	Control::new(id, Role::Button, name, |button| {
-		button
-			.aria_toggled(toggled(is_on))
-			.flex()
-			.flex_1()
-			.cursor_pointer()
-			.child(toggle_face(label, is_on))
-	})
-}
-
-/// The visible part of an option and of a toggle button.
-pub fn toggle_face(label: impl Into<SharedString>, is_on: bool) -> Div {
+fn option_face(label: impl Into<SharedString>, is_on: bool) -> Div {
 	if is_on {
 		face(
 			label,

@@ -29,7 +29,8 @@ const FINE_DRAG_FACTOR: f32 = 0.1;
 /// A shorter move of the pointer is a click.
 const DRAG_THRESHOLD: Pixels = px(3.0);
 
-const KEY_HINT: &str = "Drag or use the arrow keys to change it, with Shift in small steps. Click or press Enter to type.";
+const KEY_HINT: &str =
+	"Drag it, type it, or use the arrow keys. Shift makes small steps.";
 
 /// Bounds that are known only after the layout.
 pub(super) type MeasuredBounds = Rc<Cell<Bounds<Pixels>>>;
@@ -92,8 +93,8 @@ pub(super) struct NumberField {
 	pub name: SharedString,
 	/// Replaces the number, such as the text that a plugin gives for its value.
 	pub text: Option<SharedString>,
-	/// A second fact after the unit.
-	pub detail: Option<SharedString>,
+	/// A short name inside the field, for a field without a label.
+	pub prefix: Option<SharedString>,
 	pub help: Help,
 	/// Whether the value has an effect now.
 	pub is_active: bool,
@@ -101,7 +102,7 @@ pub(super) struct NumberField {
 
 impl NumberField {
 	pub fn new(id: ValueId, name: impl Into<SharedString>, help: Help) -> Self {
-		Self { id, name: name.into(), text: None, detail: None, help, is_active: true }
+		Self { id, name: name.into(), text: None, prefix: None, help, is_active: true }
 	}
 }
 
@@ -359,7 +360,14 @@ impl MainWindow {
 			.overflow_hidden()
 			.whitespace_nowrap()
 			.font_weight(theme::WEIGHT_STRONG)
-			.when(!field.is_active, |line| line.text_color(theme::text_low()));
+			.when(!field.is_active, |line| line.text_color(theme::text_low()))
+			.children(field.prefix.clone().map(|prefix| {
+				div()
+					.mr_auto()
+					.font_weight(theme::WEIGHT_TEXT)
+					.text_color(theme::text_low())
+					.child(prefix)
+			}));
 		if let Some(edit) = self.value_edit.as_ref().filter(|edit| edit.id == field.id)
 		{
 			return line
@@ -375,18 +383,30 @@ impl MainWindow {
 		if let Some(text) = &field.text {
 			return line.child(div().truncate().child(text.clone()));
 		}
-		let detail = |text: SharedString| {
-			div()
-				.font_weight(theme::WEIGHT_TEXT)
-				.text_color(theme::text_low())
-				.child(text)
-		};
-		line.child(signed_value(quantity, value))
-			.when(unit != Unit::None, |line| {
-				let gap = if unit == Unit::Ratio { px(0.0) } else { theme::UNIT_GAP };
-				line.child(detail(unit.symbol().into()).pl(gap))
-			})
-			.children(field.detail.clone().map(|text| detail(text).pl(theme::UNIT_GAP)))
+		line.child(signed_value(quantity, value)).when(unit != Unit::None, |line| {
+			let gap = if unit == Unit::Ratio { px(0.0) } else { theme::UNIT_GAP };
+			line.child(
+				div()
+					.pl(gap)
+					.font_weight(theme::WEIGHT_TEXT)
+					.text_color(theme::text_low())
+					.child(unit.symbol()),
+			)
+		})
+	}
+
+	/// Whether Reset has nothing to do.
+	pub(super) fn is_at_default(&self, id: ValueId) -> bool {
+		match (self.default_of(id), self.value_of(id)) {
+			(Some(default), Some(value)) => (value - default).abs() <= f32::EPSILON,
+			_ => true,
+		}
+	}
+
+	pub(super) fn reset_value(&mut self, id: ValueId) {
+		if let Some(default) = self.default_of(id) {
+			self.set_value(id, default, true);
+		}
 	}
 
 	/// Resets a value that is not at its default. The space stays without it.
@@ -396,10 +416,8 @@ impl MainWindow {
 		name: &str,
 		cx: &Context<Self>,
 	) -> Option<Control> {
-		let default = self.default_of(id)?;
-		let value = self.value_of(id)?;
 		let action = format!("Reset {name}");
-		((value - default).abs() > f32::EPSILON).then(|| {
+		(!self.is_at_default(id)).then(|| {
 			Control::new(
 				element_id(id, "reset"),
 				Role::Button,
@@ -424,7 +442,7 @@ impl MainWindow {
 			)
 			.focus_inside()
 			.on_click(cx.listener(move |main_window, _, _, cx| {
-				main_window.set_value(id, default, true);
+				main_window.reset_value(id);
 				cx.notify();
 			}))
 		})

@@ -406,6 +406,7 @@ impl MainWindow {
 		let trigger = icon_menu_button(
 			key.element_id("actions"),
 			Icon::More,
+			theme::text_muted(),
 			LABEL,
 			open_menu.is_some(),
 		)

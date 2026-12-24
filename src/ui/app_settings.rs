@@ -1,9 +1,9 @@
 use gpui::{Context, Div, div, prelude::*};
-use mic_processor::metadata;
 
-use super::controls::{button, property_row, section, switch};
+use super::MainWindow;
+use super::assets::Icon;
+use super::controls::{pane_row, row_icon, section, switch, warning_row};
 use super::help::Help;
-use super::{MainWindow, theme};
 
 impl MainWindow {
 	/// The settings of the app itself, which no profile changes.
@@ -19,37 +19,16 @@ impl MainWindow {
 				main_window.controller.set_start_with_windows(!starts_with_windows);
 				cx.notify();
 			}));
-		let sound_settings = button("open-sound-settings", "Open Sound settings")
-			.help(Help::new(
-				"Open Sound settings",
-				"Opens the recording devices of Windows, such as to rename or disable one.",
-			))
-			.on_click(cx.listener(|main_window, _, _, cx| {
-				main_window.controller.open_sound_settings();
-				cx.notify();
-			}));
 		section("App", div())
-			.child(property_row(
-				"Mute shortcut",
-				theme::LABEL_WIDTH,
-				self.render_mute_shortcut(cx),
-			))
-			.children(self.render_shortcut_problem())
-			.child(row(STARTUP).child(startup))
+			.child(self.render_mute_shortcut(cx))
+			.children(self.shortcut_problem().map(warning_row))
 			.child(
-				row(format!("Version {}", metadata::VERSION))
-					.child(self.render_update_check(cx)),
+				pane_row(
+					row_icon("Startup", Icon::Power),
+					div().flex_1().min_w_0().child(STARTUP),
+				)
+				.child(startup),
 			)
-			.child(div().flex().flex_col().child(sound_settings))
+			.child(self.render_update_check(cx))
 	}
-}
-
-fn row(label: impl Into<gpui::SharedString>) -> Div {
-	div()
-		.flex()
-		.items_center()
-		.justify_between()
-		.gap_2()
-		.min_h(theme::CONTROL_HEIGHT)
-		.child(div().text_color(theme::text_muted()).child(label.into()))
 }

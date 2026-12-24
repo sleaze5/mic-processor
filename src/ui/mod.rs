@@ -55,7 +55,7 @@ use mic_processor::settings::SignalView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::UI::ViewManagement::UISettings;
 
-use crate::app::RouteController;
+use crate::app::{Microphone, RouteController};
 use crate::chain_editor::{EffectKey, EffectSource};
 use crate::native_window::NativeWindow;
 use crate::shortcut_hook::ShortcutHook;
@@ -188,6 +188,9 @@ enum SelectId {
 	VirtualMicrophone,
 	Monitor,
 	AddEffect,
+	CaptureMode,
+	BlockSize,
+	Freeze(Microphone),
 	Preset(EffectKey),
 	EffectActions(EffectKey),
 }
@@ -232,6 +235,7 @@ struct MainWindow {
 	are_effects_expanded: bool,
 	/// The effects that the user expanded or collapsed against the others.
 	flipped_effects: HashSet<EffectKey>,
+	is_latency_expanded: bool,
 	/// Waits until the layout gives the effect its place.
 	effect_to_show: Option<EffectKey>,
 	effect_bounds: HashMap<EffectKey, MeasuredBounds>,
@@ -298,6 +302,7 @@ impl MainWindow {
 			drop_gap: None,
 			are_effects_expanded: false,
 			flipped_effects: HashSet::new(),
+			is_latency_expanded: false,
 			effect_to_show: None,
 			effect_bounds: HashMap::new(),
 			graph_bounds: HashMap::new(),

@@ -208,7 +208,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Remove: Take an effect out of the chain, or a shortcut off its action. Not: delete (for an effect), clear.
 - Record: Read the next key combination as a shortcut. Not: bind, assign.
 - Move up and Move down: Change the position of an effect in the chain.
-- Expand and Collapse: Show or hide the controls of an effect. Not: fold, open (for an effect).
+- Expand and Collapse: Show or hide the controls of an effect, or the parts of the latency. Not: fold, open (for an effect).
 - Mute and Unmute: Send silence to the output, and keep the input device, the output device, and the virtual microphone muted at zero volume in Windows, or undo it and restore the volume of each. Not: silence, turn off (for the output).
 - Bypass: Skip an effect or the whole chain while it stays in place. Not: disable, mute.
 - Save: Keep a profile or a setting in a file. Not: store, persist (in UI text).

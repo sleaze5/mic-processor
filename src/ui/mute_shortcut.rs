@@ -1,9 +1,10 @@
-use gpui::{Context, Div, FocusHandle, KeyDownEvent, Role, Window, div, prelude::*};
+use gpui::{Context, Div, FocusHandle, KeyDownEvent, Role, Stateful, Window, prelude::*};
 use mic_processor::settings::{Shortcut, ShortcutModifiers};
 
 use super::assets::Icon;
-use super::controls::{Tone, button, icon_button, toned_text};
+use super::controls::{icon_button, pane_row, row_icon};
 use super::help::{Explained, Help};
+use super::keyboard::Control;
 use super::{MainWindow, theme};
 
 pub(super) const SHORTCUT_HELP: &str = "Mutes or unmutes the output from any app, also while this window is hidden. The keys still reach the app in front.";
@@ -24,50 +25,48 @@ impl ShortcutRecorder {
 }
 
 impl MainWindow {
-	/// The keys, and the actions that change them.
+	/// The keys. A click records other ones.
 	pub(super) fn render_mute_shortcut(&self, cx: &Context<Self>) -> Div {
-		let recorder = &self.shortcut_recorder;
-		let shortcut = self.controller.settings().mute_shortcut.as_ref();
-		let (text, color) = match (shortcut, recorder.is_recording) {
-			(_, true) => ("Press the keys".to_owned(), theme::text_muted()),
-			(Some(shortcut), false) => (shortcut.to_string(), theme::text()),
-			(None, false) => ("None".to_owned(), theme::text_low()),
-		};
-		let help = Help::new("Mute shortcut", SHORTCUT_HELP);
-		let keys = Explained::new("mute-shortcut-keys", help, |keys| {
-			keys.role(Role::Label)
-				.aria_label(text.clone())
-				.track_focus(&recorder.focus)
-				.on_key_down(cx.listener(|main_window, event, _, cx| {
-					main_window.follow_shortcut_key(event, cx);
-				}))
-				.flex_1()
-				.min_w_0()
-				.truncate()
-				.when(recorder.is_recording, |keys| {
-					keys.border_b_1().border_color(theme::accent())
-				})
-				.text_color(color)
-				.child(text)
-		});
-		let row = div().flex().flex_1().min_w_0().items_center().gap_1().child(keys);
-		if recorder.is_recording {
-			return row.child(button("mute-shortcut-cancel", "Cancel").on_click(
-				cx.listener(|main_window, _, _, cx| {
-					main_window.stop_recording_shortcut();
-					cx.notify();
-				}),
-			));
+		const NAME: &str = "Mute shortcut";
+		let mark = row_icon(NAME, Icon::Keyboard);
+		if self.shortcut_recorder.is_recording {
+			return pane_row(mark, self.render_recorded_keys(cx)).child(
+				icon_button("mute-shortcut-cancel", Icon::Close, "Cancel").on_click(
+					cx.listener(|main_window, _, _, cx| {
+						main_window.stop_recording_shortcut();
+						cx.notify();
+					}),
+				),
+			);
 		}
-		let record = button("mute-shortcut-record", "Record")
-			.help(Help::new(
-				"Record the mute shortcut",
-				"Press the new keys after it. Escape keeps the old ones.",
-			))
-			.on_click(cx.listener(|main_window, _, window, cx| {
-				main_window.start_recording_shortcut(window, cx);
-				cx.notify();
-			}));
+		let shortcut = self.controller.settings().mute_shortcut.as_ref();
+		let (text, color) = match shortcut {
+			Some(shortcut) => (shortcut.to_string(), theme::text()),
+			None => ("Record a mute shortcut".to_owned(), theme::text_muted()),
+		};
+		let keys = Control::new(
+			"mute-shortcut-record",
+			Role::Button,
+			"Record the mute shortcut",
+			|keys| {
+				shortcut_face(keys)
+					.aria_value(text.clone())
+					.border_color(theme::field_border())
+					.bg(theme::field())
+					.hover(|keys| keys.border_color(theme::field_border_hover()))
+					.cursor_pointer()
+					.text_color(color)
+					.child(text)
+			},
+		)
+		.help(Help::new(
+			NAME,
+			format!("{SHORTCUT_HELP} Click it, and then press the new keys."),
+		))
+		.on_click(cx.listener(|main_window, _, window, cx| {
+			main_window.start_recording_shortcut(window, cx);
+			cx.notify();
+		}));
 		let remove = shortcut.is_some().then(|| {
 			const REMOVE: &str = "Remove the mute shortcut";
 			icon_button("mute-shortcut-remove", Icon::Close, REMOVE)
@@ -77,12 +76,32 @@ impl MainWindow {
 					cx.notify();
 				}))
 		});
-		row.child(record).children(remove)
+		pane_row(mark, keys).children(remove)
 	}
 
-	pub(super) fn render_shortcut_problem(&self) -> Option<Div> {
-		let problem = self.shortcut_recorder.problem.clone()?;
-		Some(toned_text(problem, Tone::Warning))
+	fn render_recorded_keys(&self, cx: &Context<Self>) -> Explained {
+		const TEXT: &str = "Press the keys";
+		let help = Help::new(
+			"Record the mute shortcut",
+			"Press the new keys. Escape keeps the old ones.",
+		);
+		Explained::new("mute-shortcut-keys", help, |keys| {
+			shortcut_face(keys)
+				.role(Role::Label)
+				.aria_label(TEXT)
+				.track_focus(&self.shortcut_recorder.focus)
+				.on_key_down(cx.listener(|main_window, event, _, cx| {
+					main_window.follow_shortcut_key(event, cx);
+				}))
+				.border_color(theme::accent())
+				.bg(theme::field_changing())
+				.text_color(theme::text_muted())
+				.child(TEXT)
+		})
+	}
+
+	pub(super) fn shortcut_problem(&self) -> Option<String> {
+		self.shortcut_recorder.problem.clone()
 	}
 
 	pub(super) fn is_recording_shortcut(&self) -> bool {
@@ -149,4 +168,17 @@ impl MainWindow {
 		self.shortcut_recorder.is_recording = false;
 		self.register_mute_shortcut();
 	}
+}
+
+fn shortcut_face(keys: Stateful<Div>) -> Stateful<Div> {
+	keys.flex()
+		.flex_1()
+		.min_w_0()
+		.items_center()
+		.h(theme::CONTROL_HEIGHT)
+		.px_2()
+		.border_1()
+		.rounded(theme::RADIUS)
+		.whitespace_nowrap()
+		.overflow_hidden()
 }
