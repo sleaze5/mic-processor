@@ -28,6 +28,7 @@ mod signal_view;
 mod spectrogram;
 mod spectrum;
 mod status_bar;
+mod still_part;
 mod text_field;
 mod theme;
 mod title_bar;
@@ -73,6 +74,7 @@ use profile_forms::ProfileForm;
 use spectrogram::SpectrogramHistory;
 use spectrum::DisplayedSpectrum;
 use status_bar::UsageReadout;
+use still_part::StillParts;
 use update_check::UpdateCheckState;
 use value_field::{MeasuredBounds, ValueDrag, ValueEdit, ValueId};
 use waveform::WaveformHistory;
@@ -86,6 +88,8 @@ const FRAME_TIMEOUT: Duration = Duration::from_millis(100);
 const FRAME_INTERVAL: Duration = Duration::from_millis(12);
 /// While another app is in front.
 const BACKGROUND_FRAME_INTERVAL: Duration = Duration::from_millis(30);
+/// Digits that change on every frame are hard to read, and slow to draw.
+const SHOWN_VALUES_INTERVAL: Duration = Duration::from_millis(100);
 
 /// 11:6, which shows both panes beside a wide chain. The window grows with the text
 /// size of Windows.
@@ -192,10 +196,19 @@ struct Requests {
 	is_muted: bool,
 }
 
+/// The levels that the window shows as numbers.
+#[derive(Default)]
+struct ShownValues {
+	taken: Option<Instant>,
+	levels: [DisplayedLevel; 2],
+	effects: HashMap<EffectKey, DisplayedEffect>,
+}
+
 struct MainWindow {
 	controller: RouteController,
 	displayed_levels: [DisplayedLevel; 2],
 	displayed_effects: HashMap<EffectKey, DisplayedEffect>,
+	shown_values: ShownValues,
 	waveform: WaveformHistory,
 	spectrum: DisplayedSpectrum,
 	spectrogram: SpectrogramHistory,
@@ -203,6 +216,7 @@ struct MainWindow {
 	plot_pointer: Option<Point<Pixels>>,
 	plot_bounds: MeasuredBounds,
 	usage: UsageReadout,
+	still_parts: StillParts,
 	last_frame: Option<Instant>,
 	native_window: Option<NativeWindow>,
 	open_menu: Option<(SelectId, OpenMenu)>,
@@ -234,6 +248,7 @@ struct MainWindow {
 	update_check: UpdateCheckState,
 	_refresh: Task<()>,
 	_tab_navigation: Subscription,
+	_changes: Subscription,
 }
 
 impl MainWindow {
@@ -261,6 +276,7 @@ impl MainWindow {
 			controller: RouteController::new(),
 			displayed_levels: [DisplayedLevel::default(); 2],
 			displayed_effects: HashMap::new(),
+			shown_values: ShownValues::default(),
 			waveform: WaveformHistory::new(),
 			spectrum: DisplayedSpectrum::new(),
 			spectrogram: SpectrogramHistory::new(),
@@ -268,6 +284,7 @@ impl MainWindow {
 			plot_pointer: None,
 			plot_bounds: MeasuredBounds::default(),
 			usage: UsageReadout::new(),
+			still_parts: StillParts::default(),
 			last_frame: None,
 			native_window: native_main_window,
 			open_menu: None,
@@ -296,6 +313,9 @@ impl MainWindow {
 			update_check: UpdateCheckState::default(),
 			_refresh: cx.spawn(Self::refresh),
 			_tab_navigation: Self::follow_tab(cx),
+			_changes: cx.observe_self(|main_window, _| {
+				main_window.still_parts.follow_notification();
+			}),
 		};
 		main_window.register_mute_shortcut();
 		main_window
@@ -315,6 +335,7 @@ impl MainWindow {
 				|| is_recording
 			{
 				cx.global_mut::<KeyboardNavigation>().show_focus();
+				window.refresh();
 				return;
 			}
 			cx.stop_propagation();
@@ -435,6 +456,7 @@ impl MainWindow {
 			if main_window.last_frame.is_some_and(|frame| frame.elapsed() < interval) {
 				Self::request_frame(window, cx);
 			} else {
+				main_window.still_parts.request_level_frame(cx);
 				cx.notify();
 			}
 		});
@@ -470,6 +492,17 @@ impl MainWindow {
 		];
 	}
 
+	fn follow_shown_values(&mut self) {
+		let taken = self.shown_values.taken;
+		if taken.is_none_or(|taken| taken.elapsed() >= SHOWN_VALUES_INTERVAL) {
+			self.shown_values = ShownValues {
+				taken: Some(Instant::now()),
+				levels: self.displayed_levels,
+				effects: self.displayed_effects.clone(),
+			};
+		}
+	}
+
 	fn update_signals(&mut self, seconds: f32) {
 		self.follow_levels(seconds);
 		self.displayed_effects = self
@@ -488,6 +521,7 @@ impl MainWindow {
 				Some((effect.key, displayed.follow(state.meters().take(), seconds)))
 			})
 			.collect();
+		self.follow_shown_values();
 		self.take_waveform_spans();
 		let signal_view = self.controller.settings().signal_view;
 		if signal_view != SignalView::Waveform {
@@ -513,6 +547,7 @@ impl MainWindow {
 	}
 
 	fn forget_effect(&mut self, key: EffectKey) {
+		self.still_parts.forget_effect(key);
 		self.effect_bounds.remove(&key);
 		self.graph_bounds.remove(&key);
 		self.graph_ranges.remove(&key);
@@ -527,6 +562,7 @@ impl MainWindow {
 		self.dragged_band = None;
 		self.current_effect = None;
 		self.effect_to_show = None;
+		self.still_parts.forget_effects();
 		self.effect_bounds.clear();
 		self.graph_bounds.clear();
 		self.graph_ranges.clear();

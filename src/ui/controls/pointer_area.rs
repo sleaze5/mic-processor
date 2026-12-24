@@ -2,8 +2,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-	AnyElement, Bounds, Context, CursorStyle, MouseButton, MouseMoveEvent,
-	MouseUpEvent, Pixels, Point, Window, canvas, prelude::*,
+	AnyElement, Bounds, Context, CursorStyle, MouseButton, MouseDownEvent,
+	MouseMoveEvent, MouseUpEvent, Pixels, Point, Window, canvas, prelude::*,
 };
 
 use super::{float_over_window, pointer_layer};
@@ -24,6 +24,29 @@ pub fn measure_bounds(measured: Rc<Cell<Bounds<Pixels>>>) -> impl IntoElement {
 		.top_0()
 		.left_0()
 		.size_full()
+}
+
+/// Calls `on_press` before the part under the pointer gets the press, also when that
+/// part hides the ones behind it from the pointer.
+pub fn before_press<V: 'static>(
+	on_press: impl Fn(&mut V, &mut Context<V>) + 'static,
+	cx: &Context<V>,
+) -> impl IntoElement {
+	let on_press = cx.listener(move |view, _: &MouseDownEvent, _, cx| {
+		on_press(view, cx);
+	});
+	canvas(
+		|_, _, _| {},
+		move |_, (), window, _| {
+			window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+				if phase.capture() {
+					on_press(event, window, cx);
+				}
+			});
+		},
+	)
+	.absolute()
+	.size_0()
 }
 
 /// Follows the pointer over the whole window until the button is up.

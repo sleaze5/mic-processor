@@ -18,7 +18,7 @@ pub use buttons::{
 	primary_button, switch, switch_state, text_button, toggle_button, toggle_face,
 };
 pub use layout::{labeled, options_row, property_row, section};
-pub use pointer_area::{DragMove, follow_drag, measure_bounds};
+pub use pointer_area::{DragMove, before_press, follow_drag, measure_bounds};
 pub use select::{
 	MenuSetup, OpenMenu, SelectEvent, SelectOption, select_field, selection_bar,
 	with_menu,

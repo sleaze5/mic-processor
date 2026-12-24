@@ -145,11 +145,12 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - `src/ui/mod.rs`: the window, its state, its open menu, and the refresh of the route, the tray, and the frames.
 - `src/ui/layout.rs`: which parts stand side by side, which scroll, and the scroll to an effect.
+- `src/ui/still_part.rs`: `still`, which reuses a part of the window while only the levels change, and draws it again after each change.
 - `src/ui/theme.rs`: the colors and the sizes, which follow the text size of Windows.
 - `src/ui/assets.rs`: the font Geist and the icons of the effects, the EQ shapes, and the actions, from `assets/`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with its role and name for screen readers, its help, keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
 - `src/ui/help.rs`: the help area, `Help` with the text of a control, and `Explained` for a readout that only explains itself.
-- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `disabled_icon_button`, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `toggle_button` for a held state such as Freeze, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `section`, `property_row` and `labeled` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `disabled_icon_button`, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `toggle_button` for a held state such as Freeze, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section`, `property_row` and `labeled` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
 - `src/ui/title_bar.rs`: the name of the app, Processing, Mute with its shortcut, and the window buttons.
 - `src/ui/profile_bar.rs`: the tabs of the profiles and their actions.
 - `src/ui/profile_forms.rs`: the forms that rename, reset, delete, import, and export profiles.
@@ -210,6 +211,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - The only continuous motion is real meters, waveforms, and spectra. They show the signal, so they keep moving when Windows turns off animation effects.
 - If a transition becomes necessary, keep it under 200 ms with an ease-out, take its duration from the theme, and skip it when Windows turns off animation effects.
 - Draw about 60 frames each second at most, and about 30 while another app is in front, also on a faster display.
+- Draw only the levels and the plots in each frame. Put a part that stays the same between two changes in `still`. Change the numbers of the levels 10 times each second at most, so that the user can read them.
 - Suspend visualization work while the window is hidden.
 
 ## Design checklist

@@ -4,10 +4,11 @@ use gpui::{
 };
 use mic_processor::metadata;
 
-use super::controls::scroll_indicator;
+use super::controls::{before_press, scroll_indicator};
 use super::effect_section::EffectView;
 use super::help::HelpArea;
 use super::keyboard::KeyboardNavigation;
+use super::still_part::StillPart;
 use super::{MainWindow, tabular_digits, theme};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,18 +20,18 @@ enum Columns {
 
 /// Which parts fit side by side, and which keep their place while the rest scrolls.
 #[derive(Clone, Copy)]
-struct WindowLayout {
+pub(super) struct WindowLayout {
 	columns: Columns,
 	/// The signals and the chain strip stay above the effects.
 	are_signals_fixed: bool,
 	/// The profile bar, the help, and the status bar stay at the edges.
 	are_bars_fixed: bool,
 	/// The space for an effect, inside its padding.
-	effect_width: Pixels,
+	pub effect_width: Pixels,
 }
 
 impl WindowLayout {
-	fn of(window: &Window) -> Self {
+	pub fn of(window: &Window) -> Self {
 		let rem_size = window.rem_size();
 		let viewport = window.viewport_size();
 		let columns = if viewport.width
@@ -106,19 +107,19 @@ impl MainWindow {
 			.flex_col()
 			.when(!layout.are_bars_fixed, |content| {
 				content
-					.child(self.render_profile_bar(cx))
+					.child(self.still(StillPart::ProfileBar, cx))
 					.children(self.render_profile_form(cx))
 			})
 			.child(self.render_signals(cx))
-			.child(self.render_input(window, cx))
-			.child(self.render_channel_mix(cx))
+			.child(self.still(StillPart::Input, cx))
+			.child(self.still(StillPart::ChannelMix, cx))
 			.child(self.render_chain_strip(views, window, cx))
 			.child(self.render_effects(views, layout.effect_width, window, cx))
-			.child(self.render_output(window, cx))
-			.child(self.render_monitoring(window, cx))
-			.child(self.render_block_size(cx))
-			.child(self.render_latency())
-			.child(self.render_app_settings(cx))
+			.child(self.still(StillPart::Output, cx))
+			.child(self.still(StillPart::Monitoring, cx))
+			.child(self.still(StillPart::BlockSize, cx))
+			.child(self.still(StillPart::Latency, cx))
+			.child(self.still(StillPart::AppSettings, cx))
 			.when(!layout.are_bars_fixed, |content| {
 				content.child(self.render_status_bar())
 			});
@@ -132,13 +133,13 @@ impl MainWindow {
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
-		let input = self.render_input(window, cx);
-		let channel_mix = self.render_channel_mix(cx);
-		let output = self.render_output(window, cx);
-		let monitoring = self.render_monitoring(window, cx);
-		let block_size = self.render_block_size(cx);
-		let latency = self.render_latency();
-		let app = self.render_app_settings(cx);
+		let input = self.still(StillPart::Input, cx);
+		let channel_mix = self.still(StillPart::ChannelMix, cx);
+		let output = self.still(StillPart::Output, cx);
+		let monitoring = self.still(StillPart::Monitoring, cx);
+		let block_size = self.still(StillPart::BlockSize, cx);
+		let latency = self.still(StillPart::Latency, cx);
+		let app = self.still(StillPart::AppSettings, cx);
 		let center = self.render_center(layout, views, window, cx);
 		let pane = || {
 			div()
@@ -208,11 +209,6 @@ impl MainWindow {
 			.id("root")
 			.role(Role::Application)
 			.aria_label(metadata::DISPLAY_NAME)
-			.capture_any_mouse_down(cx.listener(|main_window, _, _, cx| {
-				cx.global_mut::<KeyboardNavigation>().hide_focus();
-				main_window.commit_value_edit();
-				cx.notify();
-			}))
 			.size_full()
 			.flex()
 			.flex_col()
@@ -223,6 +219,14 @@ impl MainWindow {
 			.font_features(tabular_digits())
 			.font_weight(theme::WEIGHT_TEXT)
 			.line_height(relative(theme::LINE_HEIGHT))
+			.child(before_press(
+				|main_window: &mut Self, cx| {
+					cx.global_mut::<KeyboardNavigation>().hide_focus();
+					main_window.commit_value_edit();
+					cx.notify();
+				},
+				cx,
+			))
 	}
 }
 
@@ -252,7 +256,10 @@ impl Render for MainWindow {
 		self.draw_frame(window, cx);
 		self.spectrogram.release_retired_images(window);
 		self.follow_effect_to_show(window);
-		cx.update_global(|area: &mut HelpArea, _| area.start_frame());
+		let is_everything_drawn = self.still_parts.start_frame(window);
+		cx.update_global(|area: &mut HelpArea, _| {
+			area.start_frame(is_everything_drawn);
+		});
 		let layout = WindowLayout::of(window);
 		let views = self.effect_views();
 		let body = if layout.columns == Columns::One {
@@ -264,7 +271,7 @@ impl Render for MainWindow {
 		Self::render_root(cx)
 			.child(self.render_title_bar(window, cx))
 			.when(has_bars, |root| {
-				root.child(self.render_profile_bar(cx))
+				root.child(self.still(StillPart::ProfileBar, cx))
 					.children(self.render_profile_form(cx))
 			})
 			.children(self.render_route_notice(cx))

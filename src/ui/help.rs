@@ -52,7 +52,7 @@ struct ShownHelp {
 
 #[derive(Default)]
 pub struct HelpArea {
-	frame: u64,
+	complete_frame: u64,
 	pointed: Vec<ShownHelp>,
 	focused: Option<ShownHelp>,
 }
@@ -60,11 +60,14 @@ pub struct HelpArea {
 impl Global for HelpArea {}
 
 impl HelpArea {
-	pub fn start_frame(&mut self) {
-		let last_frame = self.frame;
-		self.frame += 1;
-		self.pointed.retain(|shown| shown.last_frame >= last_frame);
-		self.focused.take_if(|shown| shown.last_frame < last_frame);
+	/// Forgets the parts that the last complete frame did not draw.
+	pub fn start_frame(&mut self, is_complete: bool) {
+		let last_complete = self.complete_frame;
+		self.pointed.retain(|shown| shown.last_frame >= last_complete);
+		self.focused.take_if(|shown| shown.last_frame < last_complete);
+		if is_complete {
+			self.complete_frame += 1;
+		}
 	}
 
 	fn point_at(&mut self, id: &ElementId, help: Help, is_control: bool) {
@@ -73,7 +76,7 @@ impl HelpArea {
 			id: id.clone(),
 			help,
 			is_control,
-			last_frame: self.frame,
+			last_frame: self.complete_frame,
 		});
 	}
 
@@ -83,7 +86,7 @@ impl HelpArea {
 
 	/// Follows a part that is in this frame. Returns whether its help is new.
 	fn follow(&mut self, id: &ElementId, help: &Help, is_focused: bool) -> bool {
-		let frame = self.frame;
+		let frame = self.complete_frame;
 		if let Some(shown) = self.pointed.iter_mut().find(|shown| shown.id == *id) {
 			shown.last_frame = frame;
 			shown.help = help.clone();

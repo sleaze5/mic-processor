@@ -46,6 +46,7 @@ impl MainWindow {
 	/// The plot between the levels of the mixed input and the processed output.
 	pub(super) fn render_signals(&self, cx: &Context<Self>) -> Div {
 		let [mixed_input, processed_output] = self.displayed_levels;
+		let [shown_input, shown_output] = self.shown_values.levels;
 		let input_colors =
 			LevelColors { peak: theme::input_signal_dim(), rms: theme::input_signal() };
 		// Green is what others hear.
@@ -73,7 +74,7 @@ impl MainWindow {
 					.child(render_level(
 						"In",
 						"The level of the mixed input, before the effects.",
-						mixed_input,
+						[mixed_input, shown_input],
 						input_colors,
 						MeterSide::Left,
 					))
@@ -81,7 +82,7 @@ impl MainWindow {
 					.child(render_level(
 						"Out",
 						"The level of the processed output, after the effects. It is gray while the output is muted.",
-						processed_output,
+						[processed_output, shown_output],
 						output_colors,
 						MeterSide::Right,
 					)),
@@ -334,11 +335,12 @@ const SIGNAL_TAPS: [(SignalTap, &str, &str); 2] = [
 	),
 ];
 
-/// A tall level meter with its scale at the outer side.
+/// A tall level meter with its scale at the outer side. Its number shows the second
+/// level.
 fn render_level(
 	name: &'static str,
 	description: &str,
-	level: DisplayedLevel,
+	[level, shown_level]: [DisplayedLevel; 2],
 	colors: LevelColors,
 	side: MeterSide,
 ) -> Explained {
@@ -348,8 +350,8 @@ fn render_level(
 	let help = Help::new(name, text).with_facts(move || {
 		format!(
 			"Peak {} dBFS · RMS {} dBFS",
-			decibel_text(level.held_peak),
-			decibel_text(level.rms)
+			decibel_text(shown_level.held_peak),
+			decibel_text(shown_level.rms)
 		)
 	});
 	let scale = div().flex_1().h_full().child(level_scale());
@@ -372,6 +374,6 @@ fn render_level(
 		align(meter.flex().flex_none().flex_col().w(theme::LEVEL_METER_WIDTH).gap_1())
 			.child(small_text(title).text_color(title_color))
 			.child(columns.w_full())
-			.child(small_text(decibel_text(level.held_peak)))
+			.child(small_text(decibel_text(shown_level.held_peak)))
 	})
 }

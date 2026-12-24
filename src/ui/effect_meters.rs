@@ -11,8 +11,13 @@ use super::help::{Explained, Help};
 use super::meter::{decibel_text, level_bar, level_gain_bar, reduction_bar, threshold_bar};
 use super::theme;
 
-/// What the effect does to the signal now.
-pub fn effect_meters(view: &BuiltInView, levels: DisplayedEffect) -> Div {
+/// What the effect does to the signal now. The numbers show `shown_values`, which
+/// change more slowly than the bars.
+pub fn effect_meters(
+	view: &BuiltInView,
+	levels: DisplayedEffect,
+	shown_values: DisplayedEffect,
+) -> Div {
 	let kind = view.state.kind();
 	let row = |name: &'static str, help: &'static str, bar: Div, text: String| {
 		Explained::new(
@@ -50,20 +55,20 @@ pub fn effect_meters(view: &BuiltInView, levels: DisplayedEffect) -> Div {
 			"In",
 			"The peak level at the input of the effect. The white mark holds the highest peak for a moment.",
 			level_bar(levels.input, theme::input_signal()),
-			level(levels.input.held_peak),
+			level(shown_values.input.held_peak),
 		))
 		.child(row(
 			"Out",
 			"The peak level at the output of the effect. The white mark holds the highest peak for a moment.",
 			level_bar(levels.output, theme::accent()),
-			level(levels.output.held_peak),
+			level(shown_values.output.held_peak),
 		))
 		.when(has_gain_reduction(kind), |meters| {
 			meters.child(row(
 				"Reduction",
 				"How much the effect lowers the signal now.",
 				reduction_bar(levels.gain_reduction_decibels),
-				decibels(levels.gain_reduction_decibels),
+				decibels(shown_values.gain_reduction_decibels),
 			))
 		})
 		.when(kind == EffectKind::Leveler, |meters| {
@@ -72,13 +77,13 @@ pub fn effect_meters(view: &BuiltInView, levels: DisplayedEffect) -> Div {
 					"Gain",
 					"How much the leveler raises or lowers the signal now. The middle is 0 dB.",
 					level_gain_bar(levels.level_gain_decibels),
-					format!("{:+.1} dB", levels.level_gain_decibels),
+					format!("{:+.1} dB", shown_values.level_gain_decibels),
 				))
 				.child(row(
 					"Loudness",
 					"The loudness that the leveler measures and moves toward the target.",
 					div(),
-					loudness(levels.loudness.unwrap_or(f32::NEG_INFINITY)),
+					loudness(shown_values.loudness.unwrap_or(f32::NEG_INFINITY)),
 				))
 		})
 		.when(kind == EffectKind::NoiseSuppression, |meters| {
@@ -89,7 +94,7 @@ pub fn effect_meters(view: &BuiltInView, levels: DisplayedEffect) -> Div {
 					levels.voice_probability,
 					voice_threshold(&view.state),
 				),
-				format!("{:.0} %", levels.voice_probability * 100.0),
+				format!("{:.0} %", shown_values.voice_probability * 100.0),
 			))
 		})
 		.when(kind == EffectKind::DeepFilterNetSuppression, |meters| {
@@ -106,7 +111,9 @@ pub fn effect_meters(view: &BuiltInView, levels: DisplayedEffect) -> Div {
 								.get(deep_filter_net_suppression::NOISE_THRESHOLD),
 						),
 					),
-					ratio.map_or_else(String::new, |ratio| format!("{ratio:.0} dB")),
+					shown_values
+						.signal_to_noise_decibels
+						.map_or_else(String::new, |ratio| format!("{ratio:.0} dB")),
 				))
 				.children(render_model_status(levels))
 		})

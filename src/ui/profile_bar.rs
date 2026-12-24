@@ -42,10 +42,17 @@ impl MainWindow {
 										.bg(theme::accent()),
 								)
 							} else {
-								tab.text_color(theme::text_muted()).hover(|tab| {
-									tab.bg(theme::row_hover()).text_color(theme::text())
-								})
+								tab.text_color(theme::text_muted())
 							}
+						})
+						// Also for the selected tab, because GPUI follows the pointer
+						// only while an element has a hover style.
+						.hover(|tab| {
+							tab.text_color(theme::text()).bg(if is_selected {
+								theme::row_selected()
+							} else {
+								theme::row_hover()
+							})
 						})
 				},
 			)

@@ -18,6 +18,7 @@ use super::help::{Explained, Help};
 use super::meter::DisplayedLevel;
 use super::plugin_section::PluginView;
 use super::transfer_curve::transfer_curve;
+use super::still_part::StillPart;
 use super::{MainWindow, theme};
 use crate::chain_editor::{EffectKey, EffectSource};
 
@@ -118,6 +119,10 @@ impl SectionLayout {
 }
 
 impl MainWindow {
+	pub(super) fn effect_view(&self, key: EffectKey) -> Option<EffectView> {
+		self.effect_views().into_iter().find(|view| view.key == key)
+	}
+
 	pub(super) fn effect_views(&self) -> Vec<EffectView> {
 		let effects = self.controller.effects();
 		effects
@@ -161,13 +166,15 @@ impl MainWindow {
 		cx: &mut Context<Self>,
 	) -> Stateful<Div> {
 		let bounds = Rc::clone(self.effect_bounds.entry(view.key).or_default());
+		let header = self.still(StillPart::EffectHeader(view.key), cx);
+		let controls = self.still(StillPart::EffectControls(view.key), cx);
 		let body = match &view.content {
-			EffectContent::BuiltIn(built_in) => {
-				self.render_built_in(built_in, width, window, cx)
+			EffectContent::BuiltIn(built_in)
+				if built_in.state.kind() != EffectKind::ParametricEq =>
+			{
+				self.render_metered(built_in, controls, width, window)
 			},
-			EffectContent::Plugin(plugin) => {
-				self.render_plugin(plugin, width, window, cx)
-			},
+			EffectContent::BuiltIn(_) | EffectContent::Plugin(_) => controls,
 		};
 		let section =
 			div()
@@ -182,14 +189,14 @@ impl MainWindow {
 				.border_b_1()
 				.border_color(theme::separator())
 				.child(measure_bounds(bounds))
-				.child(Self::render_effect_header(view, cx))
+				.child(header)
 				.child(body.when(view.is_bypassed, |body| {
 					body.opacity(theme::BYPASSED_OPACITY)
 				}));
 		self.follow_drop(section, DropPlace::List, view, cx)
 	}
 
-	fn render_effect_header(view: &EffectView, cx: &Context<Self>) -> Div {
+	pub(super) fn render_effect_header(view: &EffectView, cx: &Context<Self>) -> Div {
 		let key = view.key;
 		let name_color =
 			if view.is_bypassed { theme::text_muted() } else { theme::text() };
@@ -423,18 +430,42 @@ impl MainWindow {
 		}
 	}
 
-	fn render_built_in(
+	/// The controls of an effect without its meters.
+	pub(super) fn render_effect_controls(
 		&mut self,
-		view: &BuiltInView,
+		view: &EffectView,
 		width: Pixels,
 		window: &Window,
 		cx: &mut Context<Self>,
 	) -> Div {
-		if view.state.kind() == EffectKind::ParametricEq {
-			return self.render_equalizer(view, width, window, cx);
+		match &view.content {
+			EffectContent::BuiltIn(built_in)
+				if built_in.state.kind() == EffectKind::ParametricEq =>
+			{
+				self.render_equalizer(built_in, width, window, cx)
+			},
+			EffectContent::BuiltIn(built_in) => {
+				let column_count = SectionLayout::of(width, window).column_count;
+				self.render_parameters(built_in, column_count, cx)
+			},
+			EffectContent::Plugin(plugin) => {
+				self.render_plugin(plugin, width, window, cx)
+			},
 		}
+	}
+
+	/// The controls beside the meters and the curve, or below them.
+	fn render_metered(
+		&self,
+		view: &BuiltInView,
+		controls: Div,
+		width: Pixels,
+		window: &Window,
+	) -> Div {
 		let layout = SectionLayout::of(width, window);
 		let levels = self.displayed_effects.get(&view.key).copied().unwrap_or_default();
+		let shown_values =
+			self.shown_values.effects.get(&view.key).copied().unwrap_or_default();
 		let has_curve = view.state.transfer_decibels(0.0).is_some();
 		let meters = div()
 			.flex()
@@ -449,7 +480,7 @@ impl MainWindow {
 					levels.input.peak,
 				))
 			})
-			.child(effect_meters(view, levels));
+			.child(effect_meters(view, levels, shown_values));
 		div()
 			.flex()
 			.when(!layout.is_row, Styled::flex_col)
@@ -457,8 +488,10 @@ impl MainWindow {
 			.gap(theme::EFFECT_GAP)
 			.child(meters.when(!layout.is_row, Styled::w_full))
 			.child(
-				self.render_parameters(view, layout.column_count, cx)
-					.when(!layout.is_row, Styled::w_full),
+				controls
+					.flex_1()
+					.min_w_0()
+					.when(!layout.is_row, |controls| controls.flex_none().w_full()),
 			)
 	}
 }
