@@ -66,7 +66,6 @@ use controls::{MenuSetup, OpenMenu, SelectEvent, with_menu};
 use effect_drag::DropGap;
 use effect_section::DisplayedEffect;
 use equalizer_graph::{BandId, GraphRange};
-use help::HelpArea;
 use keyboard::{Control, KeyboardNavigation};
 use meter::DisplayedLevel;
 use mute_shortcut::ShortcutRecorder;
@@ -276,7 +275,6 @@ impl MainWindow {
 			Window::window_handle(window),
 			scrolls.to_vec(),
 		));
-		cx.set_global(HelpArea::default());
 		let [profile_scroll, left_scroll, center_scroll, right_scroll] = scrolls;
 		let mut main_window = Self {
 			controller: RouteController::new(),
@@ -362,6 +360,7 @@ impl MainWindow {
 				window.focus_next(cx);
 			}
 			cx.global_mut::<KeyboardNavigation>().show_focus();
+			KeyboardNavigation::explain_focus_later(window, cx);
 		})
 	}
 

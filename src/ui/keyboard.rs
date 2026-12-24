@@ -1,10 +1,10 @@
 use gpui::{
 	AbsoluteLength, AnyWindowHandle, App, Bounds, ClickEvent, Div, ElementId,
 	FocusHandle, Global, IntoElement, Pixels, RenderOnce, Role, ScrollHandle,
-	SharedString, Stateful, Window, canvas, div, prelude::*, px,
+	SharedString, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
 
-use super::help::{Help, follow_help};
+use super::help::{HELP_DELAY, Help, explain, help_at_control};
 use super::theme;
 
 const REVEAL_MARGIN: Pixels = px(16.0);
@@ -14,6 +14,9 @@ const FOCUS_RING_DISTANCE: Pixels = px(3.0);
 pub struct KeyboardNavigation {
 	is_focus_visible: bool,
 	should_reveal_focus: bool,
+	/// The focus rests on a control, so its help shows.
+	is_focus_explained: bool,
+	explanation: Option<Task<()>>,
 	main_window: AnyWindowHandle,
 	scrolls: Vec<ScrollHandle>,
 }
@@ -26,6 +29,8 @@ impl KeyboardNavigation {
 		Self {
 			is_focus_visible: false,
 			should_reveal_focus: false,
+			is_focus_explained: false,
+			explanation: None,
 			main_window,
 			scrolls,
 		}
@@ -35,17 +40,33 @@ impl KeyboardNavigation {
 		self.main_window
 	}
 
-	pub fn is_focus_visible(&self) -> bool {
-		self.is_focus_visible
-	}
-
 	pub fn show_focus(&mut self) {
 		self.is_focus_visible = true;
 		self.should_reveal_focus = true;
+		self.hide_help();
 	}
 
 	pub fn hide_focus(&mut self) {
 		self.is_focus_visible = false;
+		self.hide_help();
+	}
+
+	/// Explains the control that Tab reached, unless the user goes on before.
+	pub fn explain_focus_later(window: &Window, cx: &mut App) {
+		let explanation = window.spawn(cx, async move |cx| {
+			cx.background_executor().timer(HELP_DELAY).await;
+			// The window may already be closed.
+			let _ = cx.update(|window, cx| {
+				cx.global_mut::<Self>().is_focus_explained = true;
+				window.refresh();
+			});
+		});
+		cx.global_mut::<Self>().explanation = Some(explanation);
+	}
+
+	fn hide_help(&mut self) {
+		self.is_focus_explained = false;
+		self.explanation = None;
 	}
 
 	/// The scroll area that shows a part with this clip.
@@ -103,6 +124,12 @@ impl Control {
 		self
 	}
 
+	/// For a control whose menu is open, which its help would cover.
+	pub fn without_help(mut self) -> Self {
+		self.help = None;
+		self
+	}
+
 	pub fn on_click(
 		mut self,
 		listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -121,12 +148,12 @@ impl RenderOnce for Control {
 			.read(cx)
 			.clone();
 		let is_focused = focus.is_focused(window);
-		let is_focus_visible =
-			is_focused && cx.global::<KeyboardNavigation>().is_focus_visible;
+		let navigation = cx.global::<KeyboardNavigation>();
+		let is_focus_visible = is_focused && navigation.is_focus_visible;
+		let is_focus_explained = is_focus_visible && navigation.is_focus_explained;
+		let focus_help = self.help.clone().filter(|_| is_focus_explained);
 		let mut element = match self.help {
-			Some(help) => {
-				follow_help(self.element, &self.id, help, Some(is_focused), window, cx)
-			},
+			Some(help) => explain(self.element, &self.id, help, window, cx),
 			None => self.element,
 		};
 		let radius = element.style().corner_radii.top_left.unwrap_or_default();
@@ -137,6 +164,7 @@ impl RenderOnce for Control {
 				control.child(focus_ring(radius, ring_distance, window))
 			})
 			.child(reveal_when_focused(focus))
+			.children(focus_help.map(help_at_control))
 	}
 }
 

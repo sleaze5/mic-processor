@@ -89,17 +89,13 @@ impl MainWindow {
 
 	fn render_expand_all(&self, views: &[EffectView], cx: &Context<Self>) -> Control {
 		let is_every_expanded = views.iter().all(|view| self.is_expanded(view.key));
-		let (label, text) = if is_every_expanded {
-			("Collapse all", "Hides the controls of every effect. The levels stay.")
-		} else {
-			("Expand all", "Shows the controls of every effect.")
-		};
-		text_button("expand-all", label).help(Help::new(label, text)).on_click(
-			cx.listener(move |main_window, _, _, cx| {
+		let label = if is_every_expanded { "Collapse all" } else { "Expand all" };
+		text_button("expand-all", label).on_click(cx.listener(
+			move |main_window, _, _, cx| {
 				main_window.expand_every_effect(!is_every_expanded);
 				cx.notify();
-			}),
-		)
+			},
+		))
 	}
 
 	pub(super) fn is_expanded(&self, key: EffectKey) -> bool {

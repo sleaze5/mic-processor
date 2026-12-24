@@ -68,7 +68,7 @@ Every interactive building block shows each state that applies to it, in the sam
 - Selected: `option_selected` with `option_selected_border` for an option. `row_selected` with a bar in `accent` for a profile, at the bottom edge of a tab and at the left edge of a row. All of them get the color `text`.
 - Active: `accent` around the field that the user drags or types into, with `field_changing` as its fill.
 - On: `accent` in the frame and the block of the switch, with the block on the right. `danger` replaces it for Mute.
-- Disabled: `INACTIVE_OPACITY` and a help text that says why. It takes no input.
+- Disabled: `INACTIVE_OPACITY` and a tooltip that says why. It takes no input.
 - Without an effect now: `text_low` for the label and the value, and a gray track. The user can still change it, and its help says when it acts.
 - Off: an effect or a band that is off keeps every control, slightly dimmed. The level of an effect that is off is Off.
 - Warning and error: a `notice` with the warning icon and its recovery action, or `toned_text` below the part.
@@ -79,16 +79,19 @@ Every interactive building block shows each state that applies to it, in the sam
 - The window opens at 1364 by 744 pixels times the text size of Windows, a ratio of 11:6, and keeps the ratio when the monitor is smaller.
 - From `THREE_COLUMNS_MIN_WIDTH`, the input and the app are in the left pane, and the output, monitoring, the block size, and the latency are in the right pane. From `TWO_COLUMNS_MIN_WIDTH`, one pane holds all of them. Below it, the whole window is one column in the order of the signal.
 - The signals and the title of the effects stay above the effects while the window is higher than `FIXED_SIGNALS_MIN_HEIGHT`. Below `FIXED_BARS_MIN_HEIGHT`, the profile bar and the status bar of a window with one column scroll with the content.
-- The parameters of an effect take as many columns as fit, and the level in its row gets shorter in a narrow window. The help area is at the bottom of the left pane, or across the window when it has fewer than 3 columns.
+- The parameters of an effect take as many columns as fit, and the level in its row gets shorter in a narrow window.
 - The window is at least 560 by 560 pixels times the text size of Windows, but never larger than the monitor allows.
 - Test each change at the minimum size, at the default size, at a wide size, and at 150% and 200% text size of Windows. No text may clip or overlap, and nothing may scroll sideways.
-- Truncate a long name in one line instead of wrapping it into a control, and give the full name in the help area.
+- Truncate a long name in one line instead of wrapping it into a control, and give the full name in its tooltip.
 
 ### Navigation and interaction
 
 - Tab and Shift+Tab move through the controls in visual order. The focus shows only after a key press, and the content scrolls to keep it in view.
-- An action never depends on hover alone. The help area and a tooltip only explain, and the same action has a visible control.
-- An icon-only button names its action in its tooltip, and an icon in place of a label names its control. The text stays the same after a click, because the tooltip stays open.
+- An action never depends on hover alone. A tooltip only explains, and the same action has a visible control.
+- Nothing in the window changes because the pointer passes over it, except the hover state of a part. A tooltip shows only after the pointer rests on a part for `HELP_DELAY`, stays in its place, and goes away when the pointer leaves the part or the user clicks it. No other part repeats its text.
+- A tooltip shows what a part does in one or two short sentences, with its range and default below. An icon-only button and an icon in place of a label show at least their name. A control whose label says everything has no tooltip.
+- A graph or a plot that the user works in has no tooltip, because it would cover the values. Its explanation is at the control or the label that belongs to it.
+- After Tab, the tooltip of the control with the focus shows after the same time, with its keys. The next key press hides it.
 - A pointer gesture has a control that does the same: the nodes of the EQ graph have the table of bands, a drag of a number has the arrow keys and typed digits, and a drag of an effect has Move up and Move down in its menu.
 - The tray menu moves with Up and Down and closes with Escape.
 
@@ -111,10 +114,10 @@ Every interactive building block shows each state that applies to it, in the sam
 - A section of a pane has a title, with one fact or one control at its right edge, and rows below it. Every row has the same columns: an icon, the control, and an icon button for the action on it. Build each row with `pane_row`, so that all edges align.
 - In a pane, the icon replaces the label. Use words only for a switch without another control in its row, a button, and a value.
 - A choice in a pane is a select when its options need a description or do not fit in one row.
-- A warning in a pane is one short line below its row. The help area gives the reason and the recovery.
+- A warning in a pane is one short line below its row. Its tooltip gives the reason and the recovery.
 - The latency shows its total and a bar with its parts. It expands to a row for each part and the clock drift.
 - The status bar has the state of the route, the dropouts, the processor usage, and the periods of the devices.
-- The help area explains the control under the pointer or with the keyboard focus: what it does, its range, its default, and its key in a file. It never holds the only copy of a warning.
+- A tooltip never holds the only copy of a warning.
 
 ### Effects
 
@@ -157,8 +160,8 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/theme.rs`: the colors and the sizes, which follow the text size of Windows.
 - `src/ui/assets.rs`: the font Geist and the icons of the effects, the EQ shapes, and the actions, from `assets/`.
 - `src/ui/keyboard.rs`: `Control`, the base of every interactive building block, with its role and name for screen readers, its help, keyboard focus, the focus ring, and the scroll position that keeps the focus visible.
-- `src/ui/help.rs`: the help area, `Help` with the text of a control, and `Explained` for a readout that only explains itself.
-- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `disabled_icon_button`, `icon_menu_button` for an icon that opens a menu, `icon_switch` for an icon that switches a state, `expander` for a chevron that shows or hides rows, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `disabled_control` with a help text that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section` with `pane_row`, `row_icon`, and `warning_row` for the panes, `property_row` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, `scroll_indicator`, and `text_tooltip`.
+- `src/ui/help.rs`: `Help` with the text of a control, its tooltip at the pointer and at the keyboard focus, and `Explained` for a readout or a label that explains itself.
+- `src/ui/controls/`: `button`, `primary_button`, `icon_label_button`, `icon_button`, `disabled_icon_button`, `icon_menu_button` for an icon that opens a menu, `icon_switch` for an icon that switches a state, `expander` for a chevron that shows or hides rows, `text_button` for an action in a bar, `switch`, `colored_switch`, `option_button` in an `options_row`, `inactive_option_button`, `icon_option`, `disabled_control` with a tooltip that says why, `field_face`, `select_field`, `with_menu` for a control that opens a menu, `selection_bar`, `follow_drag` for a part that follows the pointer, `before_press` for a press anywhere in the window, `section` with `pane_row`, `row_icon`, and `warning_row` for the panes, `property_row` for a label with its control, `heading`, `measurement` for a number with its unit, `muted_text`, `small_text`, `toned_text`, `notice`, and `scroll_indicator`.
 - `src/ui/title_bar.rs`: the name of the app, Processing, Mute with its shortcut, and the window buttons.
 - `src/ui/profile_bar.rs`: the tabs of the profiles and their actions.
 - `src/ui/profile_forms.rs`: the forms that rename, reset, delete, import, and export profiles.
@@ -197,7 +200,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 
 - Never show simulated data. Waveforms, meters, and statuses show the real state of the engine.
 - Show latency and formats as [AUDIO.md](./AUDIO.md#latency) describes.
-- Show an exact technical fact, such as a period, a latency part, a dropout count, or an endpoint ID, next to the part that it describes, or in its help.
+- Show an exact technical fact, such as a period, a latency part, a dropout count, or a stream format, next to the part that it describes, or in its tooltip.
 
 ## Accessibility
 
@@ -230,7 +233,7 @@ Review the full window, then each component in each state, at the real window si
 - [ ] All values come from the theme module. A new pattern has a name and a reason.
 - [ ] The change follows the [UI conventions](#ui-conventions). Edges share axes, and adjacent text shares a baseline.
 - [ ] Waveforms, meters, and statuses show the real state of the engine. Nothing shows simulated data.
-- [ ] Each exact technical fact is next to the part that it describes, or in its help.
+- [ ] Each exact technical fact is next to the part that it describes, or in its tooltip.
 - [ ] Each interactive part shows its [States](#states), and text, spacing, and sizes follow the [Design standards](#design-standards).
 - [ ] Contrast meets [Accessibility](#accessibility), and no meaning depends on color alone.
 - [ ] The layout holds at the minimum, default, and wide sizes, and at 200% text size of Windows.

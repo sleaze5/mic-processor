@@ -119,7 +119,7 @@ impl MainWindow {
 		)
 		.help(Help::new(
 			format!("{LABEL} · {selected_label}"),
-			"How the app takes the signal from the input device. Raw skips the processing of Windows, and Exclusive keeps other apps out.",
+			"How the app takes the signal from the input device.",
 		));
 		let setup = MenuSetup {
 			id: "capture-mode".into(),
@@ -203,12 +203,12 @@ impl MainWindow {
 			});
 		}
 		let open_menu = self.open_menu_of(picker.select_id);
-		let endpoint_text = selected.map_or_default(|selected| {
-			let format = picker.format.map_or_default(|format| {
-				format!("\n{}", formats::stream_format(format))
-			});
-			format!("{selected_label}{format}\nEndpoint ID {}", selected.as_str())
-		});
+		let endpoint_text = match picker.format.filter(|_| selected.is_some()) {
+			Some(format) => {
+				format!("{selected_label}\n{}", formats::stream_format(format))
+			},
+			None => selected_label.to_string(),
+		};
 		let help = Help::new(picker.label, picker.help)
 			.with_facts(move || endpoint_text.clone());
 		let trigger = select_field(

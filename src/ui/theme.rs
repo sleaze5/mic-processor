@@ -43,8 +43,7 @@ pub const TWO_COLUMNS_MIN_WIDTH: Rems = at_full_size(840.0);
 pub const FIXED_SIGNALS_MIN_HEIGHT: Rems = at_full_size(640.0);
 /// In a lower window, the bars scroll with the content.
 pub const FIXED_BARS_MIN_HEIGHT: Rems = at_full_size(480.0);
-pub const HELP_AREA_HEIGHT: Rems = at_full_size(166.0);
-pub const HELP_STRIP_HEIGHT: Rems = at_full_size(78.0);
+pub const TOOLTIP_MAX_WIDTH: Rems = at_full_size(300.0);
 
 pub const SECTION_TOP_PADDING: Rems = at_full_size(12.0);
 pub const SECTION_BOTTOM_PADDING: Rems = at_full_size(18.0);

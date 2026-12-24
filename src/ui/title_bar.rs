@@ -21,7 +21,7 @@ impl MainWindow {
 		let processing = switch("processing", "Processing", is_processing)
 			.help(Help::new(
 				"Processing",
-				"Turns every effect on or off. While it is off, the output is the dry signal, so that you can compare the two.",
+				"Turns every effect on or off, so that you can compare the processed signal with the dry one.",
 			))
 			.on_click(cx.listener(move |main_window, _, _, cx| {
 				main_window.controller.set_processing(!is_processing);
@@ -31,7 +31,7 @@ impl MainWindow {
 		let mute = colored_switch("mute", "Mute", is_muted, theme::danger())
 			.help(Help::new(
 				"Mute",
-				"Sends silence to the output device, and mutes the devices of the route in Windows at 0% volume. They stay muted when another app unmutes them. Turning it off gives them their volume back.",
+				"Silences the output, and mutes the devices of the route in Windows. No other app can unmute them. Turning it off gives them their volume back.",
 			))
 			.on_click(cx.listener(move |main_window, _, _, cx| {
 				main_window.controller.set_output_muted(!is_muted);

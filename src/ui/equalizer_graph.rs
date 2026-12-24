@@ -12,7 +12,6 @@ use super::controls::{follow_drag, measure_bounds};
 use super::effect_section::BuiltInView;
 use super::equalizer_table::{band_type, used_bands};
 use super::frequency_scale::{frequency_at, frequency_fraction, paint_frequency_lines};
-use super::help::{Explained, Help};
 use super::plot_axes::axis_text;
 use super::{MainWindow, theme};
 use crate::chain_editor::EffectKey;
@@ -123,36 +122,31 @@ impl MainWindow {
 			},
 		)
 		.size_full();
-		let help = Help::new(
-			"Response",
-			"How much the equalizer raises or lowers each frequency. The white line is all bands together. Drag a band to change its frequency and gain, turn the wheel on it to change its width, and double-click a free place to add a band.",
-		);
-		let graph = Explained::new(key.element_id("graph"), help, |graph| {
-			graph
-				.relative()
-				.w_full()
-				.h(theme::EQUALIZER_HEIGHT)
-				.overflow_hidden()
-				.rounded(theme::RADIUS)
-				.bg(theme::plot_background())
-				.on_click(cx.listener(move |main_window, event: &ClickEvent, _, cx| {
-					if event.click_count() == 2
-						&& let Some((frequency, gain)) =
-							range.values_at(event.position(), bounds_for_click.get())
-					{
-						main_window.add_band(key, frequency, gain);
-						cx.notify();
-					}
-				}))
-				.child(measure_bounds(Rc::clone(&bounds)))
-				.child(plot)
-				.children(grid_labels(range))
-				.children(
-					used_bands
-						.iter()
-						.map(|band| render_node(view, *band, range, selected, cx)),
-				)
-		});
+		let graph = div()
+			.id(key.element_id("graph"))
+			.relative()
+			.w_full()
+			.h(theme::EQUALIZER_HEIGHT)
+			.overflow_hidden()
+			.rounded(theme::RADIUS)
+			.bg(theme::plot_background())
+			.on_click(cx.listener(move |main_window, event: &ClickEvent, _, cx| {
+				if event.click_count() == 2
+					&& let Some((frequency, gain)) =
+						range.values_at(event.position(), bounds_for_click.get())
+				{
+					main_window.add_band(key, frequency, gain);
+					cx.notify();
+				}
+			}))
+			.child(measure_bounds(Rc::clone(&bounds)))
+			.child(plot)
+			.children(grid_labels(range))
+			.children(
+				used_bands
+					.iter()
+					.map(|band| render_node(view, *band, range, selected, cx)),
+			);
 		let drag = self
 			.dragged_band
 			.filter(|(dragged_key, _)| *dragged_key == key)

@@ -122,14 +122,12 @@ impl StillParts {
 		}
 	}
 
-	/// Returns whether this frame draws every still part again.
-	pub fn start_frame(&mut self, window: &Window) -> bool {
+	pub fn start_frame(&mut self, window: &Window) {
 		let viewport = window.viewport_size();
 		let has_resized = mem::replace(&mut self.viewport, viewport) != viewport;
 		let has_changed = mem::take(&mut self.has_changed);
 		// A reused part is missing in the tree that screen readers get.
 		self.are_placed = !has_changed && !has_resized && !window.is_a11y_active();
-		!self.are_placed
 	}
 
 	pub fn forget_effect(&mut self, key: EffectKey) {

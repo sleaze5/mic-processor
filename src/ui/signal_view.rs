@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use gpui::{Context, Div, MouseMoveEvent, SharedString, Stateful, div, prelude::*};
-use mic_processor::dsp::{HIGHEST_AUDIBLE_HERTZ, LOWEST_AUDIBLE_HERTZ};
 use mic_processor::settings::{SignalTap, SignalView};
 
 use super::controls::{measure_bounds, measurement, option_button, small_text, switch};
@@ -18,8 +17,7 @@ use super::spectrum::{
 	spectrum_frequency_labels, spectrum_level_labels, spectrum_readout, spectrum_view,
 };
 use super::waveform::{
-	WINDOW_SECONDS, waveform, waveform_level_labels, waveform_readout,
-	waveform_time_labels,
+	waveform, waveform_level_labels, waveform_readout, waveform_time_labels,
 };
 use super::{MainWindow, formats, theme};
 
@@ -33,7 +31,6 @@ struct SignalPlot {
 	horizontal_labels: Vec<AxisLabel>,
 	/// The pointer, its values, and whether its marker has a horizontal line.
 	readout: Option<(PlotPointer, String, bool)>,
-	help: Help,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -168,7 +165,7 @@ impl MainWindow {
 			let help = Help::new(
 				label,
 				format!(
-					"The loudness of the processed output over the last {span}, as ITU-R BS.1770 measures it. {LOUDNESS_TARGETS}"
+					"The loudness of the output over the last {span}, as ITU-R BS.1770 measures it. {LOUDNESS_TARGETS}"
 				),
 			);
 			Explained::new(label, help, |readout| {
@@ -189,7 +186,7 @@ impl MainWindow {
 		)
 	}
 
-	fn render_plot(&self, cx: &Context<Self>) -> Explained {
+	fn render_plot(&self, cx: &Context<Self>) -> Div {
 		let plot = self.signal_plot();
 		let area = div()
 			.id("signal-plot")
@@ -214,39 +211,28 @@ impl MainWindow {
 				pointer_marker(pointer, text, has_horizontal_line)
 			}));
 		let gutter = || div().flex_none().w(theme::PLOT_GUTTER_WIDTH);
-		Explained::new("signal-panel", plot.help, |panel| {
-			panel
-				.flex()
-				.flex_1()
-				.flex_col()
-				.min_w_0()
-				.gap_1()
-				.px_2()
-				.py_1p5()
-				.rounded(theme::RADIUS)
-				.bg(theme::plot_background())
-				.child(
-					div()
-						.flex()
-						.flex_1()
-						.min_h_0()
-						.gap_2()
-						.child(
-							gutter()
-								.h_full()
-								.child(vertical_axis(plot.vertical_labels)),
-						)
-						.child(area),
-				)
-				.child(
-					div().flex().flex_none().gap_2().child(gutter()).child(
-						div()
-							.flex_1()
-							.min_w_0()
-							.child(horizontal_axis(plot.horizontal_labels)),
-					),
-				)
-		})
+		div()
+			.flex()
+			.flex_1()
+			.flex_col()
+			.min_w_0()
+			.gap_1()
+			.px_2()
+			.py_1p5()
+			.rounded(theme::RADIUS)
+			.bg(theme::plot_background())
+			.child(
+				div()
+					.flex()
+					.flex_1()
+					.min_h_0()
+					.gap_2()
+					.child(gutter().h_full().child(vertical_axis(plot.vertical_labels)))
+					.child(area),
+			)
+			.child(div().flex().flex_none().gap_2().child(gutter()).child(
+				div().flex_1().min_w_0().child(horizontal_axis(plot.horizontal_labels)),
+			))
 	}
 
 	fn signal_plot(&self) -> SignalPlot {
@@ -265,12 +251,6 @@ impl MainWindow {
 						waveform_readout(&self.waveform, pointer, is_mixed_input_shown);
 					(pointer, text, false)
 				}),
-				help: Help::new(
-					"Waveform",
-					format!(
-						"The last {WINDOW_SECONDS} seconds in dBFS. Each column is the lowest and the highest sample of its time. Gray is what the chain removed."
-					),
-				),
 			},
 			SignalView::Spectrum => SignalPlot {
 				graph: spectrum_view(&self.spectrum, is_mixed_input_shown),
@@ -281,13 +261,6 @@ impl MainWindow {
 						spectrum_readout(&self.spectrum, pointer, is_mixed_input_shown);
 					(pointer, text, false)
 				}),
-				help: Help::new(
-					"Spectrum",
-					format!(
-						"The level in dB of each frequency from {LOWEST_AUDIBLE_HERTZ} Hz to {} kHz. Gray is the mixed input, green the processed output, and the line the held peaks of the output. Gray above green is what the chain removed.",
-						HIGHEST_AUDIBLE_HERTZ / 1000.0
-					),
-				),
 			},
 			SignalView::Spectrogram => SignalPlot {
 				graph: spectrogram_view(&self.spectrogram),
@@ -301,24 +274,26 @@ impl MainWindow {
 					);
 					(pointer, text, true)
 				}),
-				help: Help::new(
-					"Spectrogram",
-					format!(
-						"The level of each frequency in Hz over the last {WINDOW_SECONDS} seconds, from dark for quiet to bright for loud."
-					),
-				),
 			},
 		}
 	}
 }
 
 const SIGNAL_VIEWS: [(SignalView, &str, &str); 3] = [
-	(SignalView::Waveform, "Waveform", "Shows how loud the signal is over time."),
-	(SignalView::Spectrum, "Spectrum", "Shows how loud each frequency is now."),
+	(
+		SignalView::Waveform,
+		"Waveform",
+		"How loud the signal is over the last seconds. Gray is what the chain removed.",
+	),
+	(
+		SignalView::Spectrum,
+		"Spectrum",
+		"How loud each frequency is now. Gray is what the chain removed, and the line holds the peaks of the output.",
+	),
 	(
 		SignalView::Spectrogram,
 		"Spectrogram",
-		"Shows how loud each frequency is over time.",
+		"How loud each frequency is over the last seconds, from dark for quiet to bright for loud.",
 	),
 ];
 
@@ -345,7 +320,7 @@ fn render_level(
 	side: MeterSide,
 ) -> Explained {
 	let text = format!(
-		"{description} The bar is the RMS level, its dim part the peak, and the white mark holds the highest peak for a moment."
+		"{description} The bar is the RMS level, the dim part the peak, and the white mark holds the highest peak."
 	);
 	let help = Help::new(name, text).with_facts(move || {
 		format!(

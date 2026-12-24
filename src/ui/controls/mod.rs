@@ -3,7 +3,6 @@ mod layout;
 mod pointer_area;
 mod select;
 mod text;
-mod tooltip;
 
 use gpui::{
 	AnyElement, Bounds, Div, Pixels, ScrollHandle, Stateful, Window, anchored, canvas,
@@ -27,7 +26,6 @@ pub use select::{
 pub use text::{
 	Tone, heading, icon, measurement, muted_text, notice, small_text, toned_text,
 };
-pub use tooltip::text_tooltip;
 
 const POINTER_LAYER_PRIORITY: usize = 1;
 // Ignores the rounding of the layout.

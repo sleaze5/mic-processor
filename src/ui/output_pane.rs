@@ -166,7 +166,6 @@ impl MainWindow {
 			.into_any_element()
 		} else {
 			icon_button("monitor-volume-reset", Icon::Reset, RESET)
-				.help(Help::new(RESET, "Sets the volume back to its default."))
 				.on_click(cx.listener(move |main_window, _, _, cx| {
 					main_window.reset_value(id);
 					cx.notify();
@@ -284,12 +283,12 @@ impl MainWindow {
 			|area| area.flex_1().min_w_0().py_1().child(bar),
 		);
 		let is_expanded = self.is_latency_expanded;
-		let expander = expander("latency-details", DETAILS, is_expanded)
-			.help(Help::new(DETAILS, "Shows or hides each part and the clock drift."))
-			.on_click(cx.listener(move |main_window, _, _, cx| {
+		let expander = expander("latency-details", DETAILS, is_expanded).on_click(
+			cx.listener(move |main_window, _, _, cx| {
 				main_window.is_latency_expanded = !is_expanded;
 				cx.notify();
-			}));
+			}),
+		);
 		let bar_row = pane_row(row_icon(TITLE, Icon::Latency), bar).child(expander);
 		let details = is_expanded.then(|| {
 			let drift = engine.meters().output().drift_correction_ppm();

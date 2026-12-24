@@ -87,12 +87,12 @@ impl MainWindow {
 				(*has_editor, *has_failed_activation)
 			},
 			PluginLoad::Failed(error) => {
-				let retry = button(key.element_id("reload"), "Try again")
-					.help(Help::new("Try again", "Loads the file of the plugin again."))
-					.on_click(cx.listener(move |main_window, _, _, cx| {
+				let retry = button(key.element_id("reload"), "Try again").on_click(
+					cx.listener(move |main_window, _, _, cx| {
 						main_window.controller.reload_plugin(key);
 						cx.notify();
-					}));
+					}),
+				);
 				return content
 					.child(notice("plugin-failure", error.clone()))
 					.child(file_row.child(retry));

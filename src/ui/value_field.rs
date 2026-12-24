@@ -11,7 +11,7 @@ use gpui::{
 use mic_processor::dsp::{Parameter, ParameterKind, Unit};
 use mic_processor::engine::{ChannelMix, MonitorVolume};
 
-use super::controls::{DragMove, follow_drag, icon, measure_bounds, text_tooltip};
+use super::controls::{DragMove, follow_drag, icon, measure_bounds};
 use super::help::Help;
 use super::keyboard::Control;
 use super::text_field::caret;
@@ -29,8 +29,9 @@ const FINE_DRAG_FACTOR: f32 = 0.1;
 /// A shorter move of the pointer is a click.
 const DRAG_THRESHOLD: Pixels = px(3.0);
 
-const KEY_HINT: &str =
-	"Drag it, type it, or use the arrow keys. Shift makes small steps.";
+const KEYS: &str = "The arrow keys change it. Shift makes small steps.";
+const KEYS_WITH_DEFAULT: &str =
+	"The arrow keys change it. Shift makes small steps. Delete resets it.";
 
 /// Bounds that are known only after the layout.
 pub(super) type MeasuredBounds = Rc<Cell<Bounds<Pixels>>>;
@@ -198,28 +199,6 @@ impl MainWindow {
 		}
 	}
 
-	/// The range, the default, and the keys, for the help area.
-	pub(super) fn describe_range(
-		quantity: &'static Parameter,
-		default: Option<f32>,
-	) -> String {
-		let ParameterKind::Number { minimum, maximum, .. } = quantity.kind else {
-			return String::new();
-		};
-		let range = format!(
-			"{} to {}",
-			quantity.format_value(minimum),
-			quantity.format_value_with_unit(maximum)
-		);
-		match default {
-			Some(default) => format!(
-				"{range} · Default {}\n{KEY_HINT} Delete resets it.",
-				quantity.format_value_with_unit(default)
-			),
-			None => format!("{range}\n{KEY_HINT}"),
-		}
-	}
-
 	/// The help of a number that is not a parameter of an effect.
 	pub(super) fn help_of_value(
 		&self,
@@ -228,9 +207,10 @@ impl MainWindow {
 	) -> Help {
 		let default = self.default_of(id);
 		match self.quantity_of(id) {
-			Some(quantity) => Help::new(title, quantity.description)
-				.with_facts(move || Self::describe_range(quantity, default)),
-			None => Help::new(title, ""),
+			Some(quantity) => {
+				number_help(title, quantity.description, quantity, default)
+			},
+			None => Help::name(title),
 		}
 	}
 
@@ -432,7 +412,6 @@ impl MainWindow {
 						.rounded(theme::RADIUS)
 						.cursor_pointer()
 						.hover(|reset| reset.bg(theme::row_pressed()))
-						.tooltip(text_tooltip(action))
 						.child(icon(
 							Icon::Reset,
 							theme::SMALL_ICON_SIZE,
@@ -441,6 +420,7 @@ impl MainWindow {
 				},
 			)
 			.focus_inside()
+			.help(Help::name(action))
 			.on_click(cx.listener(move |main_window, _, _, cx| {
 				main_window.reset_value(id);
 				cx.notify();
@@ -807,4 +787,33 @@ fn range_track(fraction: f32, zero_fraction: f32, colors: TrackColors) -> Div {
 
 fn element_id(id: ValueId, part: &str) -> ElementId {
 	SharedString::from(format!("{id:?}-{part}")).into()
+}
+/// The help of a number, with its range and its default.
+pub(super) fn number_help(
+	title: impl Into<SharedString>,
+	text: impl Into<SharedString>,
+	quantity: &'static Parameter,
+	default: Option<f32>,
+) -> Help {
+	let keys = if default.is_some() { KEYS_WITH_DEFAULT } else { KEYS };
+	Help::new(title, text)
+		.with_facts(move || describe_range(quantity, default))
+		.with_keys(keys)
+}
+
+fn describe_range(quantity: &Parameter, default: Option<f32>) -> String {
+	let ParameterKind::Number { minimum, maximum, .. } = quantity.kind else {
+		return String::new();
+	};
+	let range = format!(
+		"{} to {}",
+		quantity.format_value(minimum),
+		quantity.format_value_with_unit(maximum)
+	);
+	match default {
+		Some(default) => {
+			format!("{range} · Default {}", quantity.format_value_with_unit(default))
+		},
+		None => range,
+	}
 }

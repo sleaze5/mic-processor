@@ -1,8 +1,8 @@
-use gpui::{Div, Rems, SharedString, Stateful, div, prelude::*};
+use gpui::{Div, Rems, SharedString, div, prelude::*};
 
 use super::text::{heading, icon, small_text};
-use super::tooltip::text_tooltip;
 use crate::ui::assets::Icon;
+use crate::ui::help::{Explained, Help};
 use crate::ui::theme;
 
 /// A part of a pane with a title, and a fact or a control at its right edge. Each
@@ -52,12 +52,10 @@ fn mark_place() -> Div {
 }
 
 /// The icon of a line, whose tooltip names the control next to it.
-pub fn row_icon(name: &'static str, icon_name: Icon) -> Stateful<Div> {
-	div().id(name).tooltip(text_tooltip(name)).child(icon(
-		icon_name,
-		theme::ICON_SIZE,
-		theme::text_low(),
-	))
+pub fn row_icon(name: &'static str, icon_name: Icon) -> Explained {
+	Explained::new(name, Help::name(name), |mark| {
+		mark.child(icon(icon_name, theme::ICON_SIZE, theme::text_low()))
+	})
 }
 
 /// A problem with the line above it.

@@ -20,7 +20,7 @@ pub fn transfer_curve(
 ) -> Explained {
 	let help = Help::new(
 		"Curve",
-		"The output level for each input level, in dBFS. The input goes from left to right and the output from the bottom to the top. On the gray diagonal, the effect changes nothing. The green mark is the level now.",
+		"The output level for each input level in dBFS. On the gray diagonal, the effect changes nothing. The green mark is the level now.",
 	);
 	Explained::new(key.element_id("curve"), help, |curve| {
 		curve

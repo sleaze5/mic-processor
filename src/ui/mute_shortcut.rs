@@ -59,22 +59,19 @@ impl MainWindow {
 					.child(text)
 			},
 		)
-		.help(Help::new(
-			NAME,
-			format!("{SHORTCUT_HELP} Click it, and then press the new keys."),
-		))
+		.help(Help::new(NAME, format!("{SHORTCUT_HELP} Click it to record new keys.")))
 		.on_click(cx.listener(|main_window, _, window, cx| {
 			main_window.start_recording_shortcut(window, cx);
 			cx.notify();
 		}));
 		let remove = shortcut.is_some().then(|| {
 			const REMOVE: &str = "Remove the mute shortcut";
-			icon_button("mute-shortcut-remove", Icon::Close, REMOVE)
-				.help(Help::new(REMOVE, "No key mutes the app then."))
-				.on_click(cx.listener(|main_window, _, _, cx| {
+			icon_button("mute-shortcut-remove", Icon::Close, REMOVE).on_click(
+				cx.listener(|main_window, _, _, cx| {
 					main_window.save_mute_shortcut(None);
 					cx.notify();
-				}))
+				}),
+			)
 		});
 		pane_row(mark, keys).children(remove)
 	}

@@ -1,12 +1,11 @@
 use gpui::{
-	BorrowAppContext, Context, Div, Pixels, Role, ScrollHandle, Stateful, Window, div,
-	point, prelude::*, px, relative,
+	Context, Div, Pixels, Role, ScrollHandle, Stateful, Window, div, point, prelude::*,
+	px, relative,
 };
 use mic_processor::metadata;
 
 use super::controls::{before_press, scroll_indicator};
 use super::effect_section::EffectView;
-use super::help::HelpArea;
 use super::keyboard::KeyboardNavigation;
 use super::still_part::StillPart;
 use super::{MainWindow, tabular_digits, theme};
@@ -170,12 +169,11 @@ impl MainWindow {
 		let left = stacked([input, channel_mix, app]);
 		let right = stacked([output, virtual_microphone, monitoring, latency]);
 		columns
-			.child(
-				pane()
-					.border_r_1()
-					.child(scroll_area("left-pane", &self.left_scroll, left))
-					.child(Self::render_help(cx).h(theme::HELP_AREA_HEIGHT)),
-			)
+			.child(pane().border_r_1().child(scroll_area(
+				"left-pane",
+				&self.left_scroll,
+				left,
+			)))
 			.child(center)
 			.child(pane().border_l_1().child(scroll_area(
 				"right-pane",
@@ -267,10 +265,7 @@ impl Render for MainWindow {
 		self.draw_frame(window, cx);
 		self.spectrogram.release_retired_images(window);
 		self.follow_effect_to_show(window);
-		let is_everything_drawn = self.still_parts.start_frame(window);
-		cx.update_global(|area: &mut HelpArea, _| {
-			area.start_frame(is_everything_drawn);
-		});
+		self.still_parts.start_frame(window);
 		let layout = WindowLayout::of(window);
 		let views = self.effect_views();
 		let body = if layout.columns == Columns::One {
@@ -288,12 +283,7 @@ impl Render for MainWindow {
 			.children(self.render_route_notice(cx))
 			.children(self.render_action_notice(cx))
 			.child(div().flex().flex_1().min_h_0().child(body))
-			.when(has_bars, |root| {
-				root.when(layout.columns != Columns::Three, |root| {
-					root.child(Self::render_help(cx).h(theme::HELP_STRIP_HEIGHT))
-				})
-				.child(self.render_status_bar())
-			})
+			.when(has_bars, |root| root.child(self.render_status_bar()))
 			.children(self.render_value_drag(window, cx))
 	}
 }

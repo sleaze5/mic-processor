@@ -106,7 +106,7 @@ UI text must be clear to a user who does not know how the app works, and precise
 - Write a loading label as "Loading" with the noun, such as "Loading profiles…".
 - Use the ellipsis character "…" only at the end of a progress label, and never three periods. Do not use it in button labels, menu items, placeholders, examples, or truncation markers.
 - Separate inline facts with " · ", and put ":" before a detail, such as "Block size: 480 samples". Do not use " - " as a dash. Write "and", not "&".
-- Write tooltip text without a final period, and a help text as full sentences.
+- Write the first line of a tooltip as a name without a final period, and the text below it as full sentences.
 
 ### Errors and notifications
 
@@ -195,7 +195,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - settings: The app options that are not part of a profile.
 - shortcut: A key combination that runs an action from any app, such as Ctrl+Shift+M for Mute. Not: hotkey, keybind, keyboard shortcut.
 - pane: The part at the side of the window with the devices and the app options. In documents and code only. Not: sidebar, dock, panel.
-- help area: The part of the window that explains the control under the pointer or with the keyboard focus. In documents and code only. Not: hint, inspector.
+- tooltip: The small box that explains the part under the pointer or with the keyboard focus. In documents and code only. Not: hint, help area, popover.
 - status bar: The line at the bottom of the window with the state of the route. In documents and code only. Not: footer, dock.
 - notice: A message in the window that the user should act on or know. Not: banner, alert, toast.
 

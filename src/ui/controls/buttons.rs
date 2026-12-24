@@ -1,6 +1,6 @@
 use gpui::{Div, ElementId, Rgba, Role, SharedString, Stateful, Toggled, div, prelude::*};
 
-use super::{icon, text_tooltip};
+use super::icon;
 use crate::ui::assets::Icon;
 use crate::ui::help::{Explained, Help};
 use crate::ui::keyboard::Control;
@@ -130,8 +130,8 @@ pub fn icon_button(
 		icon_button_face(button, icon, theme::text_muted())
 			.cursor_pointer()
 			.hover(|button| button.bg(theme::row_pressed()))
-			.tooltip(text_tooltip(action))
 	})
+	.help(Help::name(action))
 }
 
 /// An icon that switches a state, and has `on_color` while the state is on.
@@ -147,8 +147,8 @@ pub fn icon_switch(
 			.aria_toggled(toggled(on_color.is_some()))
 			.cursor_pointer()
 			.hover(|button| button.bg(theme::row_pressed()))
-			.tooltip(text_tooltip(name))
 	})
+	.help(Help::name(name))
 }
 
 /// Shows or hides the lines below it.
@@ -163,8 +163,8 @@ pub fn expander(
 			.aria_expanded(is_expanded)
 			.cursor_pointer()
 			.hover(|button| button.bg(theme::row_pressed()))
-			.tooltip(text_tooltip(name))
 	})
+	.help(Help::name(name))
 }
 
 /// An icon that opens a menu.
@@ -182,9 +182,8 @@ pub fn icon_menu_button(
 			.cursor_pointer()
 			.when(is_open, |button| button.bg(theme::row_pressed()))
 			.hover(|button| button.bg(theme::row_pressed()))
-			// It would cover the menu.
-			.when(!is_open, |button| button.tooltip(text_tooltip(name)))
 	})
+	.help(Help::name(name))
 }
 
 /// Keeps the place of an icon button that nobody can use now, and explains why.
@@ -194,9 +193,8 @@ pub fn disabled_icon_button(
 	name: impl Into<SharedString>,
 	reason: &'static str,
 ) -> Explained {
-	let name = name.into();
-	disabled_control(id, Role::Button, name.clone(), reason, |button| {
-		icon_button_face(button, icon, theme::text_muted()).tooltip(text_tooltip(name))
+	disabled_control(id, Role::Button, name, reason, |button| {
+		icon_button_face(button, icon, theme::text_muted())
 	})
 }
 
@@ -379,8 +377,8 @@ pub fn icon_option(
 					option.hover(|option| option.bg(theme::row_pressed()))
 				}
 			})
-			.tooltip(text_tooltip(label))
 			.child(icon(icon_name, theme::ICON_SIZE, color))
 	})
 	.focus_inside()
+	.help(Help::name(label))
 }

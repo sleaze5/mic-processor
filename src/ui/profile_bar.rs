@@ -16,51 +16,42 @@ impl MainWindow {
 		let tabs = names.iter().map(|name| {
 			let is_selected = name == current;
 			let profile_name = name.clone();
-			Control::new(
-				format!("profile-{name}"),
-				Role::Tab,
-				name.clone(),
-				|tab| {
-					tab.aria_selected(is_selected)
-						.flex()
-						.flex_none()
-						.items_center()
-						.h(theme::PROFILE_BAR_HEIGHT)
-						.max_w(theme::PROFILE_TAB_MAX_WIDTH)
-						.px_3p5()
-						.cursor_pointer()
-						.child(div().truncate().child(name.clone()))
-						.map(|tab| {
-							if is_selected {
-								tab.bg(theme::row_selected()).child(
-									div()
-										.absolute()
-										.left_0()
-										.right_0()
-										.bottom_0()
-										.h(theme::SELECTION_BAR_WIDTH)
-										.bg(theme::accent()),
-								)
-							} else {
-								tab.text_color(theme::text_muted())
-							}
+			Control::new(format!("profile-{name}"), Role::Tab, name.clone(), |tab| {
+				tab.aria_selected(is_selected)
+					.flex()
+					.flex_none()
+					.items_center()
+					.h(theme::PROFILE_BAR_HEIGHT)
+					.max_w(theme::PROFILE_TAB_MAX_WIDTH)
+					.px_3p5()
+					.cursor_pointer()
+					.child(div().truncate().child(name.clone()))
+					.map(|tab| {
+						if is_selected {
+							tab.bg(theme::row_selected()).child(
+								div()
+									.absolute()
+									.left_0()
+									.right_0()
+									.bottom_0()
+									.h(theme::SELECTION_BAR_WIDTH)
+									.bg(theme::accent()),
+							)
+						} else {
+							tab.text_color(theme::text_muted())
+						}
+					})
+					// Also for the selected tab, because GPUI follows the pointer
+					// only while an element has a hover style.
+					.hover(|tab| {
+						tab.text_color(theme::text()).bg(if is_selected {
+							theme::row_selected()
+						} else {
+							theme::row_hover()
 						})
-						// Also for the selected tab, because GPUI follows the pointer
-						// only while an element has a hover style.
-						.hover(|tab| {
-							tab.text_color(theme::text()).bg(if is_selected {
-								theme::row_selected()
-							} else {
-								theme::row_hover()
-							})
-						})
-				},
-			)
+					})
+			})
 			.focus_inside()
-			.help(Help::new(
-				name.clone(),
-				"A profile holds the effects with their values. The devices and the channel mix are the same for every profile.",
-			))
 			.on_click(cx.listener(move |main_window, _, _, cx| {
 				if !is_selected {
 					main_window.select_profile(&profile_name);
@@ -151,7 +142,7 @@ impl MainWindow {
 			.child(create(
 				"profile-create",
 				"Create",
-				"Adds a profile without effects and selects it.",
+				"Adds a profile without effects and selects it. Every profile uses the same devices and channel mix.",
 				RouteController::create_profile,
 			))
 			.child(create(

@@ -84,7 +84,7 @@ impl MainWindow {
 		icon_switch(id, icon, name.clone(), is_muted.then(theme::danger))
 			.help(Help::new(
 				name,
-				"Changes the mute of the device in Windows for every app. Mute in the title bar silences the output of this app too.",
+				"Mutes or unmutes the device in Windows for every app.",
 			))
 			.on_click(cx.listener(move |main_window, _, _, cx| {
 				main_window.controller.set_windows_muted(microphone, !is_muted);
@@ -126,7 +126,7 @@ impl MainWindow {
 			icon_menu_button(id.clone(), icon, color, name.clone(), open_menu.is_some())
 				.help(Help::new(
 					name,
-					"Holds the volume, the mute, or both. Each time an app or Windows changes it, this app sets it back. A change here moves the held value.",
+					"Holds the volume, the mute, or both. When an app or Windows changes it, this app sets it back.",
 				));
 		let setup = MenuSetup {
 			id,
@@ -217,7 +217,7 @@ impl MainWindow {
 fn default_role_help() -> Help {
 	Help::new(
 		"Default microphone",
-		"Apps that record the default microphone of Windows record the processed signal when the virtual microphone is the default for every role.",
+		"Apps that record the default microphone of Windows then record the processed signal.",
 	)
 }
 

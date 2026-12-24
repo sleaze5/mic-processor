@@ -7,7 +7,7 @@ use super::controls::{
 };
 use super::effect_section::BuiltInView;
 use super::help::{Explained, Help};
-use super::value_field::{NumberField, ParameterId, ValueId};
+use super::value_field::{NumberField, ParameterId, ValueId, number_help};
 use super::{MainWindow, theme};
 
 struct ParameterGroup {
@@ -78,16 +78,17 @@ impl MainWindow {
 			.justify_between()
 			.pr_1()
 			.when(!is_active, |label| label.text_color(theme::text_low()))
-			.child(parameter.label)
+			.child(Explained::new(element_id(id, "label"), help, |name| {
+				name.child(parameter.label)
+			}))
 			.children(reset);
-		Explained::new(element_id(id, "row"), help, |row| {
-			row.flex()
-				.flex_col()
-				.gap_1()
-				.child(property_row(label, theme::PARAMETER_LABEL_WIDTH, control))
-				.children(self.render_parameter_status(view, index))
-		})
-		.into_any_element()
+		div()
+			.flex()
+			.flex_col()
+			.gap_1()
+			.child(property_row(label, theme::PARAMETER_LABEL_WIDTH, control))
+			.children(self.render_parameter_status(view, index))
+			.into_any_element()
 	}
 
 	fn render_parameter_status(&self, view: &BuiltInView, index: usize) -> Option<Div> {
@@ -204,17 +205,27 @@ fn render_group(group: ParameterGroup) -> Div {
 		.children(group.rows)
 }
 
-/// What a parameter does, when it acts, and its range, default, and key.
+/// What a parameter does, when it acts, and its default.
 pub(super) fn parameter_help(
 	parameters: &'static [Parameter],
 	parameter: &'static Parameter,
 	title: impl Into<SharedString>,
 ) -> Help {
-	let text = match active_condition(parameters, parameter) {
+	let mut text = match active_condition(parameters, parameter) {
 		Some(condition) => format!("{} {condition}.", parameter.description),
 		None => parameter.description.to_owned(),
 	};
-	Help::new(title, text).with_facts(move || parameter_facts(parameter))
+	if !parameter.is_in_presets {
+		text.push_str(" Presets keep it.");
+	}
+	let default = parameter.default;
+	match parameter.kind {
+		ParameterKind::Number { .. } => {
+			number_help(title, text, parameter, Some(default))
+		},
+		ParameterKind::Choice(_) | ParameterKind::Switch => Help::new(title, text)
+			.with_facts(move || format!("Default {}", parameter.format_value(default))),
+	}
 }
 
 fn active_condition(parameters: &[Parameter], parameter: &Parameter) -> Option<String> {
@@ -224,19 +235,6 @@ fn active_condition(parameters: &[Parameter], parameter: &Parameter) -> Option<S
 		return None;
 	};
 	Some(format!("Acts only when {} is {}", choice.label, options.get(option)?))
-}
-
-fn parameter_facts(parameter: &'static Parameter) -> String {
-	let facts = match parameter.kind {
-		ParameterKind::Number { .. } => {
-			MainWindow::describe_range(parameter, Some(parameter.default))
-		},
-		ParameterKind::Choice(_) | ParameterKind::Switch => {
-			format!("Default {}", parameter.format_value(parameter.default))
-		},
-	};
-	let presets = if parameter.is_in_presets { "" } else { "Presets keep it · " };
-	format!("{facts}\n{presets}Key {}", parameter.key)
 }
 
 fn element_id((key, index): ParameterId, part: &str) -> ElementId {

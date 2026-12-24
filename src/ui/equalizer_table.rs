@@ -12,13 +12,13 @@ use mic_processor::dsp::{
 
 use super::assets::Icon;
 use super::controls::{
-	button, disabled_control, field_face, icon_button, inactive_option_button,
+	button, disabled_control, field_face, icon, icon_button, inactive_option_button,
 	icon_label_button, icon_option, muted_text, option_button, options_row, small_text,
 	switch,
 };
 use super::effect_section::BuiltInView;
 use super::equalizer_graph::{BandId, GraphRange};
-use super::help::Help;
+use super::help::{Explained, Help};
 use super::parameter_controls::parameter_help;
 use super::value_field::{NumberField, ValueId};
 use super::{MainWindow, theme};
@@ -173,10 +173,7 @@ impl MainWindow {
 		let range = self.graph_range_of(view);
 		let add_band: AnyElement = if used_count < MAX_BANDS {
 			icon_label_button(key.element_id("add-band"), Icon::Add, "Add band")
-				.help(Help::new(
-					"Add band",
-					"Adds a peaking band at 1 kHz and 0 dB. A double-click on a free place of the graph adds one there.",
-				))
+				.help(Help::new("Add band", "Adds a peaking band at 1 kHz and 0 dB."))
 				.on_click(cx.listener(move |main_window, _, _, cx| {
 					main_window.add_band(key, NEW_BAND_HERTZ, 0.0);
 					cx.notify();
@@ -239,7 +236,7 @@ impl MainWindow {
 							.items_center()
 							.gap_1()
 							.pl_2()
-							.child(muted_text("Graph").pr_1())
+							.child(render_graph_label(key))
 							.children(ranges),
 					),
 			)
@@ -406,7 +403,6 @@ fn render_band_row(
 		Icon::Close,
 		name.clone(),
 	)
-	.help(Help::new(name, "Removes the band from the equalizer."))
 	.on_click(cx.listener(move |main_window, _, _, cx| {
 		main_window.change_band((key, band), BandParameter::IsUsed, 0.0, true);
 		cx.notify();
@@ -603,4 +599,20 @@ fn note_name(frequency: f32) -> String {
 		semitones_above_c0.div_euclid(SEMITONES_PER_OCTAVE),
 		(distance - nearest) * 100.0
 	)
+}
+/// The graph itself has no help, which would cover the bands.
+fn render_graph_label(key: EffectKey) -> Explained {
+	let help = Help::new(
+		"Graph",
+		"The white line is all bands together. Drag a band to change its frequency and gain, turn the wheel on it to change its width, and double-click a free place to add a band.",
+	);
+	Explained::new(key.element_id("graph-help"), help, |label| {
+		label
+			.flex()
+			.items_center()
+			.gap_1()
+			.pr_1()
+			.child(muted_text("Graph"))
+			.child(icon(Icon::Info, theme::SMALL_ICON_SIZE, theme::text_low()))
+	})
 }

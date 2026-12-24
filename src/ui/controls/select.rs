@@ -133,6 +133,8 @@ pub fn with_menu<V: 'static>(
 		.selected_index
 		.or_else(|| setup.options.iter().position(|option| !option.is_disabled))
 		.unwrap_or_default();
+	let trigger =
+		if setup.open_menu.is_some() { trigger.without_help() } else { trigger };
 	let trigger = trigger.on_click(cx.listener({
 		let on_event = Rc::clone(&on_event);
 		move |view, _, window, cx| {

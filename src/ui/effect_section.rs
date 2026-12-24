@@ -410,10 +410,7 @@ impl MainWindow {
 			LABEL,
 			open_menu.is_some(),
 		)
-		.help(Help::new(
-			LABEL,
-			"Moves, copies, resets, or removes the effect. Paste effects in the Add effect menu adds a copied effect to this or another profile.",
-		));
+		.help(Help::new(LABEL, "Moves, copies, resets, or removes the effect."));
 		let setup = MenuSetup {
 			id: format!("effect-{key}-actions").into(),
 			selected_index: None,
@@ -573,7 +570,7 @@ fn render_effect_switch(view: &EffectView, cx: &Context<MainWindow>) -> Control 
 	switch(key.element_id("switch"), view.name.clone(), !is_bypassed)
 		.help(Help::new(
 			view.name.clone(),
-			"Turns the effect on or off. The signal passes an effect that is off unchanged, and the effect keeps its values.",
+			"Turns the effect on or off. It keeps its values while it is off.",
 		))
 		.on_click(cx.listener(move |main_window, _, _, cx| {
 			main_window.controller.set_effect_bypassed(key, !is_bypassed);
