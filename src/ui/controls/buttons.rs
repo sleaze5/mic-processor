@@ -1,231 +1,384 @@
-use std::rc::Rc;
+use gpui::{Div, ElementId, Rgba, Role, SharedString, Stateful, Toggled, div, prelude::*};
 
-use gpui::{Context, Div, ElementId, SharedString, Stateful, div, prelude::*};
-
-use super::{icon, text_tooltip};
+use super::icon;
+use crate::ui::assets::Icon;
+use crate::ui::help::{Explained, Help};
 use crate::ui::keyboard::Control;
 use crate::ui::theme;
 
-// Lets the track of a switch follow the pointer over its label.
-const SWITCH_GROUP: &str = "switch";
-
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Control {
 	let label = label.into();
-	Control::new(id, |button| {
-		button_face(button, label)
-			.cursor_pointer()
-			.bg(theme::control())
-			.hover(|button| button.bg(theme::hover()))
-			.active(|button| button.bg(theme::selected()))
+	Control::new(id, Role::Button, label.clone(), |button| {
+		quiet_button_face(button).child(label)
 	})
 }
 
-pub fn disabled_button(
+pub fn icon_label_button(
 	id: impl Into<ElementId>,
-	label: &'static str,
-	reason: &'static str,
-) -> Stateful<Div> {
-	button_face(div().id(id), label)
-		.opacity(theme::INACTIVE_OPACITY)
-		.tooltip(text_tooltip(reason))
+	icon_name: Icon,
+	label: impl Into<SharedString>,
+) -> Control {
+	let label = label.into();
+	Control::new(id, Role::Button, label.clone(), |button| {
+		quiet_button_face(button)
+			.gap_1p5()
+			.child(icon(icon_name, theme::ICON_SIZE, theme::text_muted()))
+			.child(label)
+	})
 }
 
-fn button_face<E: Styled + ParentElement>(
-	button: E,
+/// The action that a form is for.
+pub fn primary_button(
+	id: impl Into<ElementId>,
 	label: impl Into<SharedString>,
-) -> E {
+) -> Control {
+	let label = label.into();
+	Control::new(id, Role::Button, label.clone(), |button| {
+		button_face(button)
+			.bg(theme::option_selected())
+			.border_color(theme::option_selected_border())
+			.cursor_pointer()
+			.hover(|button| button.border_color(theme::text_muted()))
+			.active(|button| button.bg(theme::row_pressed()))
+			.child(label)
+	})
+}
+
+fn quiet_button_face(button: Stateful<Div>) -> Stateful<Div> {
+	button_face(button)
+		.bg(theme::field())
+		.border_color(theme::field_border())
+		.cursor_pointer()
+		.hover(|button| button.border_color(theme::field_border_hover()))
+		.active(|button| button.bg(theme::row_pressed()))
+}
+
+fn button_face(button: Stateful<Div>) -> Stateful<Div> {
 	button
 		.flex()
 		.flex_none()
 		.items_center()
 		.justify_center()
 		.h(theme::CONTROL_HEIGHT)
-		.px_3()
-		.rounded(theme::RADIUS)
+		.px_2p5()
 		.border_1()
-		.border_color(theme::control_border())
-		.text_xs()
-		.font_weight(gpui::FontWeight::MEDIUM)
-		.text_color(theme::text())
-		.child(label.into())
+		.rounded(theme::RADIUS)
+		.whitespace_nowrap()
 }
 
-pub fn switch(id: impl Into<ElementId>, label: &'static str, is_on: bool) -> Control {
-	Control::new(id, |switch| {
+pub fn switch(
+	id: impl Into<ElementId>,
+	label: impl Into<SharedString>,
+	is_on: bool,
+) -> Control {
+	colored_switch(id, label, is_on, theme::accent())
+}
+
+/// The target is larger than the visible switch.
+pub fn colored_switch(
+	id: impl Into<ElementId>,
+	label: impl Into<SharedString>,
+	is_on: bool,
+	on_color: Rgba,
+) -> Control {
+	Control::new(id, Role::Switch, label, |switch| {
 		switch
+			.aria_toggled(toggled(is_on))
 			.flex()
+			.flex_none()
 			.items_center()
-			.gap_2()
-			.h(theme::SEGMENT_HEIGHT)
+			.h(theme::CONTROL_HEIGHT)
+			.px_1()
+			.mx_neg_1()
+			.rounded(theme::RADIUS)
 			.cursor_pointer()
-			.text_xs()
-			.text_color(theme::text())
-			.group(SWITCH_GROUP)
-			.when(!label.is_empty(), |switch| switch.child(label))
-			.child(switch_state(is_on))
+			.child(switch_state(is_on, on_color))
 	})
 }
 
-pub fn switch_state(is_on: bool) -> Div {
-	let (track_color, thumb_color, border_color) = if is_on {
-		(theme::accent(), theme::window_background(), theme::accent())
+/// The visible part of a switch, for a row that is a switch as a whole.
+pub fn switch_state(is_on: bool, on_color: Rgba) -> Div {
+	let (border, block) = if is_on {
+		(on_color, on_color)
 	} else {
-		(theme::control(), theme::text_muted(), theme::control_border())
+		(theme::switch_off_border(), theme::switch_off_block())
 	};
 	div()
 		.flex()
-		.items_center()
-		.gap_2()
-		.child(div().text_color(theme::text_muted()).child(if is_on {
-			"On"
-		} else {
-			"Off"
-		}))
-		.child(
-			div()
-				.w(theme::SWITCH_WIDTH)
-				.h(theme::SWITCH_HEIGHT)
-				.p(theme::SWITCH_PADDING)
-				.rounded(theme::RADIUS)
-				.bg(track_color)
-				.border_1()
-				.border_color(border_color)
-				.when(!is_on, |track| {
-					track.group_hover(SWITCH_GROUP, |track| track.bg(theme::hover()))
-				})
-				.flex()
-				.when(is_on, Styled::justify_end)
-				.child(
-					div()
-						.w(theme::SWITCH_THUMB_WIDTH)
-						.h(theme::SWITCH_THUMB_HEIGHT)
-						.rounded(theme::RADIUS)
-						.bg(thumb_color),
-				),
-		)
+		.flex_none()
+		.when(is_on, Styled::justify_end)
+		.w(theme::SWITCH_WIDTH)
+		.h(theme::SWITCH_HEIGHT)
+		.p(theme::SWITCH_INSET)
+		.border_1()
+		.border_color(border)
+		.rounded(theme::RADIUS_SMALL)
+		.child(div().w(theme::SWITCH_BLOCK_WIDTH).h_full().rounded_xs().bg(block))
 }
 
-/// A button that holds a state, such as Freeze.
-pub fn toggle_button(
+fn toggled(is_on: bool) -> Toggled {
+	if is_on { Toggled::True } else { Toggled::False }
+}
+
+pub fn icon_button(
 	id: impl Into<ElementId>,
-	label: &'static str,
-	is_on: bool,
+	icon: Icon,
+	action: impl Into<SharedString>,
 ) -> Control {
-	Control::new(id, |button| {
-		toggle_face(button, label, is_on)
+	let action = action.into();
+	Control::new(id, Role::Button, action.clone(), |button| {
+		icon_button_face(button, icon, theme::text_muted())
 			.cursor_pointer()
-			.hover(|button| button.bg(theme::hover()))
-			.active(|button| button.bg(theme::selected()))
+			.hover(|button| button.bg(theme::row_pressed()))
+	})
+	.help(Help::name(action))
+}
+
+/// An icon that switches a state, and has `on_color` while the state is on.
+pub fn icon_switch(
+	id: impl Into<ElementId>,
+	icon: Icon,
+	name: impl Into<SharedString>,
+	on_color: Option<Rgba>,
+) -> Control {
+	let name = name.into();
+	Control::new(id, Role::Switch, name.clone(), |button| {
+		icon_button_face(button, icon, on_color.unwrap_or_else(theme::text_muted))
+			.aria_toggled(toggled(on_color.is_some()))
+			.cursor_pointer()
+			.hover(|button| button.bg(theme::row_pressed()))
+	})
+	.help(Help::name(name))
+}
+
+/// Shows or hides the lines below it.
+pub fn expander(
+	id: impl Into<ElementId>,
+	name: &'static str,
+	is_expanded: bool,
+) -> Control {
+	let icon = if is_expanded { Icon::ChevronDown } else { Icon::ChevronRight };
+	Control::new(id, Role::Button, name, |button| {
+		icon_button_face(button, icon, theme::text_muted())
+			.aria_expanded(is_expanded)
+			.cursor_pointer()
+			.hover(|button| button.bg(theme::row_pressed()))
+	})
+	.help(Help::name(name))
+}
+
+/// An icon that opens a menu.
+pub fn icon_menu_button(
+	id: impl Into<ElementId>,
+	icon: Icon,
+	color: Rgba,
+	name: impl Into<SharedString>,
+	is_open: bool,
+) -> Control {
+	let name = name.into();
+	Control::new(id, Role::Button, name.clone(), |button| {
+		icon_button_face(button, icon, color)
+			.aria_expanded(is_open)
+			.cursor_pointer()
+			.when(is_open, |button| button.bg(theme::row_pressed()))
+			.hover(|button| button.bg(theme::row_pressed()))
+	})
+	.help(Help::name(name))
+}
+
+/// Keeps the place of an icon button that nobody can use now, and explains why.
+pub fn disabled_icon_button(
+	id: impl Into<ElementId>,
+	icon: Icon,
+	name: impl Into<SharedString>,
+	reason: &'static str,
+) -> Explained {
+	disabled_control(id, Role::Button, name, reason, |button| {
+		icon_button_face(button, icon, theme::text_muted())
 	})
 }
 
-/// A toggle button that shows its state but takes no input, with the reason in its
-/// tooltip.
-pub fn disabled_toggle_button(
-	id: impl Into<ElementId>,
-	label: &'static str,
-	is_on: bool,
-	reason: impl Into<SharedString>,
+fn icon_button_face(
+	button: Stateful<Div>,
+	icon_name: Icon,
+	color: Rgba,
 ) -> Stateful<Div> {
-	toggle_face(div().id(id), label, is_on)
-		.opacity(theme::INACTIVE_OPACITY)
-		.tooltip(text_tooltip(reason))
-}
-
-fn toggle_face<E: Styled + ParentElement>(
-	button: E,
-	label: &'static str,
-	is_on: bool,
-) -> E {
-	let (border, background, text) = if is_on {
-		(theme::accent(), theme::accent_tint(), theme::accent())
-	} else {
-		(theme::control_border(), theme::control(), theme::text_muted())
-	};
 	button
 		.flex()
 		.flex_none()
 		.items_center()
 		.justify_center()
-		.h(theme::SEGMENT_HEIGHT)
-		.px_2()
+		.size(theme::CONTROL_HEIGHT)
 		.rounded(theme::RADIUS)
-		.border_1()
-		.border_color(border)
-		.bg(background)
-		.text_xs()
-		.font_weight(gpui::FontWeight::MEDIUM)
-		.text_color(text)
-		.child(label)
+		.child(icon(icon_name, theme::ICON_SIZE, color))
 }
 
-pub fn icon_button(
+/// One of several options, of which one is selected.
+pub fn option_button(
 	id: impl Into<ElementId>,
-	icon_font: &SharedString,
-	glyph: &'static str,
-	action: &'static str,
+	label: impl Into<SharedString>,
+	is_selected: bool,
 ) -> Control {
-	Control::new(id, |button| {
+	let label = label.into();
+	Control::new(id, Role::RadioButton, label.clone(), |option| {
+		option
+			.aria_toggled(toggled(is_selected))
+			.flex()
+			.flex_1()
+			.cursor_pointer()
+			.child(option_face(label, is_selected))
+	})
+}
+
+/// An option without an effect now, which the user can still select.
+pub fn inactive_option_button(
+	id: impl Into<ElementId>,
+	label: impl Into<SharedString>,
+	is_selected: bool,
+) -> Control {
+	let label = label.into();
+	Control::new(id, Role::RadioButton, label.clone(), |option| {
+		option
+			.aria_toggled(toggled(is_selected))
+			.flex()
+			.flex_1()
+			.cursor_pointer()
+			.text_color(theme::text_low())
+			.child(face(
+				label,
+				theme::window_background(),
+				if is_selected {
+					theme::field_border_hover()
+				} else {
+					theme::separator()
+				},
+				theme::text_low(),
+			))
+	})
+}
+
+fn option_face(label: impl Into<SharedString>, is_on: bool) -> Div {
+	if is_on {
+		face(
+			label,
+			theme::option_selected(),
+			theme::option_selected_border(),
+			theme::text_low(),
+		)
+		.text_color(theme::text())
+	} else {
+		face(
+			label,
+			theme::window_background(),
+			theme::field_border(),
+			theme::field_border_hover(),
+		)
+		.text_color(theme::text_muted())
+	}
+}
+
+fn face(
+	label: impl Into<SharedString>,
+	background: Rgba,
+	border: Rgba,
+	border_hover: Rgba,
+) -> Div {
+	div()
+		.flex()
+		.flex_1()
+		.items_center()
+		.justify_center()
+		.h(theme::CONTROL_HEIGHT)
+		.px_1p5()
+		.border_1()
+		.border_color(border)
+		.rounded(theme::RADIUS)
+		.bg(background)
+		.whitespace_nowrap()
+		.hover(|option| option.border_color(border_hover))
+		.child(label.into())
+}
+
+/// Shows the state of a control that nobody can change now, and explains why.
+pub fn disabled_control(
+	id: impl Into<ElementId>,
+	role: Role,
+	label: impl Into<SharedString>,
+	reason: &'static str,
+	build: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+) -> Explained {
+	let label = label.into();
+	Explained::new(id, Help::new(label.clone(), reason), |control| {
+		build(control.role(role).aria_label(label).opacity(theme::INACTIVE_OPACITY))
+	})
+}
+
+/// The visible part of a field without a track.
+pub fn field_face(text: impl Into<SharedString>) -> Div {
+	div()
+		.flex()
+		.items_center()
+		.justify_end()
+		.h(theme::CONTROL_HEIGHT)
+		.px_2()
+		.border_1()
+		.border_color(theme::field_border())
+		.rounded(theme::RADIUS)
+		.bg(theme::field())
+		.whitespace_nowrap()
+		.child(text.into())
+}
+
+/// An action in a bar, without a frame.
+pub fn text_button(
+	id: impl Into<ElementId>,
+	label: impl Into<SharedString>,
+) -> Control {
+	let label = label.into();
+	Control::new(id, Role::Button, label.clone(), |button| {
 		button
 			.flex()
 			.flex_none()
 			.items_center()
-			.justify_center()
-			.size(theme::CONTROL_HEIGHT)
+			.h(theme::CONTROL_HEIGHT)
+			.px_2p5()
 			.rounded(theme::RADIUS)
+			.whitespace_nowrap()
+			.text_color(theme::text_muted())
 			.cursor_pointer()
-			.hover(|button| button.bg(theme::hover()))
-			.active(|button| button.bg(theme::selected()))
-			.tooltip(text_tooltip(action))
-			.child(icon(icon_font, glyph, theme::text_muted()))
+			.hover(|button| button.bg(theme::row_hover()).text_color(theme::text()))
+			.active(|button| button.bg(theme::row_pressed()))
+			.child(label)
 	})
 }
 
-pub fn segmented<V: 'static>(
-	id: &str,
-	labels: &[&'static str],
-	selected: Option<usize>,
-	on_select: impl Fn(&mut V, usize, &mut Context<V>) + 'static,
-	cx: &Context<V>,
-) -> Div {
-	let on_select = Rc::new(on_select);
-	div()
-		.flex()
-		.flex_none()
-		.rounded(theme::RADIUS)
-		.bg(theme::inset())
-		.border_1()
-		.border_color(theme::control_border())
-		.children(labels.iter().enumerate().map(|(index, label)| {
-			let on_select = Rc::clone(&on_select);
-			let is_selected = selected == Some(index);
-			Control::new(SharedString::from(format!("{id}-{index}")), |segment| {
-				segment
-					.flex()
-					.items_center()
-					.h(theme::SEGMENT_HEIGHT)
-					.px_3()
-					.text_xs()
-					.font_weight(gpui::FontWeight::MEDIUM)
-					.cursor_pointer()
-					.when(index > 0, |segment| {
-						segment.border_l_1().border_color(theme::control_border())
-					})
-					.map(|segment| {
-						if is_selected {
-							segment.bg(theme::accent_fill()).text_color(theme::text())
-						} else {
-							segment.text_color(theme::text_muted()).hover(|segment| {
-								segment.bg(theme::hover()).text_color(theme::text())
-							})
-						}
-					})
-					.child(*label)
-			})
-			.on_click(cx.listener(move |view, _, _, cx| {
-				if !is_selected {
-					on_select(view, index, cx);
+/// One of several options that share one frame.
+pub fn icon_option(
+	id: impl Into<ElementId>,
+	icon_name: Icon,
+	label: &'static str,
+	is_selected: bool,
+) -> Control {
+	let color = if is_selected { theme::text() } else { theme::text_muted() };
+	Control::new(id, Role::RadioButton, label, |option| {
+		option
+			.aria_toggled(toggled(is_selected))
+			.flex()
+			.flex_none()
+			.items_center()
+			.justify_center()
+			.w(theme::CONTROL_HEIGHT)
+			.h_full()
+			.cursor_pointer()
+			.map(|option| {
+				if is_selected {
+					option.bg(theme::option_selected_border())
+				} else {
+					option.hover(|option| option.bg(theme::row_pressed()))
 				}
-			}))
-		}))
+			})
+			.child(icon(icon_name, theme::ICON_SIZE, color))
+	})
+	.focus_inside()
+	.help(Help::name(label))
 }

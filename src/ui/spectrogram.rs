@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use gpui::{
-	Bounds, ContentMask, Corners, Div, Pixels, Rems, RenderImage, Rgba, Window, canvas,
-	div, fill, point, prelude::*, size,
+	Bounds, Corners, Div, Pixels, RenderImage, Rgba, Window, canvas, div, fill, point,
+	prelude::*, size,
 };
 use image::{Frame, RgbaImage};
 use mic_processor::dsp::LOWEST_AUDIBLE_HERTZ;
@@ -41,7 +41,6 @@ const QUIETEST_DECIBELS: f32 = -100.0;
 const LOUDEST_DECIBELS: f32 = -20.0;
 const RAMP_STEPS: usize = 256;
 const LEGEND_STEPS: usize = 64;
-const LEGEND_WIDTH: Rems = Rems(6.0);
 const LABELED_HERTZ: [(f32, &str); 6] = [
 	(10_000.0, "10k Hz"),
 	(3000.0, "3k"),
@@ -299,16 +298,15 @@ fn paint_tiles(
 				row_height * TILE_HEIGHT as f32,
 			),
 		};
-		window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
-			// An image that does not fit the atlas is not painted in this frame.
-			let _ = window.paint_image(
-				image_bounds,
-				Corners::default(),
-				Arc::clone(&tile.image),
-				0,
-				false,
-			);
-		});
+		// An image that does not fit the atlas is not painted in this frame.
+		let _ = window.paint_image(
+			shown,
+			image_bounds,
+			Corners::default(),
+			Arc::clone(&tile.image),
+			0,
+			false,
+		);
 	}
 }
 
@@ -382,10 +380,10 @@ pub fn spectrogram_legend(signal_tap: SignalTap) -> Div {
 		.child(axis_text(format!("{QUIETEST_DECIBELS:.0}")))
 		.child(
 			div()
-				.w(LEGEND_WIDTH)
-				.h(theme::METER_HEIGHT)
+				.w(theme::LEGEND_WIDTH)
+				.h(theme::LEGEND_HEIGHT)
 				.border_1()
-				.border_color(theme::border())
+				.border_color(theme::field_border())
 				.child(gradient.size_full()),
 		)
 		.child(axis_text(format!("{LOUDEST_DECIBELS:.0} dB")))
@@ -396,15 +394,15 @@ pub fn spectrogram_legend(signal_tap: SignalTap) -> Div {
 fn color_ramp(signal_tap: SignalTap) -> Vec<[u8; 4]> {
 	let stops = match signal_tap {
 		SignalTap::MixedInput => [
-			theme::inset(),
-			theme::border_strong(),
-			theme::waveform_input(),
+			theme::plot_background(),
+			theme::field_border_hover(),
+			theme::input_signal(),
 			theme::text(),
 		],
 		SignalTap::ProcessedOutput => [
-			theme::inset(),
-			theme::accent_fill(),
-			Rgba { a: 1.0, ..theme::waveform_output() },
+			theme::plot_background(),
+			theme::accent_surface(),
+			theme::accent(),
 			theme::text(),
 		],
 	};

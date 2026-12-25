@@ -106,7 +106,7 @@ UI text must be clear to a user who does not know how the app works, and precise
 - Write a loading label as "Loading" with the noun, such as "Loading profiles…".
 - Use the ellipsis character "…" only at the end of a progress label, and never three periods. Do not use it in button labels, menu items, placeholders, examples, or truncation markers.
 - Separate inline facts with " · ", and put ":" before a detail, such as "Block size: 480 samples". Do not use " - " as a dash. Write "and", not "&".
-- Write tooltip text without a final period.
+- Write the first line of a tooltip as a name without a final period, and the text below it as full sentences.
 
 ### Errors and notifications
 
@@ -191,9 +191,12 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - processing: The state in which the chain runs. When processing is off, the chain is bypassed.
 - monitoring: The app plays the processed signal on a monitor device, so that the user can listen to it. Not: listening, sidetone, loopback.
 - profile: A saved set of sound settings. Not: preset (for a user profile), config.
-- preset: A built-in set of parameter values for one effect. Custom means that the values match no preset. Not: profile (for a preset), template.
+- preset: A built-in set of parameter values for one effect. Not: profile (for a preset), template.
 - settings: The app options that are not part of a profile.
 - shortcut: A key combination that runs an action from any app, such as Ctrl+Shift+M for Mute. Not: hotkey, keybind, keyboard shortcut.
+- pane: The part at the side of the window with the devices and the app options. In documents and code only. Not: sidebar, dock, panel.
+- tooltip: The small box that explains the part under the pointer or with the keyboard focus. In documents and code only. Not: hint, help area, popover.
+- status bar: The line at the bottom of the window with the state of the route. In documents and code only. Not: footer, dock.
 - notice: A message in the window that the user should act on or know. Not: banner, alert, toast.
 
 ### Actions
@@ -205,6 +208,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Remove: Take an effect out of the chain, or a shortcut off its action. Not: delete (for an effect), clear.
 - Record: Read the next key combination as a shortcut. Not: bind, assign.
 - Move up and Move down: Change the position of an effect in the chain.
+- Expand and Collapse: Show or hide the controls of an effect, or the parts of the latency. Not: fold, open (for an effect).
 - Mute and Unmute: Send silence to the output, and keep the input device, the output device, and the virtual microphone muted at zero volume in Windows, or undo it and restore the volume of each. Not: silence, turn off (for the output).
 - Bypass: Skip an effect or the whole chain while it stays in place. Not: disable, mute.
 - Save: Keep a profile or a setting in a file. Not: store, persist (in UI text).
@@ -215,7 +219,7 @@ Each entry gives a term and its meaning. The words after "Not:" must not name th
 - Delete: Permanently erase a profile. Not: erase, destroy, remove (for a profile).
 - Export: Save profiles as JSON in a file or on the clipboard, so that the app can import them on any computer. Not: back up, share.
 - Import: Add the profiles of an export. Not: load, restore.
-- Copy and Paste: Move text through the clipboard, as Windows names it.
+- Copy and Paste: Move an effect or profiles as JSON through the clipboard, as Windows names it.
 - Dismiss: Hide a notice. Not: close (for a notice).
 - Refresh: List the devices again. Not: reload, sync, update (for devices).
 - Set as default microphone: Make a device the default microphone of Windows.

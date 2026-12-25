@@ -2,7 +2,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use super::PROCESSING_SAMPLE_RATE;
 
-// Finer than one column of a wide dock.
+// Finer than one column of a wide window.
 const SPAN_MILLISECONDS: usize = 2;
 pub const WAVEFORM_SPAN_SAMPLES: usize =
 	PROCESSING_SAMPLE_RATE as usize * SPAN_MILLISECONDS / 1000;

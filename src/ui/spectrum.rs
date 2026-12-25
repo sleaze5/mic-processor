@@ -89,14 +89,14 @@ pub fn spectrum_view(displayed: &DisplayedSpectrum, is_mixed_input_shown: bool) 
 				paint_area(
 					bounds,
 					&levels.mixed_input,
-					theme::waveform_input(),
+					theme::input_signal_dim(),
 					window,
 				);
 			}
 			paint_area(
 				bounds,
 				&levels.processed_output,
-				theme::waveform_output(),
+				theme::output_signal(),
 				window,
 			);
 			paint_line(bounds, &levels.held_output, theme::accent(), window);
@@ -246,6 +246,6 @@ fn paint_grid(bounds: Bounds<Pixels>, window: &mut Window) {
 			),
 			size: size(bounds.size.width, theme::LINE_WIDTH),
 		};
-		window.paint_quad(fill(line, theme::border()));
+		window.paint_quad(fill(line, theme::plot_line()));
 	}
 }

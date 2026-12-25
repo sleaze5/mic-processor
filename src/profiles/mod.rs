@@ -24,8 +24,8 @@ pub use library::{
 	DEFAULT_PROFILE_NAME, ImportReport, ProfileError, ProfileLibrary, is_default,
 };
 pub use transfer::{
-	ImportError, NamedProfile, ParseEffectsError, export_profiles, parse_effects,
-	parse_profiles,
+	ImportError, NamedProfile, ParseEffectsError, export_effect, export_profiles,
+	parse_effects, parse_profiles,
 };
 
 const PROFILE_VERSION: u32 = 8;

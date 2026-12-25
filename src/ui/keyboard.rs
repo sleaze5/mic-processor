@@ -1,28 +1,38 @@
 use gpui::{
-	AnyWindowHandle, App, ClickEvent, Div, ElementId, FocusHandle, Global, IntoElement,
-	Pixels, RenderOnce, ScrollHandle, Stateful, Window, canvas, div, prelude::*, px,
+	AbsoluteLength, AnyWindowHandle, App, Bounds, ClickEvent, Div, ElementId,
+	FocusHandle, Global, IntoElement, Pixels, RenderOnce, Role, ScrollHandle,
+	SharedString, Stateful, Task, Window, canvas, div, prelude::*, px,
 };
 
+use super::help::{HELP_DELAY, Help, explain, help_at_control};
 use super::theme;
 
 const REVEAL_MARGIN: Pixels = px(16.0);
+/// The distance from the edge of the control to the outer edge of its ring.
+const FOCUS_RING_DISTANCE: Pixels = px(3.0);
 
 pub struct KeyboardNavigation {
 	is_focus_visible: bool,
 	should_reveal_focus: bool,
+	/// The focus rests on a control, so its help shows.
+	is_focus_explained: bool,
+	explanation: Option<Task<()>>,
 	main_window: AnyWindowHandle,
-	content_scroll: ScrollHandle,
+	scrolls: Vec<ScrollHandle>,
 }
 
 impl Global for KeyboardNavigation {}
 
 impl KeyboardNavigation {
-	pub fn new(main_window: AnyWindowHandle, content_scroll: ScrollHandle) -> Self {
+	/// The scroll areas of the main window keep the focused control in view.
+	pub fn new(main_window: AnyWindowHandle, scrolls: Vec<ScrollHandle>) -> Self {
 		Self {
 			is_focus_visible: false,
 			should_reveal_focus: false,
+			is_focus_explained: false,
+			explanation: None,
 			main_window,
-			content_scroll,
+			scrolls,
 		}
 	}
 
@@ -33,31 +43,90 @@ impl KeyboardNavigation {
 	pub fn show_focus(&mut self) {
 		self.is_focus_visible = true;
 		self.should_reveal_focus = true;
+		self.hide_help();
 	}
 
 	pub fn hide_focus(&mut self) {
 		self.is_focus_visible = false;
+		self.hide_help();
+	}
+
+	/// Explains the control that Tab reached, unless the user goes on before.
+	pub fn explain_focus_later(window: &Window, cx: &mut App) {
+		let explanation = window.spawn(cx, async move |cx| {
+			cx.background_executor().timer(HELP_DELAY).await;
+			// The window may already be closed.
+			let _ = cx.update(|window, cx| {
+				cx.global_mut::<Self>().is_focus_explained = true;
+				window.refresh();
+			});
+		});
+		cx.global_mut::<Self>().explanation = Some(explanation);
+	}
+
+	fn hide_help(&mut self) {
+		self.is_focus_explained = false;
+		self.explanation = None;
+	}
+
+	/// The scroll area that shows a part with this clip.
+	fn scroll_of(&self, clip: Bounds<Pixels>) -> Option<&ScrollHandle> {
+		self.scrolls.iter().find(|scroll| {
+			let bounds = scroll.bounds();
+			(bounds.top(), bounds.bottom()) == (clip.top(), clip.bottom())
+				&& (bounds.left(), bounds.right()) == (clip.left(), clip.right())
+		})
 	}
 }
 
+/// An element that takes the keyboard focus and has a name for screen readers.
 #[derive(IntoElement)]
 pub struct Control {
 	id: ElementId,
 	element: Stateful<Div>,
-	focus_part: Option<Box<dyn FnOnce(bool) -> Div>>,
+	ring_distance: Pixels,
+	has_focus_ring: bool,
+	help: Option<Help>,
 }
 
 impl Control {
 	pub fn new(
 		id: impl Into<ElementId>,
+		role: Role,
+		label: impl Into<SharedString>,
 		build: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
 	) -> Self {
 		let id = id.into();
-		Self { element: build(div().id(id.clone()).relative()), id, focus_part: None }
+		let element = div().id(id.clone()).role(role).aria_label(label).relative();
+		Self {
+			element: build(element),
+			id,
+			ring_distance: FOCUS_RING_DISTANCE,
+			has_focus_ring: true,
+			help: None,
+		}
 	}
 
-	pub fn focus_part(mut self, part: impl FnOnce(bool) -> Div + 'static) -> Self {
-		self.focus_part = Some(Box::new(part));
+	/// Shows the focus inside the control, which touches the edge of its area.
+	pub fn focus_inside(mut self) -> Self {
+		self.ring_distance = px(0.0);
+		self
+	}
+
+	/// For a control that already looks active, such as a field with a caret.
+	pub fn without_focus_ring(mut self) -> Self {
+		self.has_focus_ring = false;
+		self
+	}
+
+	pub fn help(mut self, help: Help) -> Self {
+		self.help = Some(help);
+		self
+	}
+
+	/// For a control whose menu is open, which its help would cover.
+	pub fn without_help(mut self) -> Self {
+		self.help = None;
 		self
 	}
 
@@ -73,53 +142,59 @@ impl Control {
 impl RenderOnce for Control {
 	fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
 		let focus = window
-			.use_keyed_state(self.id, cx, |_, cx| cx.focus_handle().tab_stop(true))
+			.use_keyed_state(self.id.clone(), cx, |_, cx| {
+				cx.focus_handle().tab_stop(true)
+			})
 			.read(cx)
 			.clone();
-		let is_focus_visible = focus.is_focused(window)
-			&& cx.global::<KeyboardNavigation>().is_focus_visible;
-		let mut element = self.element;
-		let has_border =
-			self.focus_part.is_some() || element.style().border_widths.top.is_some();
+		let is_focused = focus.is_focused(window);
+		let navigation = cx.global::<KeyboardNavigation>();
+		let is_focus_visible = is_focused && navigation.is_focus_visible;
+		let is_focus_explained = is_focus_visible && navigation.is_focus_explained;
+		let focus_help = self.help.clone().filter(|_| is_focus_explained);
+		let mut element = match self.help {
+			Some(help) => explain(self.element, &self.id, help, window, cx),
+			None => self.element,
+		};
+		let radius = element.style().corner_radii.top_left.unwrap_or_default();
+		let ring_distance = self.ring_distance;
 		element
 			.track_focus(&focus)
-			.when(is_focus_visible, |control| {
-				control.border_color(theme::focus_border())
+			.when(is_focus_visible && self.has_focus_ring, |control| {
+				control.child(focus_ring(radius, ring_distance, window))
 			})
-			.when(is_focus_visible && !has_border, |control| {
-				control.child(
-					div()
-						.absolute()
-						.inset_0()
-						.rounded(theme::RADIUS)
-						.border_1()
-						.border_color(theme::focus_border()),
-				)
-			})
-			.children(self.focus_part.map(|part| part(is_focus_visible)))
 			.child(reveal_when_focused(focus))
+			.children(focus_help.map(help_at_control))
 	}
+}
+
+fn focus_ring(radius: AbsoluteLength, distance: Pixels, window: &Window) -> Div {
+	div()
+		.absolute()
+		.inset(-distance)
+		.rounded(radius.to_pixels(window.rem_size()) + distance)
+		.border(theme::FOCUS_RING_WIDTH)
+		.border_color(theme::text())
 }
 
 fn reveal_when_focused(focus: FocusHandle) -> impl IntoElement {
 	canvas(
 		move |control_bounds, window, cx| {
+			let navigation = cx.global::<KeyboardNavigation>();
 			if !focus.is_focused(window)
-				|| !cx.global::<KeyboardNavigation>().should_reveal_focus
-				|| cx.global::<KeyboardNavigation>().main_window
-					!= window.window_handle()
+				|| !navigation.should_reveal_focus
+				|| navigation.main_window != window.window_handle()
 			{
 				return;
 			}
-			let clip_bounds = window.content_mask().bounds;
+			let clip = window.content_mask().bounds;
 			let navigation = cx.global_mut::<KeyboardNavigation>();
 			navigation.should_reveal_focus = false;
-			let visible_bounds = navigation.content_scroll.bounds();
-			let is_in_dock = clip_bounds.bottom() > visible_bounds.bottom();
-			if is_in_dock {
+			let Some(scroll) = navigation.scroll_of(clip) else {
 				return;
-			}
-			let mut offset = navigation.content_scroll.offset();
+			};
+			let visible_bounds = scroll.bounds();
+			let mut offset = scroll.offset();
 			let space_above =
 				control_bounds.top() - REVEAL_MARGIN - visible_bounds.top();
 			let space_below =
@@ -131,7 +206,7 @@ fn reveal_when_focused(focus: FocusHandle) -> impl IntoElement {
 			} else {
 				return;
 			}
-			navigation.content_scroll.set_offset(offset);
+			scroll.set_offset(offset);
 			window.on_next_frame(|window, _| window.refresh());
 		},
 		|_, (), _, _| {},

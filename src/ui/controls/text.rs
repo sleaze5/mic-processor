@@ -1,90 +1,81 @@
-use gpui::{Div, Rgba, SharedString, div, prelude::*};
+use gpui::{Div, Rems, Rgba, Role, SharedString, Stateful, Svg, div, prelude::*, svg};
 
-use crate::ui::{icons, theme};
+use crate::ui::assets::Icon;
+use crate::ui::theme;
 
-pub fn icon(icon_font: &SharedString, glyph: &'static str, color: Rgba) -> Div {
-	div()
-		.flex()
-		.flex_none()
-		.items_center()
-		.justify_center()
-		.font_family(icon_font.clone())
-		.text_size(theme::ICON_SIZE)
-		.text_color(color)
-		.child(glyph)
+pub fn icon(icon: Icon, size: Rems, color: Rgba) -> Svg {
+	svg().flex_none().path(icon.path()).size(size).text_color(color)
+}
+
+pub fn small_text(text: impl Into<SharedString>) -> Div {
+	div().text_size(theme::TEXT_SMALL).child(text.into())
 }
 
 pub fn muted_text(text: impl Into<SharedString>) -> Div {
-	div().text_xs().text_color(theme::text_muted()).child(text.into())
+	small_text(text).text_color(theme::text_muted())
 }
 
-/// A label on a plot, with a backing that keeps it legible over the plot.
-pub fn plot_label(text: impl Into<SharedString>) -> Div {
-	div()
-		.absolute()
-		.px_0p5()
-		.rounded(theme::RADIUS)
-		.bg(theme::plot_label_background())
-		.text_size(theme::METER_LABEL_SIZE)
-		.line_height(theme::METER_LABEL_SIZE)
-		.text_color(theme::text_muted())
-		.child(text.into())
+/// A number with its unit, which is less bright.
+pub fn measurement(text: &str) -> Div {
+	let row = div().flex().flex_none().gap_1().whitespace_nowrap();
+	match text.rsplit_once(' ') {
+		Some((number, unit)) => row
+			.child(number.to_owned())
+			.child(div().text_color(theme::text_low()).child(unit.to_owned())),
+		None => row.child(text.to_owned()),
+	}
 }
 
-pub fn toned_text(text: impl Into<SharedString>, tone: Tone) -> Div {
-	let color = match tone {
-		Tone::Neutral => theme::text_muted(),
-		Tone::Good => theme::accent(),
-		Tone::Warning => theme::warning(),
-		Tone::Danger => theme::danger(),
-	};
-	div().text_xs().text_color(color).child(text.into())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-	#[default]
 	Neutral,
 	Good,
 	Warning,
-	Danger,
 }
 
-pub fn badge(text: impl Into<SharedString>, tone: Tone) -> Div {
-	let (text_color, background) = match tone {
-		Tone::Neutral => (theme::text_muted(), theme::control()),
-		Tone::Good => (theme::accent(), theme::accent_tint()),
-		Tone::Warning => (theme::warning(), theme::warning_tint()),
-		Tone::Danger => (theme::danger(), theme::danger_tint()),
+/// The result of an action, or a problem that the user should act on.
+pub fn toned_text(text: impl Into<SharedString>, tone: Tone) -> Div {
+	let line = div().flex().gap_2().text_size(theme::TEXT_SMALL);
+	let line = match tone {
+		Tone::Neutral => line.text_color(theme::text_muted()),
+		Tone::Good => line.text_color(theme::accent()),
+		Tone::Warning => line.child(warning_icon()),
 	};
-	div()
-		.flex_none()
-		.px_2()
-		.py(theme::BADGE_PADDING_Y)
-		.rounded(theme::RADIUS)
-		.text_xs()
-		.font_weight(gpui::FontWeight::MEDIUM)
-		.text_color(text_color)
-		.bg(background)
-		.child(text.into())
+	line.child(div().flex_1().min_w_0().child(text.into()))
 }
 
-pub fn notice(icon_font: &SharedString, text: impl Into<SharedString>) -> Div {
+pub fn heading(text: impl Into<SharedString>) -> Stateful<Div> {
+	let text = text.into();
 	div()
+		.id(text.clone())
+		.role(Role::Heading)
+		.aria_label(text.clone())
+		.aria_level(2)
+		.flex_none()
+		.font_weight(theme::WEIGHT_STRONG)
+		.child(text)
+}
+
+/// A state that the user should know or act on.
+pub fn notice(id: &'static str, text: impl Into<SharedString>) -> Stateful<Div> {
+	let text = text.into();
+	div()
+		.id(id)
+		.role(Role::Alert)
+		.aria_label(text.clone())
 		.flex()
+		.flex_none()
 		.items_center()
-		.gap_2()
-		.px_3()
+		.gap_2p5()
+		.px(theme::PANE_PADDING)
 		.py_2()
-		.rounded(theme::RADIUS)
-		.bg(theme::warning_tint())
-		.child(icon(icon_font, icons::WARNING, theme::warning()))
-		.child(
-			div()
-				.flex_1()
-				.min_w_0()
-				.text_xs()
-				.text_color(theme::text())
-				.child(text.into()),
-		)
+		.border_b_1()
+		.border_color(theme::separator())
+		.bg(theme::row_selected())
+		.child(warning_icon())
+		.child(div().flex_1().min_w_0().child(text))
+}
+
+fn warning_icon() -> Svg {
+	icon(Icon::Warning, theme::ICON_SIZE, theme::warning())
 }
