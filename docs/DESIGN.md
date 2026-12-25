@@ -132,9 +132,9 @@ Every interactive building block shows each state that applies to it, in the sam
 
 - A number is a field. A drag to the left or right changes it, a click or Enter starts typing, and an arrow key moves it by 1% of its range, or by 0.1% with Shift. Page Up and Page Down move it by 10%, Home and End to its limits, and Delete resets it. The track of the field shows where the value is in its range, and starts at 0 when the range has negative values.
 - Reset appears next to the label of a number that differs from its default, and never moves another part.
-- A volume of a device in Windows has its mute as the icon in front of it, and Freeze as the lock after it. The lock is closed and green while the app holds something.
+- A volume of a device in Windows has its mute as the icon in front of it, and Freeze as the lock after it. The lock is closed and green while the app holds something. It opens a menu with one lock for the volume and one for the mute state.
 - A choice of a parameter shows each option as a button, with a picture when a picture says more than the word. A device is a select.
-- A select opens on Enter, Space, or an arrow. Arrows, Home, and End move in its menu, Enter selects, and Escape closes it. A click on the selected option changes nothing.
+- A select opens on Enter, Space, or an arrow. Arrows, Home, and End move in its menu, Enter selects, and Escape closes it. A click on the selected option changes nothing. A menu whose options have locks stays open after a click, so that the user can switch each of them.
 - The ring of the keyboard focus is `FOCUS_RING_WIDTH` wide and never moves the control. It stands around a control, and inside a row or a part of a field. Show it only after the user pressed a key. A field that the user types into shows its caret instead.
 - Drag shows a preview under the pointer and a line where the effect lands.
 - An edit applies to the sound at once and saves itself, so no Save button exists. Ask for a confirmation only before an action that removes every effect or a profile.
@@ -179,7 +179,7 @@ _Editable list: keep its entries current without confirmation, as [AGENTS.md](..
 - `src/ui/transfer_curve.rs`: the output level for each input level of the compressor and the gate, with a mark at the current input.
 - `src/ui/plugin_section.rs`: the content of a plugin, with its path, Open editor, its parameters, and the notice with Try again when it does not load, and the selection of a plugin file.
 - `src/ui/input_pane.rs`: the input device, the capture mode with its fallback warning, Open Sound settings, and the menu of every device.
-- `src/ui/windows_microphone.rs`: the volume and the mute of a microphone in Windows, the menu of Freeze, all without input while muted, and the default roles of the virtual microphone with Set as default microphone.
+- `src/ui/windows_microphone.rs`: the volume and the mute of a microphone in Windows, the menu of Freeze with its two locks, all without input while muted, and the default roles of the virtual microphone with Set as default microphone.
 - `src/ui/channel_mix.rs`: the channel mix with its presets and the weight of each channel.
 - `src/ui/output_pane.rs`: the output device, the virtual microphone, monitoring, and the latency with the block size, its parts, and the clock drift.
 - `src/ui/app_settings.rs`: the mute shortcut, Start with Windows, and the version with the update check.

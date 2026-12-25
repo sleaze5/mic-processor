@@ -584,7 +584,8 @@ impl MainWindow {
 			.map(|(_, menu)| menu.clone())
 	}
 
-	/// A trigger with a menu, which calls `on_select` with the index of the option.
+	/// A trigger with a menu, which calls `on_select` with the index of the option that
+	/// the user selects or switches.
 	fn render_menu(
 		select: SelectId,
 		trigger: Control,
@@ -598,7 +599,7 @@ impl MainWindow {
 		                     window: &mut Window,
 		                     cx: &mut Context<Self>| {
 			main_window.follow_menu(select, event, window, cx);
-			if let SelectEvent::Choose(index) = event {
+			if let SelectEvent::Choose(index) | SelectEvent::Switch(index) = event {
 				on_select(main_window, index, cx);
 			}
 		};
@@ -631,6 +632,7 @@ impl MainWindow {
 					menu.scroll.scroll_to_item(index);
 				}
 			},
+			SelectEvent::Switch(_) => {},
 			SelectEvent::Close | SelectEvent::Choose(_) => self.close_menu(window, cx),
 		}
 	}

@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui::{
 	Anchor, Bounds, Context, Div, FocusHandle, KeyDownEvent, KeyUpEvent, MouseButton,
-	MouseDownEvent, MouseMoveEvent, Pixels, Role, ScrollHandle, SharedString, Stateful,
-	Window, anchored, deferred, div, prelude::*,
+	MouseDownEvent, MouseMoveEvent, Pixels, Rgba, Role, ScrollHandle, SharedString,
+	Stateful, Window, anchored, deferred, div, prelude::*,
 };
 
 use super::{float_over_window, icon, muted_text, pointer_layer};
@@ -63,6 +63,9 @@ pub struct SelectOption {
 	/// A secondary fact, or the reason why nobody can select the option.
 	pub detail: SharedString,
 	pub is_disabled: bool,
+	/// A lock at the end of the row, closed while it is `true`. A click switches it, and
+	/// the menu stays open.
+	pub lock: Option<bool>,
 }
 
 pub struct MenuSetup {
@@ -85,6 +88,8 @@ pub enum SelectEvent {
 	Close,
 	Highlight(usize),
 	Choose(usize),
+	/// Changes an option that has a lock.
+	Switch(usize),
 }
 
 /// A field that shows the selected option. [`with_menu`] adds the others.
@@ -204,6 +209,10 @@ where
 	let selected_index = setup.selected_index;
 	let is_disabled =
 		setup.options.get(highlighted_index).is_none_or(|option| option.is_disabled);
+	let has_lock = setup
+		.options
+		.get(highlighted_index)
+		.is_some_and(|option| option.lock.is_some());
 	div()
 		.id(SharedString::from(format!("{}-menu", setup.id)))
 		.role(Role::ListBox)
@@ -238,7 +247,7 @@ where
 			if matches!(event.keystroke.key.as_str(), "enter" | "space") && !is_disabled
 			{
 				cx.stop_propagation();
-				let event = choose_event(selected_index, highlighted_index);
+				let event = choose_event(selected_index, highlighted_index, has_lock);
 				on_key_up(view, event, window, cx);
 			}
 		}))
@@ -247,8 +256,9 @@ where
 			let on_choose = Rc::clone(on_event);
 			let is_selected = selected_index == Some(index);
 			let is_disabled = option.is_disabled;
+			let lock = option.lock;
 			option_row(index, option, highlighted_index == index)
-				.aria_selected(is_selected)
+				.aria_selected(lock.unwrap_or(is_selected))
 				.on_mouse_move(cx.listener(
 					move |view, _: &MouseMoveEvent, window, cx| {
 						if highlighted_index != index {
@@ -260,7 +270,7 @@ where
 					row.on_click(cx.listener(move |view, _, window, cx| {
 						on_choose(
 							view,
-							choose_event(selected_index, index),
+							choose_event(selected_index, index, lock.is_some()),
 							window,
 							cx,
 						);
@@ -282,8 +292,14 @@ pub fn selection_bar() -> Div {
 }
 
 /// A click on the selected option only closes the menu.
-fn choose_event(selected_index: Option<usize>, index: usize) -> SelectEvent {
-	if selected_index == Some(index) {
+fn choose_event(
+	selected_index: Option<usize>,
+	index: usize,
+	has_lock: bool,
+) -> SelectEvent {
+	if has_lock {
+		SelectEvent::Switch(index)
+	} else if selected_index == Some(index) {
 		SelectEvent::Close
 	} else {
 		SelectEvent::Choose(index)
@@ -337,6 +353,19 @@ fn option_row(
 				.text_color(theme::text_muted())
 				.child(option.detail),
 		)
+		.children(option.lock.map(|is_closed| {
+			let (lock, color) = lock_look(is_closed);
+			icon(lock, theme::ICON_SIZE, color)
+		}))
+}
+
+/// The icon of something that the app holds, or could hold.
+pub fn lock_look(is_closed: bool) -> (Icon, Rgba) {
+	if is_closed {
+		(Icon::Lock, theme::accent())
+	} else {
+		(Icon::LockOpen, theme::text_muted())
+	}
 }
 
 fn highlighted_after(

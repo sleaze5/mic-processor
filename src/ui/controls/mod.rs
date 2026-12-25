@@ -20,8 +20,8 @@ pub use buttons::{
 pub use layout::{options_row, pane_row, property_row, row_icon, section, warning_row};
 pub use pointer_area::{DragMove, before_press, follow_drag, measure_bounds};
 pub use select::{
-	MenuSetup, OpenMenu, SelectEvent, SelectOption, select_field, selection_bar,
-	with_menu,
+	MenuSetup, OpenMenu, SelectEvent, SelectOption, lock_look, select_field,
+	selection_bar, with_menu,
 };
 pub use text::{
 	Tone, heading, icon, measurement, muted_text, notice, small_text, toned_text,

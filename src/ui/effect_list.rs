@@ -53,6 +53,7 @@ impl AddOption {
 			description: description.into(),
 			detail: detail.into(),
 			is_disabled: false,
+			..SelectOption::default()
 		}
 	}
 }

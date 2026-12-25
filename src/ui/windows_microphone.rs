@@ -3,8 +3,8 @@ use gpui::{AnyElement, Context, Div, Role, SharedString, Window, div, prelude::*
 use super::assets::Icon;
 use super::controls::{
 	MenuSetup, SelectOption, button, disabled_control, disabled_icon_button,
-	field_face, icon, icon_menu_button, icon_switch, muted_text, pane_row, row_icon,
-	warning_row,
+	field_face, icon, icon_menu_button, icon_switch, lock_look, muted_text, pane_row,
+	row_icon, warning_row,
 };
 use super::help::{Explained, Help};
 use super::value_field::{NumberField, ValueId};
@@ -13,14 +13,6 @@ use crate::app::Microphone;
 
 const HELD_BY_MUTE: &str =
 	"Mute holds this device muted at 0% in Windows. Turn off Mute to change it.";
-
-/// What the app holds of a device: the volume, the mute, or both.
-const FREEZE_OPTIONS: [(&str, bool, bool); 4] = [
-	("Freeze nothing", false, false),
-	("Freeze the volume", true, false),
-	("Freeze the mute", false, true),
-	("Freeze the volume and the mute", true, true),
-];
 
 impl MainWindow {
 	/// The volume and the mute of a microphone in Windows.
@@ -109,12 +101,7 @@ impl MainWindow {
 			(false, true) => format!("Frozen: the mute of {device}"),
 			(true, true) => format!("Frozen: the volume and the mute of {device}"),
 		};
-		let is_frozen = has_volume || has_mute;
-		let (icon, color) = if is_frozen {
-			(Icon::Lock, theme::accent())
-		} else {
-			(Icon::LockOpen, theme::text_muted())
-		};
+		let (icon, color) = lock_look(has_volume || has_mute);
 		let id = element_id("freeze", microphone);
 		if self.controller.is_output_muted() {
 			return disabled_icon_button(id, icon, name, HELD_BY_MUTE)
@@ -126,20 +113,18 @@ impl MainWindow {
 			icon_menu_button(id.clone(), icon, color, name.clone(), open_menu.is_some())
 				.help(Help::new(
 					name,
-					"Holds the volume, the mute, or both. When an app or Windows changes it, this app sets it back.",
+					"Holds the volume, the mute state, or both. When an app or Windows changes it, this app sets it back.",
 				));
 		let setup = MenuSetup {
 			id,
-			selected_index: FREEZE_OPTIONS.iter().position(|(_, volume, mute)| {
-				(*volume, *mute) == (has_volume, has_mute)
-			}),
-			options: FREEZE_OPTIONS
-				.iter()
-				.map(|(label, ..)| SelectOption {
-					label: (*label).into(),
+			selected_index: None,
+			options: [("Volume", has_volume), ("Mute state", has_mute)]
+				.map(|(label, is_held)| SelectOption {
+					label: label.into(),
+					lock: Some(is_held),
 					..SelectOption::default()
 				})
-				.collect(),
+				.into(),
 			open_menu,
 		};
 		Self::render_menu(
@@ -147,16 +132,11 @@ impl MainWindow {
 			trigger,
 			setup,
 			move |main_window, index, _| {
-				let Some((_, volume, mute)) = FREEZE_OPTIONS.get(index) else {
-					return;
-				};
 				let controller = &mut main_window.controller;
-				// Freezing again would hold the value of this moment.
-				if *volume != has_volume {
-					controller.freeze_volume(microphone, *volume);
-				}
-				if *mute != has_mute {
-					controller.freeze_windows_mute(microphone, *mute);
+				if index == 0 {
+					controller.freeze_volume(microphone, !has_volume);
+				} else {
+					controller.freeze_windows_mute(microphone, !has_mute);
 				}
 			},
 			window,
